@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import {
   Check,
   Circle,
@@ -11,6 +11,7 @@ import {
   PhoneOff,
   Send,
   Shield,
+  Smile,
   Star,
   Unlock,
   UserCheck,
@@ -25,8 +26,12 @@ import {
   type LiveRoomParticipant,
   type LiveWaitingPeer,
 } from '../services/videoProvider';
-import { realtimeClient } from '../services/realtimeClient';
+import {
+  broadcastRoomReaction,
+  realtimeClient,
+} from '../services/realtimeClient';
 import { PeerAvatar } from './PeerAvatar';
+import { StudyAvatar3D } from './StudyAvatar3D';
 
 interface LiveVideoRoomProps {
   config: LiveRoomConfig;
@@ -45,6 +50,23 @@ interface RoomChatMessage {
   text: string;
   time: string;
 }
+
+interface FloatingReaction {
+  id: string;
+  peerId: string;
+  emoji: string;
+  offsetX: number;
+}
+
+const REACTION_OPTIONS = [
+  { emoji: '👍', label: 'Thumbs up' },
+  { emoji: '👏', label: 'Clap' },
+  { emoji: '❤️', label: 'Heart' },
+  { emoji: '😂', label: 'Laugh' },
+  { emoji: '🎉', label: 'Celebrate' },
+  { emoji: '💡', label: 'Idea' },
+  { emoji: '❓', label: 'Question' },
+] as const;
 
 function formatTimer(totalSeconds: number): string {
   const mins = Math.floor(totalSeconds / 60);
@@ -77,12 +99,20 @@ export function LiveVideoRoom({
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [mediaNotice, setMediaNotice] = useState<string | null>(null);
   const [hasLocalVideoTrack, setHasLocalVideoTrack] = useState(false);
+  const [localStream, setLocalStream] = useState<MediaStream | null>(null);
+  const [screenStream, setScreenStream] = useState<MediaStream | null>(null);
+  const [reactionPickerOpen, setReactionPickerOpen] = useState(false);
+  const [activeReactions, setActiveReactions] = useState<FloatingReaction[]>([]);
 
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const screenStreamRef = useRef<MediaStream | null>(null);
   const screenVideoRef = useRef<HTMLVideoElement | null>(null);
   const peerConnectionsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
+  const reactionPickerRef = useRef<HTMLDivElement | null>(null);
+  const reactionButtonRef = useRef<HTMLButtonElement | null>(null);
+  const reactionItemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const reactionTimersRef = useRef<number[]>([]);
 
   const [sidePanel, setSidePanel] = useState<'chat' | 'participants' | 'host'>('chat');
   const [chatInput, setChatInput] = useState('');
@@ -115,29 +145,79 @@ export function LiveVideoRoom({
     let active = true;
     async function initMedia() {
       if (!navigator.mediaDevices?.getUserMedia) {
-        setMediaNotice('Camera & mic preview unavailable in this browser; joined in avatar audio/chat mode.');
+        setCameraOn(false);
+        setMicOn(false);
+        setMediaNotice(
+          'Camera & mic preview unavailable in this browser context; joined in avatar mode.'
+        );
         return;
       }
+
+      let stream: MediaStream | null = null;
+      let lastErr: unknown = null;
+
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
+        stream = await navigator.mediaDevices.getUserMedia({
           video: true,
           audio: true,
         });
-        if (!active) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
+      } catch (err) {
+        lastErr = err;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: true,
+            audio: false,
+          });
+          if (active) {
+            setMicOn(false);
+            setMediaNotice('Microphone unavailable — camera connected without audio.');
+          }
+        } catch (videoErr) {
+          lastErr = videoErr;
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({
+              video: false,
+              audio: true,
+            });
+            if (active) {
+              setCameraOn(false);
+              setMediaNotice('Camera unavailable — microphone connected in avatar mode.');
+            }
+          } catch (audioErr) {
+            lastErr = audioErr;
+          }
         }
+      }
+
+      if (!active) {
+        stream?.getTracks().forEach((t) => t.stop());
+        return;
+      }
+
+      if (stream) {
         localStreamRef.current = stream;
-        setHasLocalVideoTrack(stream.getVideoTracks().length > 0);
+        setLocalStream(stream);
+        const hasVideo = stream.getVideoTracks().length > 0;
+        setHasLocalVideoTrack(hasVideo);
+        if (!hasVideo) {
+          setCameraOn(false);
+        }
         if (localVideoRef.current) {
           localVideoRef.current.srcObject = stream;
+          localVideoRef.current.play().catch(() => {});
         }
-      } catch {
-        if (active) {
-          setMediaNotice(
-            'Camera/microphone permission not granted or no device detected — joined safely in peer avatar mode.'
-          );
-        }
+      } else {
+        setCameraOn(false);
+        setMicOn(false);
+        const errName =
+          typeof lastErr === 'object' && lastErr !== null && 'name' in lastErr
+            ? String((lastErr as { name?: unknown }).name)
+            : '';
+        setMediaNotice(
+          errName === 'NotAllowedError' || errName === 'PermissionDeniedError'
+            ? 'Camera/microphone permission was denied. Allow access in your browser site settings, then click Camera to retry.'
+            : 'No camera/microphone detected or device is in use by another app — joined in peer avatar mode.'
+        );
       }
     }
     initMedia();
@@ -145,13 +225,117 @@ export function LiveVideoRoom({
     return () => {
       active = false;
       localStreamRef.current?.getTracks().forEach((t) => t.stop());
+      localStreamRef.current = null;
       screenStreamRef.current?.getTracks().forEach((t) => t.stop());
+      screenStreamRef.current = null;
       for (const pc of peerConnectionsRef.current.values()) {
         pc.close();
       }
       peerConnectionsRef.current.clear();
+      for (const timer of reactionTimersRef.current) {
+        window.clearTimeout(timer);
+      }
+      reactionTimersRef.current = [];
     };
   }, []);
+
+  const spawnReactionBubble = useCallback(
+    (peerId: string, emoji: string, id?: string) => {
+      const reactionId =
+        id || `react-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const offsetX = Math.round((Math.random() - 0.5) * 48);
+      setActiveReactions((prev) => [
+        ...prev.slice(-24),
+        { id: reactionId, peerId, emoji, offsetX },
+      ]);
+      const timer = window.setTimeout(() => {
+        setActiveReactions((prev) => prev.filter((item) => item.id !== reactionId));
+      }, 2200);
+      reactionTimersRef.current.push(timer);
+    },
+    []
+  );
+
+  // Focus first reaction item when picker opens and close on outside click / Escape
+  useEffect(() => {
+    if (!reactionPickerOpen) return;
+
+    const frame = window.requestAnimationFrame(() => {
+      reactionItemRefs.current[0]?.focus();
+    });
+
+    const handlePointerDown = (ev: PointerEvent) => {
+      const target = ev.target as Node | null;
+      if (!target) return;
+      if (
+        reactionPickerRef.current?.contains(target) ||
+        reactionButtonRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setReactionPickerOpen(false);
+    };
+
+    const handleWindowKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        setReactionPickerOpen(false);
+        reactionButtonRef.current?.focus();
+      }
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    window.addEventListener('keydown', handleWindowKeyDown);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      document.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('keydown', handleWindowKeyDown);
+    };
+  }, [reactionPickerOpen]);
+
+  // Attach local MediaStream whenever the <video> element mounts or stream/camera state updates
+  const attachLocalVideo = (node: HTMLVideoElement | null) => {
+    localVideoRef.current = node;
+    if (node && localStream && cameraOn && node.srcObject !== localStream) {
+      node.srcObject = localStream;
+      node.play().catch(() => {});
+    }
+  };
+
+  useEffect(() => {
+    const el = localVideoRef.current;
+    if (!el) return;
+    if (cameraOn && localStream) {
+      if (el.srcObject !== localStream) {
+        el.srcObject = localStream;
+      }
+      el.play().catch(() => {});
+    } else {
+      el.srcObject = null;
+    }
+  }, [cameraOn, localStream, hasLocalVideoTrack]);
+
+  // Attach screen share MediaStream whenever the screen <video> element mounts
+  const attachScreenVideo = (node: HTMLVideoElement | null) => {
+    screenVideoRef.current = node;
+    if (node && screenStream && screenSharing && node.srcObject !== screenStream) {
+      node.srcObject = screenStream;
+      node.play().catch(() => {});
+    }
+  };
+
+  useEffect(() => {
+    const el = screenVideoRef.current;
+    if (!el) return;
+    if (screenSharing && screenStream) {
+      if (el.srcObject !== screenStream) {
+        el.srcObject = screenStream;
+      }
+      el.play().catch(() => {});
+    } else {
+      el.srcObject = null;
+    }
+  }, [screenSharing, screenStream]);
 
   // Sync live track mute states
   useEffect(() => {
@@ -217,6 +401,13 @@ export function LiveVideoRoom({
           setMicOn(false);
           setHostNotice('The session host muted participants.');
         }
+      } else if (event.type === 'room:reaction') {
+        const peerId = String(event.peerId || '');
+        const emoji = String(event.emoji || '');
+        const id = String(event.id || '');
+        if (peerId && emoji && peerId !== currentUser.id) {
+          spawnReactionBubble(peerId, emoji, id || undefined);
+        }
       } else if (event.type === 'rtc:peer-joined') {
         const remoteId = String(event.peerId || '');
         if (remoteId && remoteId !== currentUser.id && typeof RTCPeerConnection !== 'undefined') {
@@ -274,39 +465,171 @@ export function LiveVideoRoom({
       realtimeClient.send({ type: 'room:leave', roomId: config.roomId });
       unsubscribe();
     };
-  }, [config.roomId, config.isCurrentUserHost, currentUser.id]);
+  }, [config.roomId, config.isCurrentUserHost, currentUser.id, spawnReactionBubble]);
+
+  const handleSendReaction = (emoji: string) => {
+    const reactionId = `react-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    spawnReactionBubble(currentUser.id, emoji, reactionId);
+    broadcastRoomReaction({
+      id: reactionId,
+      roomId: config.roomId,
+      peerId: currentUser.id,
+      peerName: currentUser.name,
+      emoji,
+    });
+    setReactionPickerOpen(false);
+    reactionButtonRef.current?.focus();
+  };
+
+  const handlePickerKeyDown = (
+    e: ReactKeyboardEvent<HTMLButtonElement>,
+    currentIndex: number
+  ) => {
+    const count = REACTION_OPTIONS.length;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      reactionItemRefs.current[(currentIndex + 1) % count]?.focus();
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      reactionItemRefs.current[(currentIndex - 1 + count) % count]?.focus();
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      reactionItemRefs.current[0]?.focus();
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      reactionItemRefs.current[count - 1]?.focus();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      setReactionPickerOpen(false);
+      reactionButtonRef.current?.focus();
+    }
+  };
 
   const atCapacity = participants.length >= config.maxParticipants;
+
+  const handleToggleCamera = async () => {
+    if (cameraOn) {
+      // Stop video tracks completely so hardware webcam & indicator LED turn off
+      const existingVideoTracks = localStreamRef.current?.getVideoTracks() ?? [];
+      existingVideoTracks.forEach((t) => {
+        t.stop();
+        localStreamRef.current?.removeTrack(t);
+      });
+      for (const pc of peerConnectionsRef.current.values()) {
+        for (const sender of pc.getSenders()) {
+          if (sender.track?.kind === 'video') {
+            sender.replaceTrack(null).catch(() => {});
+          }
+        }
+      }
+      const remainingAudio = localStreamRef.current?.getAudioTracks() ?? [];
+      const audioOnlyStream =
+        remainingAudio.length > 0 ? new MediaStream(remainingAudio) : null;
+      localStreamRef.current = audioOnlyStream;
+      if (localVideoRef.current) {
+        localVideoRef.current.srcObject = null;
+      }
+      setLocalStream(audioOnlyStream);
+      setHasLocalVideoTrack(false);
+      setCameraOn(false);
+      return;
+    }
+
+    const existingVideoTracks = localStreamRef.current?.getVideoTracks() ?? [];
+    const hasLiveVideo = existingVideoTracks.some((t) => t.readyState === 'live');
+    if (hasLiveVideo) {
+      setCameraOn(true);
+      setMediaNotice(null);
+      return;
+    }
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setMediaNotice('Camera access is not supported in this browser window.');
+      return;
+    }
+
+    try {
+      const videoOnlyStream = await navigator.mediaDevices.getUserMedia({ video: true });
+      const newVideoTrack = videoOnlyStream.getVideoTracks()[0];
+      if (!newVideoTrack) {
+        setMediaNotice('No camera video track detected.');
+        return;
+      }
+      const existingAudioTracks = localStreamRef.current?.getAudioTracks() ?? [];
+      const merged = new MediaStream([...existingAudioTracks, newVideoTrack]);
+      localStreamRef.current = merged;
+      for (const pc of peerConnectionsRef.current.values()) {
+        const videoSender = pc
+          .getSenders()
+          .find((s) => s.track === null || s.track.kind === 'video');
+        if (videoSender) {
+          videoSender.replaceTrack(newVideoTrack).catch(() => {});
+        } else {
+          pc.addTrack(newVideoTrack, merged);
+        }
+      }
+      setLocalStream(merged);
+      setHasLocalVideoTrack(true);
+      setCameraOn(true);
+      setMediaNotice(null);
+    } catch (err) {
+      const errName =
+        typeof err === 'object' && err !== null && 'name' in err
+          ? String((err as { name?: unknown }).name)
+          : '';
+      setCameraOn(false);
+      setMediaNotice(
+        errName === 'NotAllowedError' || errName === 'PermissionDeniedError'
+          ? 'Camera permission is blocked. Allow camera access in your browser site settings and try again.'
+          : 'Could not start camera — make sure no other app is using it.'
+      );
+    }
+  };
 
   const handleToggleScreenShare = async () => {
     if (screenSharing) {
       screenStreamRef.current?.getTracks().forEach((t) => t.stop());
       screenStreamRef.current = null;
+      setScreenStream(null);
       setScreenSharing(false);
       return;
     }
 
-    if (navigator.mediaDevices?.getDisplayMedia) {
-      try {
-        const stream = await navigator.mediaDevices.getDisplayMedia({
-          video: true,
-        });
-        screenStreamRef.current = stream;
-        setScreenSharing(true);
-        stream.getVideoTracks()[0]?.addEventListener('ended', () => {
-          setScreenSharing(false);
-        });
-        window.setTimeout(() => {
-          if (screenVideoRef.current) {
-            screenVideoRef.current.srcObject = stream;
-          }
-        }, 40);
-        return;
-      } catch {
-        // Fallback to interactive shared canvas preview if browser blocks display capture
-      }
+    if (!navigator.mediaDevices?.getDisplayMedia) {
+      setMediaNotice(
+        'Screen sharing is unavailable in this browser window. Open http://localhost:3000 in Chrome or Edge for full screen sharing.'
+      );
+      return;
     }
-    setScreenSharing(true);
+
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({
+        video: true,
+        audio: false,
+      });
+      screenStreamRef.current = stream;
+      setScreenStream(stream);
+      setScreenSharing(true);
+      setMediaNotice(null);
+      stream.getVideoTracks()[0]?.addEventListener('ended', () => {
+        screenStreamRef.current = null;
+        setScreenStream(null);
+        setScreenSharing(false);
+      });
+    } catch (err) {
+      const errName =
+        typeof err === 'object' && err !== null && 'name' in err
+          ? String((err as { name?: unknown }).name)
+          : '';
+      const errDetail = errName ? ` (${errName})` : '';
+      setScreenSharing(false);
+      setScreenStream(null);
+      setMediaNotice(
+        errName === 'NotAllowedError' || errName === 'AbortError'
+          ? 'Screen share was cancelled or blocked. If you are using an embedded browser pane, open http://localhost:3000 in Chrome or Edge.'
+          : `Native screen sharing is not supported in this embedded browser window${errDetail}. Open http://localhost:3000 in Chrome or Edge to share your screen.`
+      );
+    }
   };
 
   const handleSendChat = (e: FormEvent) => {
@@ -469,9 +792,9 @@ export function LiveVideoRoom({
                   Stop sharing
                 </button>
               </div>
-              {screenStreamRef.current ? (
+              {screenStream ? (
                 <video
-                  ref={screenVideoRef}
+                  ref={attachScreenVideo}
                   autoPlay
                   playsInline
                   muted
@@ -497,7 +820,7 @@ export function LiveVideoRoom({
 
           {/* Video Tiles Grid */}
           <div
-            className={`grid gap-4 ${
+            className={`grid gap-6 pt-12 ${
               participants.length <= 2
                 ? 'grid-cols-1 md:grid-cols-2'
                 : 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-2'
@@ -505,57 +828,94 @@ export function LiveVideoRoom({
           >
             {participants.map((peer) => {
               const isSelfWithLiveCam =
-                peer.id === currentUser.id && hasLocalVideoTrack && cameraOn;
+                peer.id === currentUser.id &&
+                hasLocalVideoTrack &&
+                cameraOn &&
+                Boolean(localStream);
+              const peerReactions = activeReactions.filter(
+                (item) => item.peerId === peer.id
+              );
               return (
-                <div
-                  key={peer.id}
-                  className={`relative flex aspect-video flex-col items-center justify-center overflow-hidden rounded-2xl border bg-gradient-to-br from-[#0A1833] via-[#060E20] to-[#030712] p-4 ${
-                    peer.isSpeaking
-                      ? 'border-[#00D9FF] shadow-[0_0_28px_rgba(0,217,255,0.2)]'
-                      : 'border-white/10'
-                  }`}
-                >
-                  {isSelfWithLiveCam ? (
-                    <video
-                      ref={localVideoRef}
-                      autoPlay
-                      playsInline
-                      muted
-                      className="absolute inset-0 h-full w-full object-cover"
-                    />
-                  ) : peer.cameraOn ? (
-                    <div className="flex flex-col items-center">
-                      <PeerAvatar src={peer.photoUrl} name={peer.name} size="xl" />
-                      <p className="mt-3 text-xs text-[#7DD3FC]">
-                        {peer.isSpeaking ? 'Speaking now' : 'Connected'}
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="flex flex-col items-center">
-                      <div className="flex h-20 w-20 items-center justify-center rounded-full border border-white/15 bg-white/[0.04]">
-                        <VideoOff className="h-7 w-7 text-[#64748B]" aria-hidden="true" />
-                      </div>
-                      <p className="mt-3 text-xs text-[#94A3B8]">Camera paused</p>
+                <div key={peer.id} className="relative">
+                  {/* Floating Reactions Above Peer Card */}
+                  {peerReactions.length > 0 && (
+                    <div
+                      className="pointer-events-none absolute -top-4 left-1/2 z-20 -translate-x-1/2"
+                      aria-live="polite"
+                      data-testid={`peer-reactions-${peer.id}`}
+                    >
+                      {peerReactions.map((reaction) => (
+                        <span
+                          key={reaction.id}
+                          style={{ marginLeft: `${reaction.offsetX}px` }}
+                          className="pg-reaction-float absolute bottom-0 left-0 -translate-x-1/2 select-none rounded-full border border-white/15 bg-[#071022]/90 px-2.5 py-1 text-xl shadow-[0_8px_24px_rgba(0,0,0,0.5)] backdrop-blur-sm"
+                        >
+                          {reaction.emoji}
+                        </span>
+                      ))}
                     </div>
                   )}
 
-                  {/* Bottom Overlay Bar */}
-                  <div className="absolute inset-x-3 bottom-3 flex items-center justify-between rounded-xl bg-[#020612]/85 px-3 py-1.5 text-xs">
-                    <div className="flex items-center gap-2 truncate">
-                      <span className="truncate font-semibold text-white">
-                        {peer.name}
-                      </span>
-                      {peer.isHost && (
-                        <span className="text-[11px] font-medium text-[#00D9FF]">
-                          · Session host
+                  <div
+                    className={`relative flex aspect-video flex-col items-center justify-center overflow-hidden rounded-2xl border bg-gradient-to-br from-[#0A1833] via-[#060E20] to-[#030712] p-4 ${
+                      peer.isSpeaking
+                        ? 'border-[#00D9FF] shadow-[0_0_28px_rgba(0,217,255,0.2)]'
+                        : 'border-white/10'
+                    }`}
+                  >
+                    {isSelfWithLiveCam ? (
+                      <video
+                        ref={attachLocalVideo}
+                        autoPlay
+                        playsInline
+                        muted
+                        className="absolute inset-0 h-full w-full object-cover scale-x-[-1]"
+                      />
+                    ) : peer.cameraOn && peer.id !== currentUser.id ? (
+                      <StudyAvatar3D
+                        peerId={peer.id}
+                        peerName={peer.name}
+                        photoUrl={peer.photoUrl}
+                        isSpeaking={peer.isSpeaking}
+                        micOn={peer.micOn}
+                      />
+                    ) : peer.cameraOn ? (
+                      <div className="flex flex-col items-center">
+                        <PeerAvatar src={peer.photoUrl} name={peer.name} size="xl" />
+                        <p className="mt-3 text-xs text-[#7DD3FC]">
+                          {peer.isSpeaking ? 'Speaking now' : 'Connected'}
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="flex flex-col items-center">
+                        <div className="flex h-20 w-20 items-center justify-center rounded-full border border-white/15 bg-white/[0.04]">
+                          <VideoOff className="h-7 w-7 text-[#64748B]" aria-hidden="true" />
+                        </div>
+                        <p className="mt-3 text-xs text-[#94A3B8]">Camera paused</p>
+                      </div>
+                    )}
+
+                    {/* Bottom Overlay Bar */}
+                    <div className="absolute inset-x-3 bottom-3 z-10 flex items-center justify-between rounded-xl bg-[#020612]/85 px-3 py-1.5 text-xs backdrop-blur-sm">
+                      <div className="flex items-center gap-2 truncate">
+                        {peer.id !== currentUser.id && (
+                          <PeerAvatar src={peer.photoUrl} name={peer.name} size="xs" />
+                        )}
+                        <span className="truncate font-semibold text-white">
+                          {peer.name}
                         </span>
+                        {peer.isHost && (
+                          <span className="text-[11px] font-medium text-[#00D9FF]">
+                            · Session host
+                          </span>
+                        )}
+                      </div>
+                      {peer.micOn ? (
+                        <Mic className="h-3.5 w-3.5 shrink-0 text-emerald-300" aria-hidden="true" />
+                      ) : (
+                        <MicOff className="h-3.5 w-3.5 shrink-0 text-rose-300" aria-hidden="true" />
                       )}
                     </div>
-                    {peer.micOn ? (
-                      <Mic className="h-3.5 w-3.5 shrink-0 text-emerald-300" aria-hidden="true" />
-                    ) : (
-                      <MicOff className="h-3.5 w-3.5 shrink-0 text-rose-300" aria-hidden="true" />
-                    )}
                   </div>
                 </div>
               );
@@ -811,7 +1171,7 @@ export function LiveVideoRoom({
 
         <button
           type="button"
-          onClick={() => setCameraOn((v) => !v)}
+          onClick={handleToggleCamera}
           aria-pressed={!cameraOn}
           className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-4 text-xs font-semibold transition-colors cursor-pointer ${
             cameraOn
@@ -836,6 +1196,63 @@ export function LiveVideoRoom({
           <MonitorUp className="h-4 w-4 text-[#00D9FF]" aria-hidden="true" />
           <span>{screenSharing ? 'Sharing screen' : 'Share screen'}</span>
         </button>
+
+        <div className="relative">
+          {reactionPickerOpen && (
+            <div
+              id="live-reaction-picker"
+              ref={reactionPickerRef}
+              role="menu"
+              aria-label="Choose a reaction"
+              onBlur={(e) => {
+                const next = e.relatedTarget as Node | null;
+                if (
+                  !e.currentTarget.contains(next) &&
+                  !reactionButtonRef.current?.contains(next)
+                ) {
+                  setReactionPickerOpen(false);
+                }
+              }}
+              className="absolute bottom-full left-1/2 z-30 mb-3 flex -translate-x-1/2 items-center gap-1 rounded-2xl border border-white/15 bg-[#071022]/95 p-1.5 shadow-[0_16px_40px_rgba(0,0,0,0.65)] backdrop-blur-md"
+            >
+              {REACTION_OPTIONS.map((item, idx) => (
+                <button
+                  key={item.emoji}
+                  ref={(el) => {
+                    reactionItemRefs.current[idx] = el;
+                  }}
+                  type="button"
+                  role="menuitem"
+                  aria-label={`React with ${item.label}`}
+                  title={item.label}
+                  onClick={() => handleSendReaction(item.emoji)}
+                  onKeyDown={(e) => handlePickerKeyDown(e, idx)}
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-xl transition-transform hover:scale-115 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D9FF] cursor-pointer"
+                >
+                  {item.emoji}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <button
+            ref={reactionButtonRef}
+            type="button"
+            onClick={() => setReactionPickerOpen((v) => !v)}
+            aria-label="Send a reaction"
+            aria-haspopup="menu"
+            aria-expanded={reactionPickerOpen}
+            aria-controls="live-reaction-picker"
+            className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-4 text-xs font-semibold transition-colors cursor-pointer ${
+              reactionPickerOpen
+                ? 'border-[#00D9FF] bg-[#00D9FF]/20 text-white'
+                : 'border-white/15 bg-white/[0.06] text-white hover:border-[#00D9FF]/50'
+            }`}
+          >
+            <Smile className="h-4 w-4 text-[#00D9FF]" aria-hidden="true" />
+            <span>Reactions</span>
+          </button>
+        </div>
 
         <button
           type="button"

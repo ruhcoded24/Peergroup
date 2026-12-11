@@ -85,10 +85,16 @@ class PeerGroupRealtimeClient {
     }
   }
 
-  send(payload: Record<string, unknown>) {
+  isConnected(): boolean {
+    return Boolean(this.ws && this.ws.readyState === WebSocket.OPEN);
+  }
+
+  send(payload: Record<string, unknown>): boolean {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       this.ws.send(JSON.stringify(payload));
+      return true;
     }
+    return false;
   }
 
   subscribe(handler: RealtimeEventHandler): () => void {
@@ -100,3 +106,25 @@ class PeerGroupRealtimeClient {
 }
 
 export const realtimeClient = new PeerGroupRealtimeClient();
+
+export interface RoomReactionEvent {
+  id: string;
+  roomId: string;
+  peerId: string;
+  peerName: string;
+  emoji: string;
+}
+
+/**
+ * Modular reaction broadcast helper: dispatches over WebSocket signaling when
+ * connected and gracefully no-ops when signaling is offline so local UI works independently.
+ */
+export function broadcastRoomReaction(reaction: RoomReactionEvent): boolean {
+  if (!realtimeClient.isConnected()) {
+    return false;
+  }
+  return realtimeClient.send({
+    type: 'room:reaction',
+    ...reaction,
+  });
+}

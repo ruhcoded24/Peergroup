@@ -13,12 +13,14 @@ import {
 import type { PeerUserProfile } from '../utils/phase2';
 import { rankMatchingPeers, type PeerMatchResult } from '../utils/matching';
 import { PeerAvatar } from './PeerAvatar';
+import { MatchingIntroOverlay } from './MatchingIntroOverlay';
 
 interface MatchingViewProps {
   currentUser: PeerUserProfile;
   peers: readonly PeerUserProfile[];
   connectedPeerIds: readonly string[];
   followedPeerIds: readonly string[];
+  reducedMotion?: boolean;
   onToggleConnectPeer: (peerId: string) => void;
   onToggleFollowPeer: (peerId: string) => void;
   onStartChat: (peerId: string) => void;
@@ -31,12 +33,14 @@ export function MatchingView({
   peers,
   connectedPeerIds,
   followedPeerIds,
+  reducedMotion,
   onToggleConnectPeer,
   onToggleFollowPeer,
   onStartChat,
   onSelectPeer,
   onEditProfile,
 }: MatchingViewProps) {
+  const [showIntro, setShowIntro] = useState(true);
   const [query, setQuery] = useState('');
   const [minScore, setMinScore] = useState<number>(0);
   const [modeFilter, setModeFilter] = useState<'all' | 'Online' | 'In-person' | 'Both'>('all');
@@ -60,9 +64,24 @@ export function MatchingView({
   );
 
   const topMatch = rankedMatches[0] ?? null;
+  const peerImages = useMemo(
+    () =>
+      peers
+        .map((p) => p.photoUrl)
+        .filter((url): url is string => Boolean(url))
+        .map((src) => ({ src })),
+    [peers]
+  );
 
   return (
     <div className="space-y-6">
+      <MatchingIntroOverlay
+        visible={showIntro}
+        reducedMotion={reducedMotion}
+        images={peerImages}
+        onComplete={() => setShowIntro(false)}
+      />
+
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>

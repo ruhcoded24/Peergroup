@@ -227,6 +227,31 @@ export function attachRealtimeServer(httpServer: HttpServer): RealtimeBus {
         return;
       }
 
+      // Live room emoji reactions broadcast to other room participants
+      if (type === 'room:reaction') {
+        const roomId = typeof msg.roomId === 'string' ? msg.roomId.slice(0, 120) : '';
+        const emoji = sanitizeText(String(msg.emoji || ''), 16);
+        if (!roomId || !emoji) return;
+        broadcastRoomEvent(
+          roomId,
+          {
+            type: 'room:reaction',
+            roomId,
+            id:
+              typeof msg.id === 'string'
+                ? msg.id.slice(0, 64)
+                : `ws-react-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            peerId:
+              ws.userId ||
+              (typeof msg.peerId === 'string' ? msg.peerId.slice(0, 80) : 'guest'),
+            peerName: ws.userName || sanitizeText(String(msg.peerName || 'Peer'), 80),
+            emoji,
+          },
+          ws
+        );
+        return;
+      }
+
       // 1-on-1 DM typing indicator
       if (type === 'dm:typing') {
         const targetUserId =

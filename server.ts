@@ -773,8 +773,13 @@ async function startServer() {
       }
     }
 
-    const updated = await buildWorkspaceBootstrap(uid);
-    res.json({ ok: true, workspace: updated });
+    try {
+      const updated = await buildWorkspaceBootstrap(uid);
+      res.json({ ok: true, workspace: updated });
+    } catch (err) {
+      console.error('[Workspace Bootstrap Error]', err instanceof Error ? err.message : err);
+      res.status(503).json({ error: 'Database temporarily busy. Please retry.' });
+    }
   });
 
   // -------------------------------------------------------------------------
@@ -2706,12 +2711,16 @@ async function startServer() {
     const category = sanitizeText(String(req.body?.category || 'engagement'), 40);
     const metadata = sanitizeAnalyticsMetadata(req.body?.metadata);
 
-    await db.insert(analyticsEvents).values({
-      id: `ev-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
-      eventName,
-      category,
-      metadata,
-    });
+    try {
+      await db.insert(analyticsEvents).values({
+        id: `ev-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        eventName,
+        category,
+        metadata,
+      });
+    } catch (err) {
+      console.warn('[Analytics Insert Error]', err instanceof Error ? err.message : err);
+    }
 
     res.status(202).json({ ok: true });
   });
@@ -3073,6 +3082,10 @@ ${urls.map((u) => `  <url><loc>${u}</loc></url>`).join('\n')}
     console.log(`PeerGroup full-stack server running on http://0.0.0.0:${PORT}`);
   });
 }
+
+process.on('unhandledRejection', (reason) => {
+  console.error('[Server Unhandled Rejection]', reason instanceof Error ? reason.message : reason);
+});
 
 startServer().catch((err) => {
   console.error('Failed to start PeerGroup server:', err);

@@ -1540,6 +1540,7 @@ export default function App() {
                   peers={workspace.peers}
                   connectedPeerIds={workspace.connectedPeerIds}
                   followedPeerIds={workspace.followedPeerIds}
+                  reducedMotion={reducedMotion}
                   onToggleConnectPeer={(peerId) =>
                     handleToggleRelationship(peerId, 'connect')
                   }
