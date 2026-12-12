@@ -1212,6 +1212,44 @@ async function startServer() {
     res.json({ ok: true });
   });
 
+  app.post('/api/sessions/:id/end', requireAuth, async (req, res) => {
+    const uid = req.authUser!.id;
+    const sessionId = req.params.id;
+    const [sessionRow] = await db
+      .select()
+      .from(sessions)
+      .where(eq(sessions.id, sessionId))
+      .limit(1);
+
+    if (sessionRow) {
+      if (sessionRow.hostUserId !== uid && req.authUser!.role !== 'admin') {
+        res.status(403).json({ error: 'Only the session host can end this session.' });
+        return;
+      }
+
+      await db
+        .update(sessions)
+        .set({ isLiveNow: false, status: 'ended' })
+        .where(eq(sessions.id, sessionId));
+    }
+
+    const [hostProfile] = await db
+      .select({ name: peerProfiles.name })
+      .from(peerProfiles)
+      .where(eq(peerProfiles.userId, uid))
+      .limit(1);
+
+    realtime.broadcastRoomEvent(sessionId, {
+      type: 'room:control',
+      roomId: sessionId,
+      action: 'end-session',
+      fromPeerId: uid,
+      fromPeerName: hostProfile?.name || 'Session host',
+    });
+
+    res.json({ ok: true });
+  });
+
   // -------------------------------------------------------------------------
   // 5. Paid Masterclasses & Server-Side Payments / Refunds
   // -------------------------------------------------------------------------

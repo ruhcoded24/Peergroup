@@ -571,11 +571,22 @@ export default function App() {
     rating?: number;
     reviewComment?: string;
     personalNotes?: string;
+    endSession?: boolean;
   }) => {
     const room = activeLiveRoom;
     setActiveLiveRoom(null);
     setView('workspace');
     window.scrollTo({ top: 0 });
+
+    if (room && completionSummary?.endSession) {
+      try {
+        await apiRequest(`/api/sessions/${encodeURIComponent(room.roomId)}/end`, {
+          method: 'POST',
+        });
+      } catch {
+        // Best-effort end broadcast
+      }
+    }
 
     if (room && workspace && completionSummary?.markCompleted) {
       try {
@@ -593,12 +604,19 @@ export default function App() {
           },
         });
         await refreshWorkspace();
-        showToast(`"${room.title}" logged to your learning progress.`);
+        showToast(
+          completionSummary.endSession
+            ? `"${room.title}" ended and logged to your progress.`
+            : `"${room.title}" logged to your learning progress.`
+        );
       } catch (err) {
         showToast(
           err instanceof Error ? err.message : 'Could not save session completion.'
         );
       }
+    } else if (room && completionSummary?.endSession) {
+      await refreshWorkspace();
+      showToast(`"${room.title}" ended for all participants.`);
     }
   };
 

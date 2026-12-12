@@ -58,6 +58,7 @@ interface LiveVideoRoomProps {
     rating?: number;
     reviewComment?: string;
     personalNotes?: string;
+    endSession?: boolean;
   }) => void;
 }
 
@@ -227,6 +228,17 @@ export function LiveVideoRoom({
   const reactionTimersRef = useRef<number[]>([]);
 
   const [sidePanel, setSidePanel] = useState<'chat' | 'participants' | 'host'>('chat');
+  const [sidePanelOpen, setSidePanelOpen] = useState(true);
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
+  const [endedByHostName, setEndedByHostName] = useState<string | null>(null);
+  const sidePanelOpenRef = useRef(sidePanelOpen);
+  const sidePanelTabRef = useRef(sidePanel);
+  sidePanelOpenRef.current = sidePanelOpen;
+  sidePanelTabRef.current = sidePanel;
+  const sidePanelRef = useRef<HTMLElement | null>(null);
+  const chatInputRef = useRef<HTMLInputElement | null>(null);
+  const chatMessagesEndRef = useRef<HTMLDivElement | null>(null);
+  const isRoomHost = config.isCurrentUserHost || config.hostPeerId === currentUser.id;
   const [chatInput, setChatInput] = useState('');
   const [messages, setMessages] = useState<RoomChatMessage[]>([
     {
@@ -244,6 +256,13 @@ export function LiveVideoRoom({
   const [rating, setRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
   const [personalNotes, setPersonalNotes] = useState('');
+
+  useEffect(() => {
+    if (sidePanelOpen && sidePanel === 'chat') {
+      setUnreadChatCount(0);
+      chatMessagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [messages.length, sidePanelOpen, sidePanel]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -1006,10 +1025,20 @@ export function LiveVideoRoom({
             time: String(event.timestamp || ''),
           },
         ]);
+        if (!sidePanelOpenRef.current || sidePanelTabRef.current !== 'chat') {
+          setUnreadChatCount((n) => n + 1);
+        }
       } else if (event.type === 'room:control') {
-        if (event.action === 'mute-all' && !config.isCurrentUserHost) {
+        if (event.action === 'mute-all' && !isRoomHost) {
           setMicOn(false);
           setHostNotice('The session host muted participants.');
+        } else if (event.action === 'end-session' && !isRoomHost) {
+          localStreamRef.current?.getTracks().forEach((t) => t.stop());
+          screenStreamRef.current?.getTracks().forEach((t) => t.stop());
+          setCameraOn(false);
+          setMicOn(false);
+          setScreenSharing(false);
+          setEndedByHostName(String(event.fromPeerName || config.hostName || 'Session host'));
         }
       } else if (event.type === 'room:reaction') {
         const peerId = String(event.peerId || '');
@@ -1814,42 +1843,60 @@ export function LiveVideoRoom({
         </div>
 
         {/* Right Interactive Side Panel */}
-        <aside className="flex h-80 w-full shrink-0 flex-col border-t border-white/10 bg-[#050C1B] lg:h-auto lg:w-96 lg:border-t-0 lg:border-l">
-          <div className="grid grid-cols-3 border-b border-white/10 p-2 gap-1">
-            <button
-              type="button"
-              onClick={() => setSidePanel('chat')}
-              className={`min-h-[38px] rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                sidePanel === 'chat'
-                  ? 'bg-[#00D9FF]/16 text-white'
-                  : 'text-[#94A3B8] hover:text-white'
-              }`}
-            >
-              Chat
-            </button>
-            <button
-              type="button"
-              onClick={() => setSidePanel('participants')}
-              className={`min-h-[38px] rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                sidePanel === 'participants'
-                  ? 'bg-[#00D9FF]/16 text-white'
-                  : 'text-[#94A3B8] hover:text-white'
-              }`}
-            >
-              Peers ({participants.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setSidePanel('host')}
-              className={`min-h-[38px] rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                sidePanel === 'host'
-                  ? 'bg-[#00D9FF]/16 text-white'
-                  : 'text-[#94A3B8] hover:text-white'
-              }`}
-            >
-              Host ({waitingRoom.length})
-            </button>
-          </div>
+        {sidePanelOpen && (
+          <aside
+            ref={sidePanelRef}
+            aria-label="Session chat and participants panel"
+            className="flex h-80 w-full shrink-0 flex-col border-t border-white/10 bg-[#050C1B] lg:h-auto lg:w-96 lg:border-t-0 lg:border-l"
+          >
+            <div className="flex items-center gap-1 border-b border-white/10 p-2">
+              <div className="grid flex-1 grid-cols-3 gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSidePanel('chat');
+                    setUnreadChatCount(0);
+                  }}
+                  className={`min-h-[38px] rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    sidePanel === 'chat'
+                      ? 'bg-[#00D9FF]/16 text-white'
+                      : 'text-[#94A3B8] hover:text-white'
+                  }`}
+                >
+                  Chat
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSidePanel('participants')}
+                  className={`min-h-[38px] rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    sidePanel === 'participants'
+                      ? 'bg-[#00D9FF]/16 text-white'
+                      : 'text-[#94A3B8] hover:text-white'
+                  }`}
+                >
+                  Peers ({participants.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSidePanel('host')}
+                  className={`min-h-[38px] rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    sidePanel === 'host'
+                      ? 'bg-[#00D9FF]/16 text-white'
+                      : 'text-[#94A3B8] hover:text-white'
+                  }`}
+                >
+                  Host ({waitingRoom.length})
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSidePanelOpen(false)}
+                aria-label="Hide side panel"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#94A3B8] hover:bg-white/10 hover:text-white cursor-pointer"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
 
           {sidePanel === 'chat' && (
             <div className="flex min-h-0 flex-1 flex-col">
@@ -1868,12 +1915,14 @@ export function LiveVideoRoom({
                     <p className="mt-1 leading-relaxed text-[#E2E8F0]">{msg.text}</p>
                   </div>
                 ))}
+                <div ref={chatMessagesEndRef} />
               </div>
               <form
                 onSubmit={handleSendChat}
                 className="flex items-center gap-2 border-t border-white/10 p-3"
               >
                 <input
+                  ref={chatInputRef}
                   type="text"
                   value={chatInput}
                   onChange={(e) => setChatInput(e.target.value)}
@@ -1986,6 +2035,15 @@ export function LiveVideoRoom({
                   >
                     Mute all peers
                   </button>
+                  {isRoomHost && (
+                    <button
+                      type="button"
+                      onClick={() => setLeavePromptOpen(true)}
+                      className="min-h-[40px] rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 text-left text-xs font-semibold text-rose-200 hover:bg-rose-500/25 cursor-pointer"
+                    >
+                      End session for everyone
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -2040,7 +2098,8 @@ export function LiveVideoRoom({
               </div>
             </div>
           )}
-        </aside>
+          </aside>
+        )}
       </div>
 
       {/* Bottom Media Controls Bar */}
@@ -2161,11 +2220,33 @@ export function LiveVideoRoom({
 
         <button
           type="button"
-          onClick={() => setSidePanel('chat')}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-4 text-xs font-semibold text-white hover:border-[#00D9FF]/50 cursor-pointer"
+          onClick={() => {
+            if (sidePanelOpen && sidePanel === 'chat') {
+              setSidePanelOpen(false);
+              return;
+            }
+            setSidePanelOpen(true);
+            setSidePanel('chat');
+            setUnreadChatCount(0);
+            window.setTimeout(() => {
+              sidePanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+              chatInputRef.current?.focus();
+            }, 40);
+          }}
+          aria-pressed={sidePanelOpen && sidePanel === 'chat'}
+          className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-4 text-xs font-semibold transition-colors cursor-pointer ${
+            sidePanelOpen && sidePanel === 'chat'
+              ? 'border-[#00D9FF] bg-[#00D9FF]/20 text-white'
+              : 'border-white/15 bg-white/[0.06] text-white hover:border-[#00D9FF]/50'
+          }`}
         >
           <MessageSquare className="h-4 w-4 text-[#7DD3FC]" aria-hidden="true" />
           <span>Chat</span>
+          {unreadChatCount > 0 && (
+            <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#00D9FF] px-1.5 font-mono-num text-[10px] font-bold text-[#030712]">
+              {unreadChatCount}
+            </span>
+          )}
         </button>
 
         <button
@@ -2174,7 +2255,7 @@ export function LiveVideoRoom({
           className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-rose-500 px-5 text-xs font-semibold text-white hover:bg-rose-400 cursor-pointer"
         >
           <PhoneOff className="h-4 w-4" aria-hidden="true" />
-          <span>Leave session</span>
+          <span>{isRoomHost ? 'End session' : 'Leave session'}</span>
         </button>
       </footer>
 
@@ -2379,7 +2460,7 @@ export function LiveVideoRoom({
               />
             </div>
 
-            <div className="flex items-center justify-end gap-2.5 pt-2">
+            <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
               <button
                 type="button"
                 onClick={() => setLeavePromptOpen(false)}
@@ -2387,20 +2468,69 @@ export function LiveVideoRoom({
               >
                 Stay in room
               </button>
+              {isRoomHost && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onLeave({
+                      markCompleted,
+                      personalNotes: personalNotes.trim() || undefined,
+                      endSession: false,
+                    })
+                  }
+                  className="min-h-[40px] rounded-xl border border-white/20 bg-white/[0.05] px-4 text-xs font-semibold text-white hover:border-[#00D9FF]/60 cursor-pointer"
+                >
+                  Leave only
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() =>
                   onLeave({
                     markCompleted,
-                    rating: !config.isCurrentUserHost ? rating : undefined,
+                    rating: !isRoomHost ? rating : undefined,
                     reviewComment: reviewComment.trim() || undefined,
                     personalNotes: personalNotes.trim() || undefined,
+                    endSession: isRoomHost,
                   })
                 }
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#00D9FF] px-5 text-xs font-semibold text-[#030712] hover:bg-[#3CE3FF] cursor-pointer"
+                className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-5 text-xs font-semibold cursor-pointer ${
+                  isRoomHost
+                    ? 'bg-rose-500 text-white hover:bg-rose-400'
+                    : 'bg-[#00D9FF] text-[#030712] hover:bg-[#3CE3FF]'
+                }`}
               >
                 <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Leave & save</span>
+                <span>{isRoomHost ? 'End session for all' : 'Leave & save'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Session Ended by Host Notice */}
+      {endedByHostName && (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="session-ended-title"
+        >
+          <div className="fixed inset-0 bg-[#02050D]/85 backdrop-blur-sm" aria-hidden="true" />
+          <div className="relative z-10 w-full max-w-sm rounded-2xl border border-white/15 bg-[#071022] p-6 shadow-2xl space-y-4">
+            <h2 id="session-ended-title" className="font-display text-lg font-bold text-white">
+              Session ended
+            </h2>
+            <p className="text-xs leading-relaxed text-[#CBD5E1]">
+              <strong className="text-white">{endedByHostName}</strong> ended this live session.
+            </p>
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={() => onLeave({ markCompleted: false })}
+                className="min-h-[40px] rounded-xl bg-[#00D9FF] px-5 text-xs font-semibold text-[#030712] hover:bg-[#3CE3FF] cursor-pointer"
+              >
+                Return to workspace
               </button>
             </div>
           </div>

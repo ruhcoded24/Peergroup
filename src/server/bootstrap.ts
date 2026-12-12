@@ -325,33 +325,35 @@ export async function buildWorkspaceBootstrap(
     .map((u) => toPeerProfile(u.id))
     .filter((p): p is PeerUserProfile => Boolean(p));
 
-  const hydratedSessions: PeerSession[] = allSessions.map((s) => {
-    const host = profileMap.get(s.hostUserId);
-    return {
-      id: s.id,
-      title: s.title,
-      description: s.description,
-      topic: s.topic,
-      hostPeerId: s.hostUserId,
-      hostName: host?.name ?? 'Peer Host',
-      hostPhotoUrl: host?.photoUrl ?? '',
-      date: s.date,
-      dateLabel: s.dateLabel,
-      dateBucket: s.dateBucket as PeerSession['dateBucket'],
-      time: s.time,
-      durationMinutes: s.durationMinutes,
-      skillLevel: s.skillLevel as PeerSession['skillLevel'],
-      language: s.language,
-      maxParticipants: s.maxParticipants,
-      participantsCount: s.participantsCount,
-      mode: s.mode as PeerSession['mode'],
-      locationDetail: s.locationDetail,
-      accessType: s.accessType as PeerSession['accessType'],
-      priceType: s.priceType as PeerSession['priceType'],
-      priceLabel: s.priceLabel,
-      isLiveNow: s.isLiveNow,
-    };
-  });
+  const hydratedSessions: PeerSession[] = allSessions
+    .filter((s) => s.status !== 'ended')
+    .map((s) => {
+      const host = profileMap.get(s.hostUserId);
+      return {
+        id: s.id,
+        title: s.title,
+        description: s.description,
+        topic: s.topic,
+        hostPeerId: s.hostUserId,
+        hostName: host?.name ?? 'Peer Host',
+        hostPhotoUrl: host?.photoUrl ?? '',
+        date: s.date,
+        dateLabel: s.dateLabel,
+        dateBucket: s.dateBucket as PeerSession['dateBucket'],
+        time: s.time,
+        durationMinutes: s.durationMinutes,
+        skillLevel: s.skillLevel as PeerSession['skillLevel'],
+        language: s.language,
+        maxParticipants: s.maxParticipants,
+        participantsCount: s.participantsCount,
+        mode: s.mode as PeerSession['mode'],
+        locationDetail: s.locationDetail,
+        accessType: s.accessType as PeerSession['accessType'],
+        priceType: s.priceType as PeerSession['priceType'],
+        priceLabel: s.priceLabel,
+        isLiveNow: s.isLiveNow,
+      };
+    });
 
   const joinedSessionIds = myParticipants
     .filter((sp) => sp.status === 'joined' || sp.status === 'completed')
@@ -360,16 +362,17 @@ export async function buildWorkspaceBootstrap(
     .filter((sp) => sp.status === 'requested')
     .map((sp) => sp.sessionId);
 
-  const sessionMap = new Map(hydratedSessions.map((s) => [s.id, s]));
+  const sessionMap = new Map(allSessions.map((s) => [s.id, s]));
   const completedSessions: CompletedSessionRecord[] = myParticipants
     .filter((sp) => sp.status === 'completed')
     .map((sp) => {
       const s = sessionMap.get(sp.sessionId);
+      const host = s ? profileMap.get(s.hostUserId) : undefined;
       return {
         id: sp.id,
         title: s?.title ?? 'Completed Peer Session',
         topic: s?.topic ?? 'General',
-        hostName: s?.hostName ?? 'Peer Host',
+        hostName: host?.name ?? 'Peer Host',
         completedAt: sp.completedAt
           ? formatRelativeTime(sp.completedAt)
           : 'Recently',
