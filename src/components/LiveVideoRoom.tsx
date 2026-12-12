@@ -1774,6 +1774,7 @@ export function LiveVideoRoom({
   };
 
   const handleMuteAllPeers = () => {
+    if (!isRoomHost) return;
     setParticipants((prev) =>
       prev.map((p) => (p.isHost ? p : { ...p, micOn: false }))
     );
@@ -2077,7 +2078,7 @@ export function LiveVideoRoom({
             className="flex h-80 w-full shrink-0 flex-col border-t border-white/10 bg-[#050C1B] lg:h-auto lg:w-96 lg:border-t-0 lg:border-l"
           >
             <div className="flex items-center gap-1 border-b border-white/10 p-2">
-              <div className="grid flex-1 grid-cols-3 gap-1">
+              <div className={`grid flex-1 gap-1 ${isRoomHost ? 'grid-cols-3' : 'grid-cols-2'}`}>
                 <button
                   type="button"
                   onClick={() => {
@@ -2103,17 +2104,19 @@ export function LiveVideoRoom({
                 >
                   Peers ({participants.length})
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setSidePanel('host')}
-                  className={`min-h-[38px] rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                    sidePanel === 'host'
-                      ? 'bg-[#00D9FF]/16 text-white'
-                      : 'text-[#94A3B8] hover:text-white'
-                  }`}
-                >
-                  Host ({waitingRoom.length})
-                </button>
+                {isRoomHost && (
+                  <button
+                    type="button"
+                    onClick={() => setSidePanel('host')}
+                    className={`min-h-[38px] rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                      sidePanel === 'host'
+                        ? 'bg-[#00D9FF]/16 text-white'
+                        : 'text-[#94A3B8] hover:text-white'
+                    }`}
+                  >
+                    Host ({waitingRoom.length})
+                  </button>
+                )}
               </div>
               <button
                 type="button"
@@ -2210,7 +2213,7 @@ export function LiveVideoRoom({
             </div>
           )}
 
-          {sidePanel === 'host' && (
+          {isRoomHost && sidePanel === 'host' && (
             <div className="flex-1 overflow-y-auto p-4 space-y-5">
               <div className="space-y-2.5">
                 <div className="flex items-center gap-2 text-xs font-semibold text-white">

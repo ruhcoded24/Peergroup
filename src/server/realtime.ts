@@ -2,7 +2,7 @@ import type { Server as HttpServer } from 'node:http';
 import { eq } from 'drizzle-orm';
 import { WebSocket, WebSocketServer } from 'ws';
 import { db } from '../db/index.ts';
-import { sessions } from '../db/schema.ts';
+import { bookings, masterclasses, sessions, studyRooms } from '../db/schema.ts';
 import { sanitizeText } from './security.ts';
 
 interface PeerSocket extends WebSocket {
@@ -55,6 +55,42 @@ export function attachRealtimeServer(httpServer: HttpServer): RealtimeBus {
       }
     } catch {
       // Fall through if DB lookup fails temporarily.
+    }
+    return false;
+  }
+
+  async function isRoomHostUser(roomId: string, userId?: string): Promise<boolean> {
+    if (!roomId || !userId) return false;
+    try {
+      const [sessionRow] = await db
+        .select({ hostUserId: sessions.hostUserId })
+        .from(sessions)
+        .where(eq(sessions.id, roomId))
+        .limit(1);
+      if (sessionRow) return sessionRow.hostUserId === userId;
+
+      const [studyRoomRow] = await db
+        .select({ hostUserId: studyRooms.hostUserId })
+        .from(studyRooms)
+        .where(eq(studyRooms.id, roomId))
+        .limit(1);
+      if (studyRoomRow) return studyRoomRow.hostUserId === userId;
+
+      const [masterclassRow] = await db
+        .select({ hostUserId: masterclasses.hostUserId })
+        .from(masterclasses)
+        .where(eq(masterclasses.id, roomId))
+        .limit(1);
+      if (masterclassRow) return masterclassRow.hostUserId === userId;
+
+      const [bookingRow] = await db
+        .select({ hostUserId: bookings.hostUserId })
+        .from(bookings)
+        .where(eq(bookings.id, roomId))
+        .limit(1);
+      if (bookingRow) return bookingRow.hostUserId === userId;
+    } catch {
+      return false;
     }
     return false;
   }
@@ -262,13 +298,18 @@ export function attachRealtimeServer(httpServer: HttpServer): RealtimeBus {
       // Live room host controls broadcast (mute-all, hand-raise, lock)
       if (type === 'room:control') {
         const roomId = typeof msg.roomId === 'string' ? msg.roomId.slice(0, 120) : '';
-        if (!roomId) return;
+        const action = sanitizeText(String(msg.action || ''), 40);
+        if (!roomId || !action) return;
+        if (action === 'mute-all' || action === 'end-session') {
+          const allowed = await isRoomHostUser(roomId, ws.userId);
+          if (!allowed) return;
+        }
         broadcastRoomEvent(
           roomId,
           {
             type: 'room:control',
             roomId,
-            action: sanitizeText(String(msg.action || ''), 40),
+            action,
             fromPeerId: ws.userId || 'guest',
             fromPeerName: ws.userName || 'Peer',
           },
