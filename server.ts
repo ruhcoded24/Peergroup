@@ -71,6 +71,7 @@ import { attachRealtimeServer } from './src/server/realtime.ts';
 import { buildWorkspaceBootstrap } from './src/server/bootstrap.ts';
 import { generateZegoToken04, getZegoServerConfig } from './src/server/zegoToken.ts';
 import { loadUploadedFile, persistUploadedFile } from './src/server/storage.ts';
+import { evaluateProjectWithAdaption } from './src/server/adaptionVerify.ts';
 import { calculateRefundAmount } from './src/utils/phase3.ts';
 import type { PlanTierId } from './src/services/paymentProvider.ts';
 
@@ -2335,6 +2336,47 @@ async function startServer() {
     res.status(201).json({ ok: true, id, workspace });
   });
 
+  app.post('/api/projects/verify', requireAuth, async (req, res) => {
+    const rate = writeLimiter.check(clientKey(req));
+    if (!rate.allowed) {
+      res.status(429).json({ error: 'Rate limit exceeded. Please retry shortly.' });
+      return;
+    }
+
+    const verifySchema = z.object({
+      projectId: z.string().max(120).optional(),
+      githubUrl: z.string().max(400).optional(),
+      code: z.string().max(25_000).optional(),
+      title: z.string().max(140).optional(),
+      description: z.string().max(1500).optional(),
+    });
+    const parsed = verifySchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid project verification request.' });
+      return;
+    }
+
+    const { githubUrl, code, title, description } = parsed.data;
+    if (!githubUrl?.trim() && !code?.trim()) {
+      res.status(400).json({ error: 'Provide a GitHub repository URL or code snippet to verify.' });
+      return;
+    }
+
+    try {
+      const report = await evaluateProjectWithAdaption({
+        githubUrl: githubUrl?.trim() || undefined,
+        code: code?.trim() || undefined,
+        title: title ? sanitizeText(title, 140) : undefined,
+        description: description ? sanitizeText(description, 1500) : undefined,
+      });
+      res.json({ ok: true, report });
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Unable to verify project with Adaption AI.';
+      res.status(400).json({ error: message });
+    }
+  });
+
   app.post('/api/projects/:id/like', requireAuth, async (req, res) => {
     const uid = req.authUser!.id;
     const [proj] = await db
@@ -2421,6 +2463,47 @@ async function startServer() {
     res.status(201).json({ ok: true, id, workspace });
   });
 
+  app.post('/api/projects/verify', requireAuth, async (req, res) => {
+    const rate = writeLimiter.check(clientKey(req));
+    if (!rate.allowed) {
+      res.status(429).json({ error: 'Rate limit exceeded. Please retry shortly.' });
+      return;
+    }
+
+    const verifySchema = z.object({
+      projectId: z.string().max(120).optional(),
+      githubUrl: z.string().max(400).optional(),
+      code: z.string().max(25_000).optional(),
+      title: z.string().max(140).optional(),
+      description: z.string().max(1500).optional(),
+    });
+    const parsed = verifySchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid project verification request.' });
+      return;
+    }
+
+    const { githubUrl, code, title, description } = parsed.data;
+    if (!githubUrl?.trim() && !code?.trim()) {
+      res.status(400).json({ error: 'Provide a GitHub repository URL or code snippet to verify.' });
+      return;
+    }
+
+    try {
+      const report = await evaluateProjectWithAdaption({
+        githubUrl: githubUrl?.trim() || undefined,
+        code: code?.trim() || undefined,
+        title: title ? sanitizeText(title, 140) : undefined,
+        description: description ? sanitizeText(description, 1500) : undefined,
+      });
+      res.json({ ok: true, report });
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Unable to verify project with Adaption AI.';
+      res.status(400).json({ error: message });
+    }
+  });
+
   // -------------------------------------------------------------------------
   // 10C. Community Groups Routes
   // -------------------------------------------------------------------------
@@ -2477,6 +2560,47 @@ async function startServer() {
 
     const workspace = await buildWorkspaceBootstrap(uid);
     res.status(201).json({ ok: true, id, workspace });
+  });
+
+  app.post('/api/projects/verify', requireAuth, async (req, res) => {
+    const rate = writeLimiter.check(clientKey(req));
+    if (!rate.allowed) {
+      res.status(429).json({ error: 'Rate limit exceeded. Please retry shortly.' });
+      return;
+    }
+
+    const verifySchema = z.object({
+      projectId: z.string().max(120).optional(),
+      githubUrl: z.string().max(400).optional(),
+      code: z.string().max(25_000).optional(),
+      title: z.string().max(140).optional(),
+      description: z.string().max(1500).optional(),
+    });
+    const parsed = verifySchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid project verification request.' });
+      return;
+    }
+
+    const { githubUrl, code, title, description } = parsed.data;
+    if (!githubUrl?.trim() && !code?.trim()) {
+      res.status(400).json({ error: 'Provide a GitHub repository URL or code snippet to verify.' });
+      return;
+    }
+
+    try {
+      const report = await evaluateProjectWithAdaption({
+        githubUrl: githubUrl?.trim() || undefined,
+        code: code?.trim() || undefined,
+        title: title ? sanitizeText(title, 140) : undefined,
+        description: description ? sanitizeText(description, 1500) : undefined,
+      });
+      res.json({ ok: true, report });
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Unable to verify project with Adaption AI.';
+      res.status(400).json({ error: message });
+    }
   });
 
   app.post('/api/groups/:id/join', requireAuth, async (req, res) => {

@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react';
-import { ChromaticTextTunnel } from './ChromaticTextTunnel';
 import { PeerGroupLogoMark } from './Navbar';
 
 interface LoginTransitionOverlayProps {
@@ -22,7 +21,7 @@ export function LoginTransitionOverlay({
 
   useEffect(() => {
     if (!visible) return;
-    const duration = reducedMotion ? 650 : 1550;
+    const duration = reducedMotion ? 150 : 300;
     const timer = window.setTimeout(() => {
       onCompleteRef.current();
     }, duration);
@@ -33,32 +32,18 @@ export function LoginTransitionOverlay({
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center overflow-hidden bg-[#020617]"
+      className="fixed inset-0 z-[70] flex items-center justify-center overflow-hidden bg-[#020617]/95 transition-opacity duration-200"
       role="status"
       aria-live="polite"
       data-testid="login-transition-overlay"
     >
-      {/* Full-bleed WebGL Chromatic Text Tunnel */}
-      <div className="absolute inset-0">
-        <ChromaticTextTunnel
-          text="PEERGROUP"
-          background="#020617"
-          textColor="#E0F2FE"
-          wallColor="#0B2A5B"
-          speed={41}
-          scale={50}
-          bend={32}
-          aberration={100}
-        />
-      </div>
-
-      {/* Measured center vignette for crisp message legibility (solid/rgba surface, no backdrop-filter over WebGL) */}
+      {/* Lightweight CSS radial glow (replaces heavy WebGL shader on login) */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            'radial-gradient(circle 360px at 50% 50%, rgba(2, 6, 23, 0.88) 0%, rgba(2, 6, 23, 0.35) 62%, rgba(2, 6, 23, 0.65) 100%)',
+            'radial-gradient(circle 420px at 50% 50%, rgba(0, 217, 255, 0.14) 0%, rgba(11, 42, 91, 0.25) 45%, rgba(2, 6, 23, 0.96) 100%)',
         }}
       />
 

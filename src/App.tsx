@@ -186,6 +186,9 @@ export default function App() {
     id: string;
   } | null>(null);
   const pendingInviteRoomIdRef = useRef<string | null>(null);
+  const googleAuthInProgressRef = useRef(false);
+  const firebaseSyncInFlightRef = useRef(false);
+  const lastHydratedEmailRef = useRef<string | null>(null);
 
   // Navigation & Transition state
   const [view, setView] = useState<AppView>('landing');
@@ -242,6 +245,7 @@ export default function App() {
     try {
       setWorkspaceError(null);
       const data = await fetchWorkspaceBootstrap();
+      lastHydratedEmailRef.current = data.user.email.toLowerCase();
       setWorkspace(data);
       return data;
     } catch (err) {
@@ -297,6 +301,7 @@ export default function App() {
           setWorkspaceLoading(true);
           const data = await fetchWorkspaceBootstrap();
           if (cancelled) return;
+          lastHydratedEmailRef.current = data.user.email.toLowerCase();
           setWorkspace(data);
           setWorkspaceLoading(false);
           if (sharedRoom) {
@@ -324,7 +329,19 @@ export default function App() {
     restoreSession();
 
     const unsubscribeFb = onFirebaseAuthChanged(async (fbUser) => {
-      if (!fbUser || cancelled) return;
+      if (
+        !fbUser ||
+        cancelled ||
+        googleAuthInProgressRef.current ||
+        firebaseSyncInFlightRef.current
+      ) {
+        return;
+      }
+      const fbEmail = fbUser.email?.trim().toLowerCase();
+      if (fbEmail && lastHydratedEmailRef.current === fbEmail) {
+        return;
+      }
+      firebaseSyncInFlightRef.current = true;
       try {
         const idToken = await fbUser.getIdToken();
         const res = await apiRequest<{
@@ -339,10 +356,13 @@ export default function App() {
         }
         const data = await fetchWorkspaceBootstrap();
         if (!cancelled) {
+          lastHydratedEmailRef.current = data.user.email.toLowerCase();
           setWorkspace(data);
         }
       } catch {
         // Ignore silent Firebase sync errors when already signed out
+      } finally {
+        firebaseSyncInFlightRef.current = false;
       }
     });
 
@@ -769,6 +789,7 @@ export default function App() {
       // Ignore logout network error
     }
     await signOutFirebase();
+    lastHydratedEmailRef.current = null;
     setSessionAuthToken(null);
     realtimeClient.disconnect();
     setWorkspace(null);
@@ -784,6 +805,7 @@ export default function App() {
   const handleDeleteAccount = async () => {
     await apiRequest('/api/auth/account', { method: 'DELETE' });
     await deleteCurrentFirebaseUser();
+    lastHydratedEmailRef.current = null;
     setSessionAuthToken(null);
     realtimeClient.disconnect();
     setWorkspace(null);
@@ -1517,6 +1539,7 @@ export default function App() {
                   density={45}
                   trail={22}
                   speed={reducedMotion ? 0 : 7}
+                  paused={reducedMotion || authModalOpen}
                   style={{
                     position: 'absolute',
                     inset: 0,
@@ -1556,6 +1579,9 @@ export default function App() {
             contextSubtitle={authContextSubtitle}
             onClose={() => setAuthModalOpen(false)}
             onAuthSuccess={handleAuthSuccess}
+            onGoogleAuthBusyChange={(busy) => {
+              googleAuthInProgressRef.current = busy;
+            }}
           />
         </div>
       )}

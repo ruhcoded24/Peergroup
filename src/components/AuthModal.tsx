@@ -28,6 +28,7 @@ interface AuthModalProps {
   contextSubtitle?: string;
   onClose: () => void;
   onAuthSuccess: (payload: AuthSuccessPayload) => void;
+  onGoogleAuthBusyChange?: (busy: boolean) => void;
 }
 
 export function AuthModal({
@@ -37,6 +38,7 @@ export function AuthModal({
   contextSubtitle,
   onClose,
   onAuthSuccess,
+  onGoogleAuthBusyChange,
 }: AuthModalProps) {
   const [mode, setMode] = useState<AuthModalMode>(initialMode);
   const [email, setEmail] = useState('');
@@ -106,6 +108,7 @@ export function AuthModal({
   const handleGoogleSignIn = async () => {
     setFormError(null);
     setGoogleLoading(true);
+    onGoogleAuthBusyChange?.(true);
     try {
       const { user: fbUser, idToken } = await signInWithGooglePopup();
       const synced = await apiRequest<{
@@ -131,6 +134,7 @@ export function AuthModal({
       }
     } finally {
       setGoogleLoading(false);
+      onGoogleAuthBusyChange?.(false);
     }
   };
 

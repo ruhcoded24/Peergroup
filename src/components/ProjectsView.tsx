@@ -1,6 +1,8 @@
 import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
+  AlertTriangle,
   CheckCircle2,
+  Code2,
   ExternalLink,
   Flag,
   FolderGit2,
@@ -13,6 +15,9 @@ import {
   Search,
   Send,
   Share2,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
   Upload,
   Users,
   X,
@@ -30,7 +35,8 @@ import {
   type ProjectFormInput,
   type ProjectStatus,
 } from '../utils/matching';
-import { uploadMediaFile } from '../services/apiClient';
+import { apiRequest, uploadMediaFile } from '../services/apiClient';
+import type { ProjectVerificationReport } from '../server/adaptionVerify';
 import { PeerAvatar } from './PeerAvatar';
 
 interface ProjectsViewProps {
@@ -117,6 +123,16 @@ export function ProjectsView({
   const [uploadingCover, setUploadingCover] = useState(false);
   const [submitBanner, setSubmitBanner] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+
+  // Adaption Labs AI Project Verification state
+  const [verifyCode, setVerifyCode] = useState('');
+  const [showCodeInput, setShowCodeInput] = useState(false);
+  const [verifyingDraft, setVerifyingDraft] = useState(false);
+  const [draftReport, setDraftReport] = useState<ProjectVerificationReport | null>(null);
+  const [draftVerifyError, setDraftVerifyError] = useState<string | null>(null);
+  const [verifyingProjectId, setVerifyingProjectId] = useState<string | null>(null);
+  const [projectReports, setProjectReports] = useState<Record<string, ProjectVerificationReport>>({});
+  const [projectVerifyError, setProjectVerifyError] = useState<string | null>(null);
 
   const visibleProjects = useMemo(() => {
     if (tab === 'create') return [];
@@ -222,6 +238,189 @@ export function ProjectsView({
     } finally {
       setSubmittingComment(false);
     }
+  };
+
+  const handleVerifyDraft = async () => {
+    setDraftVerifyError(null);
+    if (!form.githubUrl.trim() && !verifyCode.trim()) {
+      setDraftVerifyError('Enter a GitHub repository URL or paste code to verify.');
+      return;
+    }
+    setVerifyingDraft(true);
+    try {
+      const res = await apiRequest<{ ok: boolean; report: ProjectVerificationReport }>(
+        '/api/projects/verify',
+        {
+          method: 'POST',
+          body: {
+            githubUrl: form.githubUrl.trim() || undefined,
+            code: verifyCode.trim() || undefined,
+            title: form.title.trim() || undefined,
+            description: form.description.trim() || undefined,
+          },
+        }
+      );
+      setDraftReport(res.report);
+    } catch (err) {
+      setDraftVerifyError(
+        err instanceof Error ? err.message : 'Unable to verify repository right now.'
+      );
+    } finally {
+      setVerifyingDraft(false);
+    }
+  };
+
+  const handleVerifyExistingProject = async (project: PeerProject) => {
+    setProjectVerifyError(null);
+    setVerifyingProjectId(project.id);
+    try {
+      const res = await apiRequest<{ ok: boolean; report: ProjectVerificationReport }>(
+        '/api/projects/verify',
+        {
+          method: 'POST',
+          body: {
+            projectId: project.id,
+            githubUrl: project.githubUrl,
+            title: project.title,
+            description: project.description,
+          },
+        }
+      );
+      setProjectReports((prev) => ({ ...prev, [project.id]: res.report }));
+    } catch (err) {
+      setProjectVerifyError(
+        err instanceof Error ? err.message : 'Unable to verify repository right now.'
+      );
+    } finally {
+      setVerifyingProjectId(null);
+    }
+  };
+
+  const renderVerificationReport = (report: ProjectVerificationReport) => {
+    const statusStyle =
+      report.verificationStatus === 'verified'
+        ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200'
+        : report.verificationStatus === 'needs_review'
+          ? 'border-amber-400/35 bg-amber-500/15 text-amber-200'
+          : 'border-rose-400/35 bg-rose-500/15 text-rose-200';
+    const statusLabel =
+      report.verificationStatus === 'verified'
+        ? 'Verified'
+        : report.verificationStatus === 'needs_review'
+          ? 'Needs Review'
+          : 'Flagged';
+
+    return (
+      <div
+        className="space-y-4 rounded-xl border border-[#00D9FF]/25 bg-[#030712]/80 p-4"
+        data-testid="ai-verification-report"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            {report.verificationStatus === 'verified' ? (
+              <ShieldCheck className="h-5 w-5 text-emerald-300" aria-hidden="true" />
+            ) : report.verificationStatus === 'needs_review' ? (
+              <AlertTriangle className="h-5 w-5 text-amber-300" aria-hidden="true" />
+            ) : (
+              <ShieldAlert className="h-5 w-5 text-rose-300" aria-hidden="true" />
+            )}
+            <div>
+              <h4 className="font-display text-sm font-semibold text-white">
+                Adaption AI Verification Report
+              </h4>
+              <p className="font-mono-num text-[11px] text-[#94A3B8]">
+                Model: {report.model} · {report.filesAnalyzed.length} file(s) analyzed
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span
+              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusStyle}`}
+            >
+              {statusLabel}
+            </span>
+            <span className="rounded-lg border border-[#00D9FF]/40 bg-[#00D9FF]/10 px-2.5 py-1 font-mono-num text-xs font-bold text-[#00D9FF]">
+              {report.overallScore}/100
+            </span>
+          </div>
+        </div>
+
+        <p className="text-xs leading-relaxed text-[#CBD5E1]">{report.summary}</p>
+
+        {Object.keys(report.categoryScores).length > 0 && (
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {Object.entries(report.categoryScores).map(([key, score]) => (
+              <div
+                key={key}
+                className="rounded-lg border border-white/10 bg-white/[0.03] p-2.5"
+              >
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="capitalize text-[#CBD5E1]">
+                    {key.replace(/_/g, ' ')}
+                  </span>
+                  <span className="font-mono-num font-semibold text-white">
+                    {score}%
+                  </span>
+                </div>
+                <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                  <div
+                    className="h-full rounded-full bg-[#00D9FF]"
+                    style={{ width: `${Math.max(0, Math.min(100, score))}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {report.criticalIssues.length > 0 && (
+          <div className="space-y-2">
+            <h5 className="text-xs font-semibold text-[#CBD5E1]">
+              Findings &amp; Issues ({report.criticalIssues.length})
+            </h5>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {report.criticalIssues.map((issue, idx) => {
+                const sevStyle =
+                  issue.severity === 'critical' || issue.severity === 'high'
+                    ? 'border-rose-400/30 bg-rose-500/10 text-rose-200'
+                    : issue.severity === 'medium'
+                      ? 'border-amber-400/30 bg-amber-500/10 text-amber-200'
+                      : 'border-sky-400/30 bg-sky-500/10 text-sky-200';
+                return (
+                  <div
+                    key={`${issue.title}-${idx}`}
+                    className="rounded-lg border border-white/10 bg-white/[0.02] p-3 text-xs"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="font-semibold text-white">{issue.title}</p>
+                      <span
+                        className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase ${sevStyle}`}
+                      >
+                        {issue.severity}
+                      </span>
+                    </div>
+                    {issue.file && (
+                      <p className="mt-1 font-mono-num text-[10px] text-[#7DD3FC]">
+                        {issue.file}
+                      </p>
+                    )}
+                    <p className="mt-1.5 leading-relaxed text-[#94A3B8]">
+                      {issue.description}
+                    </p>
+                    {issue.recommendation && (
+                      <p className="mt-1.5 text-[11px] text-emerald-200/90">
+                        Fix: {issue.recommendation}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -472,16 +671,54 @@ export function ProjectsView({
 
             <div>
               <label htmlFor="proj-github" className="block text-xs font-medium text-[#CBD5E1]">
-                GitHub link (optional)
+                GitHub link (optional — supports AI repo verification)
               </label>
               <input
                 id="proj-github"
                 type="url"
                 value={form.githubUrl}
                 onChange={(e) => setForm((p) => ({ ...p, githubUrl: e.target.value }))}
-                placeholder="https://github.com/..."
+                placeholder="https://github.com/owner/repo"
                 className="mt-1.5 min-h-[44px] w-full rounded-xl border border-white/15 bg-white/[0.04] px-4 text-sm text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none"
               />
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleVerifyDraft()}
+                  disabled={verifyingDraft}
+                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#00D9FF]/45 bg-[#00D9FF]/10 px-3 text-xs font-semibold text-[#7DD3FC] hover:bg-[#00D9FF]/20 cursor-pointer disabled:opacity-50"
+                >
+                  {verifyingDraft ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  <span>{verifyingDraft ? 'Analyzing repo…' : 'Verify with Adaption AI'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowCodeInput((prev) => !prev)}
+                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-white/12 px-2.5 text-xs text-[#94A3B8] hover:text-white cursor-pointer"
+                >
+                  <Code2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{showCodeInput ? 'Hide code snippet' : 'Or paste code'}</span>
+                </button>
+              </div>
+              {showCodeInput && (
+                <textarea
+                  rows={4}
+                  value={verifyCode}
+                  onChange={(e) => setVerifyCode(e.target.value)}
+                  placeholder="Paste code snippet to evaluate with Adaption AI..."
+                  aria-label="Code snippet for AI verification"
+                  className="mt-2 w-full rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 font-mono-num text-xs text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none"
+                />
+              )}
+              {draftVerifyError && (
+                <p role="alert" className="mt-2 text-xs text-[#FDA4AF]">
+                  {draftVerifyError}
+                </p>
+              )}
             </div>
 
             <div>
@@ -565,6 +802,8 @@ export function ProjectsView({
               )}
             </div>
           </div>
+
+          {draftReport && renderVerificationReport(draftReport)}
 
           <div className="flex items-center justify-end gap-3 pt-2">
             <button
@@ -865,15 +1104,36 @@ export function ProjectsView({
               selectedProject.demoVideoUrl) && (
               <div className="flex flex-wrap items-center gap-3 text-xs">
                 {selectedProject.githubUrl && (
-                  <a
-                    href={selectedProject.githubUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.03] px-3 font-medium text-[#E2E8F0] hover:border-[#00D9FF]/50 hover:text-white"
-                  >
-                    <FolderGit2 className="h-3.5 w-3.5 text-[#00D9FF]" aria-hidden="true" />
-                    <span>GitHub repository</span>
-                  </a>
+                  <>
+                    <a
+                      href={selectedProject.githubUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.03] px-3 font-medium text-[#E2E8F0] hover:border-[#00D9FF]/50 hover:text-white"
+                    >
+                      <FolderGit2 className="h-3.5 w-3.5 text-[#00D9FF]" aria-hidden="true" />
+                      <span>GitHub repository</span>
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => void handleVerifyExistingProject(selectedProject)}
+                      disabled={verifyingProjectId === selectedProject.id}
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#00D9FF]/45 bg-[#00D9FF]/10 px-3 font-semibold text-[#7DD3FC] hover:bg-[#00D9FF]/20 cursor-pointer disabled:opacity-50"
+                    >
+                      {verifyingProjectId === selectedProject.id ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      <span>
+                        {verifyingProjectId === selectedProject.id
+                          ? 'Verifying repo…'
+                          : projectReports[selectedProject.id]
+                            ? 'Re-run AI verification'
+                            : 'Verify Repo with AI'}
+                      </span>
+                    </button>
+                  </>
                 )}
                 {selectedProject.liveDemoUrl && (
                   <a
@@ -899,6 +1159,15 @@ export function ProjectsView({
                 )}
               </div>
             )}
+
+            {/* AI Repo Verification Report */}
+            {projectVerifyError && (
+              <p role="alert" className="text-xs text-[#FDA4AF]">
+                {projectVerifyError}
+              </p>
+            )}
+            {projectReports[selectedProject.id] &&
+              renderVerificationReport(projectReports[selectedProject.id])}
 
             {/* Learning Journey */}
             <div className="rounded-xl border border-white/10 bg-[#030712]/70 p-4">

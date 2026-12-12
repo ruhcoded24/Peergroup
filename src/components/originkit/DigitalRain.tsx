@@ -35,6 +35,7 @@ interface DigitalRainProps {
     glyphs?: string
     shuffle?: boolean
     shuffleGlyphs?: string
+    paused?: boolean
     style?: CSSProperties
 }
 
@@ -75,11 +76,23 @@ function __OriginkitBase_DigitalRain(props: DigitalRainProps) {
         glyphs = DEFAULTS.glyphs,
         shuffle = DEFAULTS.shuffle,
         shuffleGlyphs = DEFAULTS.shuffleGlyphs,
+        paused = false,
         style,
     } = props
 
     const wrapRef = useRef<HTMLDivElement | null>(null)
     const canvasRef = useRef<HTMLCanvasElement | null>(null)
+    const pausedRef = useRef(paused)
+    const visibleRef = useRef(true)
+    const resumeRafRef = useRef<(() => void) | null>(null)
+
+    pausedRef.current = paused
+
+    useEffect(() => {
+        if (!paused && visibleRef.current) {
+            resumeRafRef.current?.()
+        }
+    }, [paused])
 
     useEffect(() => {
         const wrapEl = wrapRef.current
@@ -229,21 +242,50 @@ function __OriginkitBase_DigitalRain(props: DigitalRainProps) {
         }
 
         function tick(now: number) {
-            if (!alive) return
+            if (!alive || pausedRef.current || !visibleRef.current) {
+                raf = 0
+                last = 0
+                return
+            }
             const dt = last ? Math.min(0.1, (now - last) / 1000) : 0
             last = now
             draw(dt)
             if (speed > 0) {
                 raf = requestAnimationFrame(tick)
+            } else {
+                raf = 0
             }
         }
 
-        layout()
-        draw(0)
-
-        if (speed > 0) {
+        function startRaf() {
+            if (!alive || raf !== 0 || speed <= 0 || pausedRef.current || !visibleRef.current) {
+                return
+            }
+            last = 0
             raf = requestAnimationFrame(tick)
         }
+
+        resumeRafRef.current = startRaf
+
+        layout()
+        draw(0)
+        startRaf()
+
+        const io = new IntersectionObserver(
+            (entries) => {
+                const isIntersecting = entries[0]?.isIntersecting ?? true
+                visibleRef.current = isIntersecting
+                if (isIntersecting) {
+                    startRaf()
+                } else if (raf !== 0) {
+                    cancelAnimationFrame(raf)
+                    raf = 0
+                    last = 0
+                }
+            },
+            { threshold: 0.01 }
+        )
+        io.observe(wrap)
 
         const ro = new ResizeObserver(() => {
             layout()
@@ -253,7 +295,9 @@ function __OriginkitBase_DigitalRain(props: DigitalRainProps) {
 
         return () => {
             alive = false
+            resumeRafRef.current = null
             cancelAnimationFrame(raf)
+            io.disconnect()
             ro.disconnect()
         }
     }, [
