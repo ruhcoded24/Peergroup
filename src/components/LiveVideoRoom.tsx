@@ -172,6 +172,8 @@ export function LiveVideoRoom({
   const [waitingRoomEnabled, setWaitingRoomEnabled] = useState(true);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [mediaNotice, setMediaNotice] = useState<string | null>(null);
+  const [cameraBusy, setCameraBusy] = useState(false);
+  const cameraTogglingRef = useRef(false);
   const [hasLocalVideoTrack, setHasLocalVideoTrack] = useState(false);
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [screenStream, setScreenStream] = useState<MediaStream | null>(null);
@@ -488,12 +490,19 @@ export function LiveVideoRoom({
                     });
                   } else {
                     hadRealPeersRef.current = true;
+                    const hasRemoteCam = remoteStream
+                      .getVideoTracks()
+                      .some((t) => t.readyState === 'live');
                     setRemoteStreams((prev) => ({
                       ...prev,
                       [remotePeerId]: remoteStream,
                     }));
                     setParticipants((prev) => {
-                      if (prev.some((p) => p.id === remotePeerId)) return prev;
+                      if (prev.some((p) => p.id === remotePeerId)) {
+                        return prev.map((p) =>
+                          p.id === remotePeerId ? { ...p, cameraOn: hasRemoteCam } : p
+                        );
+                      }
                       return [
                         ...prev,
                         {
@@ -501,7 +510,7 @@ export function LiveVideoRoom({
                           name: peerName,
                           photoUrl: '',
                           micOn: true,
-                          cameraOn: remoteStream.getVideoTracks().length > 0,
+                          cameraOn: hasRemoteCam,
                           isSpeaking: false,
                           isHost: remotePeerId === config.hostPeerId,
                         },
@@ -1286,130 +1295,230 @@ export function LiveVideoRoom({
     await handleCopyShare('link');
   };
 
-  const handleToggleCamera = async () => {
+  const handleToggleMic = async () => {
+    const nextMic = !micOn;
     const zg = zegoEngineRef.current;
     const useZego = Boolean(zg && zegoActiveRef.current);
 
-    if (cameraOn) {
-      // Stop video tracks completely so hardware webcam & indicator LED turn off
-      const existingVideoTracks = localStreamRef.current?.getVideoTracks() ?? [];
-      for (const t of existingVideoTracks) {
-        if (useZego && zg && localStreamRef.current && zegoMainPublishedRef.current) {
-          try {
-            await zg.removeTrack(localStreamRef.current, t);
-          } catch {
-            // Fallback handled below if stream becomes empty
+    if (
+      nextMic &&
+      (!localStreamRef.current || localStreamRef.current.getAudioTracks().length === 0)
+    ) {
+      try {
+        if (useZego && zg) {
+          const mainId = buildZegoMainStreamId(config.roomId, zegoUserIdRef.current);
+          const prevStream = localStreamRef.current;
+          if (prevStream) {
+            if (zegoMainPublishedRef.current) {
+              try {
+                zg.stopPublishingStream(mainId);
+              } catch {
+                // Ignore
+              }
+              zegoMainPublishedRef.current = false;
+            }
+            try {
+              zg.destroyStream(prevStream);
+            } catch {
+              // Ignore
+            }
+            prevStream.getTracks().forEach((t) => t.stop());
+            localStreamRef.current = null;
+          }
+          const created = await zg.createStream({
+            camera: { video: cameraOnRef.current, audio: true },
+          });
+          localStreamRef.current = created;
+          setLocalStream(created);
+          setHasLocalVideoTrack(created.getVideoTracks().some((t) => t.readyState === 'live'));
+          if (zegoLoggedInRef.current) {
+            zg.startPublishingStream(mainId, created);
+            zegoMainPublishedRef.current = true;
+            zg.mutePublishStreamAudio(created, false);
+          }
+        } else if (navigator.mediaDevices?.getUserMedia) {
+          const audioOnly = await navigator.mediaDevices.getUserMedia({ audio: true });
+          const newAudioTrack = audioOnly.getAudioTracks()[0];
+          if (newAudioTrack) {
+            const existingVideo = localStreamRef.current?.getVideoTracks() ?? [];
+            const merged = new MediaStream([...existingVideo, newAudioTrack]);
+            localStreamRef.current = merged;
+            setLocalStream(merged);
+            syncTracksToAllPeers(true);
           }
         }
-        t.stop();
-        localStreamRef.current?.removeTrack(t);
+        setMicOn(true);
+        setMediaNotice(null);
+      } catch {
+        setMicOn(false);
+        setMediaNotice('Microphone permission was blocked or unavailable.');
       }
-      const remainingAudio = localStreamRef.current?.getAudioTracks() ?? [];
+      return;
+    }
+
+    setMicOn(nextMic);
+  };
+
+  const handleToggleCamera = async () => {
+    if (cameraTogglingRef.current) return;
+    cameraTogglingRef.current = true;
+    setCameraBusy(true);
+
+    const zg = zegoEngineRef.current;
+    const useZego = Boolean(zg && zegoActiveRef.current);
+    const mainId = buildZegoMainStreamId(config.roomId, zegoUserIdRef.current);
+
+    try {
+      if (cameraOn) {
+        // Immediately detach preview and mark camera paused
+        if (localVideoRef.current) {
+          localVideoRef.current.srcObject = null;
+        }
+        setHasLocalVideoTrack(false);
+        setCameraOn(false);
+        sendMediaState({ cameraOn: false });
+
+        const prevStream = localStreamRef.current;
+        if (useZego && zg) {
+          localStreamRef.current = null;
+          setLocalStream(null);
+          if (prevStream) {
+            try {
+              await zg.enableVideoCaptureDevice(prevStream, false);
+            } catch {
+              // Continue full stream teardown below
+            }
+            if (zegoMainPublishedRef.current) {
+              try {
+                zg.stopPublishingStream(mainId);
+              } catch {
+                // Ignore if already stopped
+              }
+              zegoMainPublishedRef.current = false;
+            }
+            prevStream.getTracks().forEach((t) => t.stop());
+            try {
+              zg.destroyStream(prevStream);
+            } catch {
+              // Ignore if already destroyed
+            }
+          }
+
+          // Re-open clean audio-only stream if mic is still on (never opens camera hardware)
+          if (micOnRef.current) {
+            try {
+              const audioOnly = await zg.createStream({
+                camera: { video: false, audio: true },
+              });
+              localStreamRef.current = audioOnly;
+              setLocalStream(audioOnly);
+              if (zegoLoggedInRef.current) {
+                zg.startPublishingStream(mainId, audioOnly);
+                zegoMainPublishedRef.current = true;
+                zg.mutePublishStreamAudio(audioOnly, false);
+              }
+            } catch {
+              // Keep running cleanly without audio if mic cannot be opened
+            }
+          }
+        } else {
+          const existingVideoTracks = prevStream?.getVideoTracks() ?? [];
+          existingVideoTracks.forEach((t) => {
+            t.stop();
+            prevStream?.removeTrack(t);
+          });
+          const remainingAudio = prevStream?.getAudioTracks().filter((t) => t.readyState === 'live') ?? [];
+          const audioOnlyStream =
+            remainingAudio.length > 0 ? new MediaStream(remainingAudio) : null;
+          localStreamRef.current = audioOnlyStream;
+          setLocalStream(audioOnlyStream);
+          syncTracksToAllPeers(false);
+        }
+        return;
+      }
+
+      // Turning camera BACK ON
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setMediaNotice('Camera access is not supported in this browser window.');
+        return;
+      }
+
       if (useZego && zg) {
-        if (remainingAudio.length === 0 && localStreamRef.current) {
+        // Tear down any existing audio-only / previous stream completely first
+        const prevStream = localStreamRef.current;
+        if (prevStream) {
           if (zegoMainPublishedRef.current) {
             try {
-              zg.stopPublishingStream(buildZegoMainStreamId(config.roomId, zegoUserIdRef.current));
+              zg.stopPublishingStream(mainId);
             } catch {
               // Ignore if already stopped
             }
             zegoMainPublishedRef.current = false;
           }
+          prevStream.getTracks().forEach((t) => t.stop());
           try {
-            zg.destroyStream(localStreamRef.current);
+            zg.destroyStream(prevStream);
           } catch {
             // Ignore if already destroyed
           }
           localStreamRef.current = null;
-          setLocalStream(null);
-        } else {
-          // Keep original Zego-created MediaStream in localStreamRef while updating React preview state
-          setLocalStream(remainingAudio.length > 0 ? new MediaStream(remainingAudio) : null);
         }
-      } else {
-        const audioOnlyStream =
-          remainingAudio.length > 0 ? new MediaStream(remainingAudio) : null;
-        localStreamRef.current = audioOnlyStream;
-        setLocalStream(audioOnlyStream);
-        syncTracksToAllPeers(false);
-      }
-      if (localVideoRef.current) {
-        localVideoRef.current.srcObject = null;
-      }
-      setHasLocalVideoTrack(false);
-      setCameraOn(false);
-      sendMediaState({ cameraOn: false });
-      return;
-    }
 
-    const existingVideoTracks = localStreamRef.current?.getVideoTracks() ?? [];
-    const hasLiveVideo = existingVideoTracks.some((t) => t.readyState === 'live');
-    if (hasLiveVideo) {
-      setCameraOn(true);
-      setMediaNotice(null);
-      sendMediaState({ cameraOn: true });
-      return;
-    }
-
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setMediaNotice('Camera access is not supported in this browser window.');
-      return;
-    }
-
-    try {
-      if (useZego && zg) {
-        const mainId = buildZegoMainStreamId(config.roomId, zegoUserIdRef.current);
-        if (localStreamRef.current && zegoMainPublishedRef.current) {
-          const videoOnlyStream = await navigator.mediaDevices.getUserMedia({ video: true });
-          const newVideoTrack = videoOnlyStream.getVideoTracks()[0];
-          if (!newVideoTrack) {
-            setMediaNotice('No camera video track detected.');
-            return;
-          }
-          let addedCleanly = false;
-          try {
-            const addRes = await zg.addTrack(localStreamRef.current, newVideoTrack);
-            addedCleanly = !addRes || addRes.errorCode === 0;
-          } catch {
-            addedCleanly = false;
-          }
-          if (addedCleanly) {
-            if (!localStreamRef.current.getVideoTracks().some((t) => t.id === newVideoTrack.id)) {
-              localStreamRef.current.addTrack(newVideoTrack);
-            }
-            setLocalStream(new MediaStream(localStreamRef.current.getTracks()));
-          } else {
-            // Fallback: replace published stream via zg.createStream when browser disallows addTrack
-            newVideoTrack.stop();
-            try {
-              zg.stopPublishingStream(mainId);
-              zg.destroyStream(localStreamRef.current);
-            } catch {
-              // Ignore teardown error
-            }
-            const recreated = await zg.createStream({
-              camera: { video: true, audio: micOnRef.current },
-            });
-            localStreamRef.current = recreated;
-            setLocalStream(recreated);
-            if (zegoLoggedInRef.current) {
-              zg.startPublishingStream(mainId, recreated);
-              zegoMainPublishedRef.current = true;
-              zg.mutePublishStreamAudio(recreated, !micOnRef.current);
-            }
-          }
-        } else {
-          const created = await zg.createStream({
+        let created: MediaStream;
+        let hasAudio = micOnRef.current;
+        try {
+          created = await zg.createStream({
             camera: { video: true, audio: micOnRef.current },
           });
-          localStreamRef.current = created;
-          setLocalStream(created);
-          if (zegoLoggedInRef.current) {
-            zg.startPublishingStream(mainId, created);
-            zegoMainPublishedRef.current = true;
-            zg.mutePublishStreamAudio(created, !micOnRef.current);
+        } catch (camWithAudioErr) {
+          if (micOnRef.current) {
+            created = await zg.createStream({
+              camera: { video: true, audio: false },
+            });
+            hasAudio = false;
+            setMicOn(false);
+          } else {
+            throw camWithAudioErr;
           }
         }
+
+        const hasLiveCam = created.getVideoTracks().some((t) => t.readyState === 'live');
+        if (zegoEngineRef.current !== zg) {
+          created.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        if (!hasLiveCam) {
+          created.getTracks().forEach((t) => t.stop());
+          try {
+            zg.destroyStream(created);
+          } catch {
+            // Ignore
+          }
+          setMediaNotice('No camera video track detected.');
+          return;
+        }
+
+        localStreamRef.current = created;
+        setLocalStream(created);
+        setHasLocalVideoTrack(true);
+        setCameraOn(true);
+        setMediaNotice(null);
+
+        if (localVideoRef.current) {
+          localVideoRef.current.srcObject = created;
+          localVideoRef.current.play().catch(() => {});
+        }
+        if (zegoLoggedInRef.current) {
+          zg.startPublishingStream(mainId, created);
+          zegoMainPublishedRef.current = true;
+          zg.mutePublishStreamAudio(created, !hasAudio);
+        }
+        sendMediaState({ cameraOn: true, micOn: hasAudio });
+        return;
+      }
+
+      const existingVideoTracks = localStreamRef.current?.getVideoTracks() ?? [];
+      if (existingVideoTracks.some((t) => t.readyState === 'live')) {
         setHasLocalVideoTrack(true);
         setCameraOn(true);
         setMediaNotice(null);
@@ -1423,7 +1532,8 @@ export function LiveVideoRoom({
         setMediaNotice('No camera video track detected.');
         return;
       }
-      const existingAudioTracks = localStreamRef.current?.getAudioTracks() ?? [];
+      const existingAudioTracks =
+        localStreamRef.current?.getAudioTracks().filter((t) => t.readyState === 'live') ?? [];
       const merged = new MediaStream([...existingAudioTracks, newVideoTrack]);
       localStreamRef.current = merged;
       setLocalStream(merged);
@@ -1437,12 +1547,22 @@ export function LiveVideoRoom({
         typeof err === 'object' && err !== null && 'name' in err
           ? String((err as { name?: unknown }).name)
           : '';
+      const errCode =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? Number((err as { code?: unknown }).code)
+          : 0;
       setCameraOn(false);
+      setHasLocalVideoTrack(false);
       setMediaNotice(
-        errName === 'NotAllowedError' || errName === 'PermissionDeniedError'
+        errName === 'NotAllowedError' ||
+          errName === 'PermissionDeniedError' ||
+          errCode === 1103064
           ? 'Camera permission is blocked. Allow camera access in your browser site settings and try again.'
           : 'Could not start camera — make sure no other app is using it.'
       );
+    } finally {
+      cameraTogglingRef.current = false;
+      setCameraBusy(false);
     }
   };
 
@@ -2106,7 +2226,7 @@ export function LiveVideoRoom({
       <footer className="flex flex-wrap items-center justify-center gap-2.5 border-t border-white/10 bg-[#050C1B] px-4 py-3 sm:gap-3">
         <button
           type="button"
-          onClick={() => setMicOn((v) => !v)}
+          onClick={handleToggleMic}
           aria-pressed={!micOn}
           className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-4 text-xs font-semibold transition-colors cursor-pointer ${
             micOn
@@ -2120,9 +2240,10 @@ export function LiveVideoRoom({
 
         <button
           type="button"
+          disabled={cameraBusy}
           onClick={handleToggleCamera}
           aria-pressed={!cameraOn}
-          className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-4 text-xs font-semibold transition-colors cursor-pointer ${
+          className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-4 text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer ${
             cameraOn
               ? 'border-white/15 bg-white/[0.06] text-white hover:border-[#00D9FF]/50'
               : 'border-rose-500/50 bg-rose-500/20 text-rose-200'
