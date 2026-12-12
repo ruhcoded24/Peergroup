@@ -1,5 +1,6 @@
 import {
   boolean,
+  customType,
   doublePrecision,
   integer,
   jsonb,
@@ -8,6 +9,12 @@ import {
   timestamp,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType() {
+    return 'bytea';
+  },
+});
 
 // 1. Users (Accounts, auth state, roles, plan tier, privacy settings)
 export const users = pgTable('users', {
@@ -537,6 +544,18 @@ export const groupPosts = pgTable('group_posts', {
   authorPhotoUrl: text('author_photo_url').notNull().default(''),
   body: text('body').notNull(),
   pinned: boolean('pinned').notNull().default(false),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+});
+
+// 23. Persistent Uploaded Media & Certificates (survives ephemeral container restarts)
+export const uploadedFiles = pgTable('uploaded_files', {
+  filename: text('filename').primaryKey(),
+  uploaderUserId: text('uploader_user_id').references(() => users.id, { onDelete: 'set null' }),
+  kind: text('kind').notNull().default('attachment'),
+  mimeType: text('mime_type').notNull(),
+  originalName: text('original_name').notNull(),
+  sizeBytes: integer('size_bytes').notNull(),
+  data: bytea('data').notNull(),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 });
 

@@ -70,6 +70,7 @@ import {
 import { attachRealtimeServer } from './src/server/realtime.ts';
 import { buildWorkspaceBootstrap } from './src/server/bootstrap.ts';
 import { generateZegoToken04, getZegoServerConfig } from './src/server/zegoToken.ts';
+import { loadUploadedFile, persistUploadedFile } from './src/server/storage.ts';
 import { calculateRefundAmount } from './src/utils/phase3.ts';
 import type { PlanTierId } from './src/services/paymentProvider.ts';
 
@@ -2791,11 +2792,22 @@ async function startServer() {
         return;
       }
 
-      await fs.writeFile(safePath, file.buffer);
+      const safeOriginalName = sanitizeText(file.originalname, 120);
+      await persistUploadedFile({
+        uploadsDir: UPLOADS_DIR,
+        filename,
+        uploaderUserId: req.authUser!.id,
+        kind,
+        mimeType: file.mimetype,
+        originalName: safeOriginalName,
+        sizeBytes: file.size,
+        buffer: file.buffer,
+      });
+
       res.status(201).json({
         ok: true,
         url: `/uploads/${filename}`,
-        name: sanitizeText(file.originalname, 120),
+        name: safeOriginalName,
         mimeType: file.mimetype,
         sizeBytes: file.size,
       });
@@ -2809,10 +2821,24 @@ async function startServer() {
       return;
     }
     try {
-      await fs.access(safePath);
+      const found = await loadUploadedFile({
+        uploadsDir: UPLOADS_DIR,
+        filename: req.params.filename,
+      });
+      if (!found) {
+        res.status(404).json({ error: 'File not found.' });
+        return;
+      }
       res.setHeader('X-Content-Type-Options', 'nosniff');
-      res.setHeader('Cache-Control', 'public, max-age=86400');
-      res.sendFile(safePath);
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      if ('localPath' in found) {
+        res.sendFile(found.localPath);
+      } else {
+        if (found.mimeType) {
+          res.type(found.mimeType);
+        }
+        res.send(found.buffer);
+      }
     } catch {
       res.status(404).json({ error: 'File not found.' });
     }
