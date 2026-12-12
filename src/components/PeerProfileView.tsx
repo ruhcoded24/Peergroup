@@ -9,9 +9,12 @@ import {
   ExternalLink,
   Flag,
   FolderKanban,
+  Github,
   Globe,
+  GraduationCap,
   Heart,
   Link2,
+  Linkedin,
   Mail,
   MapPin,
   MessageSquare,
@@ -24,8 +27,9 @@ import {
 } from 'lucide-react';
 import type { LiveRoomConfig } from '../services/videoProvider';
 import type { PeerProject } from '../utils/matching';
-import type { PeerSession, PeerUserProfile } from '../utils/phase2';
+import type { PeerSession, PeerUserProfile, PeerCertificate } from '../utils/phase2';
 import type { PeerBadgeName, PeerReview } from '../utils/phase3';
+import { CertificatesSection } from './CertificatesSection';
 import { PeerAvatar } from './PeerAvatar';
 
 interface PeerProfileViewProps {
@@ -45,6 +49,7 @@ interface PeerProfileViewProps {
   requestedSessionIds: readonly string[];
   onBack?: () => void;
   onEditOwnProfile?: () => void;
+  onUpdateCertificates?: (next: PeerCertificate[]) => Promise<void> | void;
   onOpenAccountSettings?: () => void;
   onOpenProjects?: () => void;
   onMessagePeer?: (peerId: string) => void;
@@ -75,6 +80,7 @@ export function PeerProfileView({
   requestedSessionIds,
   onBack,
   onEditOwnProfile,
+  onUpdateCertificates,
   onOpenAccountSettings,
   onOpenProjects,
   onMessagePeer,
@@ -147,6 +153,47 @@ export function PeerProfileView({
               <p className="mt-2 max-w-xl text-sm leading-relaxed text-[#CBD5E1]">
                 {peer.bio || 'Flexible PeerGroup member ready to learn and share skills.'}
               </p>
+
+              {(peer.college || peer.locationTimezone || peer.linkedinUrl || peer.githubUrl) && (
+                <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                  {peer.college && (
+                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[#E2E8F0]">
+                      <GraduationCap className="h-3.5 w-3.5 text-[#00D9FF]" aria-hidden="true" />
+                      <span>{peer.college}</span>
+                    </span>
+                  )}
+                  {peer.locationTimezone && (
+                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[#CBD5E1]">
+                      <MapPin className="h-3.5 w-3.5 text-[#7DD3FC]" aria-hidden="true" />
+                      <span>{peer.locationTimezone}</span>
+                    </span>
+                  )}
+                  {peer.linkedinUrl && (
+                    <a
+                      href={peer.linkedinUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#00D9FF]/35 bg-[#00D9FF]/10 px-2.5 py-1 font-medium text-[#7DD3FC] transition-colors hover:border-[#00D9FF] hover:text-white"
+                    >
+                      <Linkedin className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>LinkedIn</span>
+                      <ExternalLink className="h-3 w-3 opacity-75" aria-hidden="true" />
+                    </a>
+                  )}
+                  {peer.githubUrl && (
+                    <a
+                      href={peer.githubUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.05] px-2.5 py-1 font-medium text-[#E2E8F0] transition-colors hover:border-[#00D9FF]/50 hover:text-white"
+                    >
+                      <Github className="h-3.5 w-3.5 text-[#7DD3FC]" aria-hidden="true" />
+                      <span>GitHub</span>
+                      <ExternalLink className="h-3 w-3 opacity-75" aria-hidden="true" />
+                    </a>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
@@ -357,10 +404,16 @@ export function PeerProfileView({
               <Calendar className="mt-0.5 h-4 w-4 shrink-0 text-[#7DD3FC]" aria-hidden="true" />
               <span>{peer.availability || 'Flexible schedule — message to coordinate'}</span>
             </div>
+            {peer.college && (
+              <div className="flex items-start gap-2.5 text-[#CBD5E1]">
+                <GraduationCap className="mt-0.5 h-4 w-4 shrink-0 text-[#7DD3FC]" aria-hidden="true" />
+                <span>College: {peer.college}</span>
+              </div>
+            )}
             {peer.locationTimezone && (
               <div className="flex items-start gap-2.5 text-[#CBD5E1]">
-                <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[#7DD3FC]" aria-hidden="true" />
-                <span>{peer.locationTimezone}</span>
+                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#7DD3FC]" aria-hidden="true" />
+                <span>Location: {peer.locationTimezone}</span>
               </div>
             )}
             <div className="flex items-start gap-2.5 text-[#CBD5E1]">
@@ -368,9 +421,18 @@ export function PeerProfileView({
               <span>Languages: {peer.languages.join(' · ')}</span>
             </div>
             <div className="flex items-start gap-2.5 text-[#CBD5E1]">
-              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#7DD3FC]" aria-hidden="true" />
+              <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[#7DD3FC]" aria-hidden="true" />
               <span>Session mode: {peer.modePreference}</span>
             </div>
+            {isOwnProfile && (!peer.college || !peer.linkedinUrl || !peer.githubUrl) && onEditOwnProfile && (
+              <button
+                type="button"
+                onClick={onEditOwnProfile}
+                className="inline-flex items-center gap-1.5 pt-1 text-xs font-medium text-[#00D9FF] hover:text-[#7DD3FC] cursor-pointer"
+              >
+                <span>+ Add college, location, LinkedIn & GitHub links</span>
+              </button>
+            )}
             {peer.learningPreferences && (
               <p className="pt-1 text-xs leading-relaxed text-[#94A3B8]">
                 Preferred style: {peer.learningPreferences}
@@ -391,6 +453,16 @@ export function PeerProfileView({
           </div>
         </section>
       </div>
+
+      {/* Certificates & Credentials */}
+      {(isOwnProfile || (peer.certificates?.length ?? 0) > 0) && (
+        <CertificatesSection
+          certificates={peer.certificates ?? []}
+          editable={isOwnProfile && Boolean(onUpdateCertificates)}
+          ownerName={peer.name}
+          onUpdate={onUpdateCertificates}
+        />
+      )}
 
       {/* Peer Projects Showcase */}
       <section className="rounded-2xl border border-white/10 bg-[#071022]/85 p-6">

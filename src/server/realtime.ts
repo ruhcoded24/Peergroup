@@ -130,6 +130,16 @@ export function attachRealtimeServer(httpServer: HttpServer): RealtimeBus {
       if (type === 'room:join') {
         const roomId = typeof msg.roomId === 'string' ? msg.roomId.slice(0, 120) : '';
         if (!roomId) return;
+        if (!ws.userId && typeof msg.userId === 'string' && msg.userId.trim()) {
+          ws.userId = msg.userId.slice(0, 80);
+          ws.userName = sanitizeText(String(msg.userName || 'Peer'), 80);
+          ws.userPhotoUrl =
+            typeof msg.userPhotoUrl === 'string' ? msg.userPhotoUrl.slice(0, 300) : '';
+          if (!userSockets.has(ws.userId)) {
+            userSockets.set(ws.userId, new Set());
+          }
+          userSockets.get(ws.userId)!.add(ws);
+        }
         ws.rooms.add(roomId);
         if (!roomSockets.has(roomId)) {
           roomSockets.set(roomId, new Set());
@@ -143,6 +153,7 @@ export function attachRealtimeServer(httpServer: HttpServer): RealtimeBus {
             roomId,
             peerId: ws.userId || 'guest',
             peerName: ws.userName || 'Peer',
+            peerPhotoUrl: ws.userPhotoUrl || '',
           },
           ws
         );
@@ -221,6 +232,27 @@ export function attachRealtimeServer(httpServer: HttpServer): RealtimeBus {
             action: sanitizeText(String(msg.action || ''), 40),
             fromPeerId: ws.userId || 'guest',
             fromPeerName: ws.userName || 'Peer',
+          },
+          ws
+        );
+        return;
+      }
+
+      // Live room media state sync (micOn, cameraOn, screenSharing, screenStreamId)
+      if (type === 'room:media-state') {
+        const roomId = typeof msg.roomId === 'string' ? msg.roomId.slice(0, 120) : '';
+        if (!roomId) return;
+        broadcastRoomEvent(
+          roomId,
+          {
+            type: 'room:media-state',
+            roomId,
+            peerId: ws.userId || (typeof msg.peerId === 'string' ? msg.peerId.slice(0, 80) : 'guest'),
+            micOn: Boolean(msg.micOn),
+            cameraOn: Boolean(msg.cameraOn),
+            screenSharing: Boolean(msg.screenSharing),
+            screenStreamId:
+              typeof msg.screenStreamId === 'string' ? msg.screenStreamId.slice(0, 120) : null,
           },
           ws
         );

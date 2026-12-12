@@ -80,7 +80,7 @@ export async function apiRequest<T>(
 
 export async function uploadMediaFile(
   file: File,
-  kind: 'avatar' | 'cover' | 'resource' | 'attachment'
+  kind: 'avatar' | 'cover' | 'resource' | 'attachment' | 'certificate'
 ): Promise<{ url: string; name: string; mimeType: string; sizeBytes: number }> {
   const headers = await buildAuthHeaders();
   const formData = new FormData();

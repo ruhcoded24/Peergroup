@@ -3,17 +3,31 @@ import {
   ArrowLeft,
   BadgeCheck,
   Calendar,
+  Check,
   Clock,
+  Copy,
+  ExternalLink,
+  Github,
+  GraduationCap,
+  Linkedin,
   Loader2,
+  MapPin,
   ShieldCheck,
   Star,
   Users,
+  Video,
 } from 'lucide-react';
+import type { PeerCertificate } from '../utils/phase2';
+import { CertificatesSection } from './CertificatesSection';
 import { PeerGroupLogoMark } from './Navbar';
 import { PeerAvatar } from './PeerAvatar';
+import {
+  buildMeetingInviteUrl,
+  copyTextToClipboard,
+} from '../utils/shareMeeting';
 
 interface PublicShareViewProps {
-  kind: 'peer' | 'masterclass';
+  kind: 'peer' | 'masterclass' | 'room';
   targetId: string;
   onBackToLanding: () => void;
   onJoinPeerGroup: () => void;
@@ -27,6 +41,11 @@ interface PublicPeerData {
   skillLevel: string;
   experience: string;
   languages: string[];
+  locationTimezone?: string;
+  college?: string;
+  linkedinUrl?: string;
+  githubUrl?: string;
+  certificates?: PeerCertificate[];
   verified: boolean;
   sessionsHosted: number;
   sessionsAttended: number;
@@ -70,6 +89,23 @@ interface PublicMasterclassData {
   hostVerified: boolean;
 }
 
+interface PublicRoomData {
+  id: string;
+  kind: string;
+  title: string;
+  topic: string;
+  description: string;
+  date: string;
+  time: string;
+  durationMinutes: number;
+  maxParticipants: number;
+  accessType: string;
+  hostPeerId: string;
+  hostName: string;
+  hostPhotoUrl: string;
+  hostVerified: boolean;
+}
+
 export function PublicShareView({
   kind,
   targetId,
@@ -80,15 +116,22 @@ export function PublicShareView({
   const [error, setError] = useState<string | null>(null);
   const [peerData, setPeerData] = useState<PublicPeerData | null>(null);
   const [mcData, setMcData] = useState<PublicMasterclassData | null>(null);
+  const [roomData, setRoomData] = useState<PublicRoomData | null>(null);
+  const [roomLinkCopied, setRoomLinkCopied] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setError(null);
+    setPeerData(null);
+    setMcData(null);
+    setRoomData(null);
     const endpoint =
       kind === 'peer'
         ? `/api/public/peers/${encodeURIComponent(targetId)}`
-        : `/api/public/masterclasses/${encodeURIComponent(targetId)}`;
+        : kind === 'masterclass'
+          ? `/api/public/masterclasses/${encodeURIComponent(targetId)}`
+          : `/api/public/rooms/${encodeURIComponent(targetId)}`;
 
     fetch(endpoint)
       .then(async (res) => {
@@ -104,10 +147,14 @@ export function PublicShareView({
           const p = json as PublicPeerData;
           setPeerData(p);
           document.title = `${p.name} — Peer Profile · PeerGroup`;
-        } else {
+        } else if (kind === 'masterclass') {
           const m = json as PublicMasterclassData;
           setMcData(m);
           document.title = `${m.title} — Masterclass · PeerGroup`;
+        } else {
+          const r = json as PublicRoomData;
+          setRoomData(r);
+          document.title = `${r.title} — Meeting Invite · PeerGroup`;
         }
       })
       .catch((err) => {
@@ -205,6 +252,47 @@ export function PublicShareView({
                     <p className="mt-2 max-w-xl text-sm text-[#CBD5E1]">
                       {peerData.bio || 'PeerGroup community member.'}
                     </p>
+
+                    {(peerData.college || peerData.locationTimezone || peerData.linkedinUrl || peerData.githubUrl) && (
+                      <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                        {peerData.college && (
+                          <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[#E2E8F0]">
+                            <GraduationCap className="h-3.5 w-3.5 text-[#00D9FF]" aria-hidden="true" />
+                            <span>{peerData.college}</span>
+                          </span>
+                        )}
+                        {peerData.locationTimezone && (
+                          <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[#CBD5E1]">
+                            <MapPin className="h-3.5 w-3.5 text-[#7DD3FC]" aria-hidden="true" />
+                            <span>{peerData.locationTimezone}</span>
+                          </span>
+                        )}
+                        {peerData.linkedinUrl && (
+                          <a
+                            href={peerData.linkedinUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-[#00D9FF]/35 bg-[#00D9FF]/10 px-2.5 py-1 font-medium text-[#7DD3FC] hover:border-[#00D9FF] hover:text-white"
+                          >
+                            <Linkedin className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>LinkedIn</span>
+                            <ExternalLink className="h-3 w-3 opacity-75" aria-hidden="true" />
+                          </a>
+                        )}
+                        {peerData.githubUrl && (
+                          <a
+                            href={peerData.githubUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.05] px-2.5 py-1 font-medium text-[#E2E8F0] hover:border-[#00D9FF]/50 hover:text-white"
+                          >
+                            <Github className="h-3.5 w-3.5 text-[#7DD3FC]" aria-hidden="true" />
+                            <span>GitHub</span>
+                            <ExternalLink className="h-3 w-3 opacity-75" aria-hidden="true" />
+                          </a>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -232,6 +320,14 @@ export function PublicShareView({
                 </div>
               </div>
             </section>
+
+            {(peerData.certificates?.length ?? 0) > 0 && (
+              <CertificatesSection
+                certificates={peerData.certificates ?? []}
+                editable={false}
+                ownerName={peerData.name}
+              />
+            )}
 
             {peerData.reviews.length > 0 && (
               <section className="rounded-2xl border border-white/10 bg-[#071022]/85 p-6 space-y-3">
@@ -334,6 +430,85 @@ export function PublicShareView({
                   </p>
                 </div>
               </div>
+            </div>
+          </article>
+        )}
+
+        {!loading && roomData && (
+          <article className="rounded-2xl border border-[#00D9FF]/30 bg-gradient-to-br from-[#08152D] via-[#071022] to-[#050C1B] p-6 sm:p-8 space-y-6 shadow-[0_24px_70px_rgba(0,0,0,0.6)]">
+            <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <p className="font-mono-num text-[11px] uppercase tracking-[0.18em] text-[#00D9FF]">
+                  Live meeting invite · {roomData.kind}
+                </p>
+                <h1 className="mt-1.5 font-display text-2xl font-bold text-white sm:text-3xl">
+                  {roomData.title}
+                </h1>
+                <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#CBD5E1]">
+                  {roomData.description}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const ok = await copyTextToClipboard(
+                      buildMeetingInviteUrl(roomData.id)
+                    );
+                    if (ok) {
+                      setRoomLinkCopied(true);
+                      window.setTimeout(() => setRoomLinkCopied(false), 2000);
+                    }
+                  }}
+                  className="inline-flex min-h-[46px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-4 text-xs font-semibold text-[#E2E8F0] hover:border-[#00D9FF]/50 hover:text-white cursor-pointer"
+                >
+                  {roomLinkCopied ? (
+                    <>
+                      <Check className="h-4 w-4 text-emerald-300" aria-hidden="true" />
+                      <span>Link copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-4 w-4 text-[#7DD3FC]" aria-hidden="true" />
+                      <span>Copy link</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={onJoinPeerGroup}
+                  className="inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-[#00D9FF] px-6 text-sm font-semibold text-[#030712] hover:bg-[#3CE3FF] cursor-pointer"
+                >
+                  <Video className="h-4 w-4" aria-hidden="true" />
+                  <span>Join meeting</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-4 border-t border-white/10 pt-5 text-xs text-[#CBD5E1]">
+              <span className="inline-flex items-center gap-2">
+                <PeerAvatar
+                  src={roomData.hostPhotoUrl}
+                  name={roomData.hostName}
+                  size="xs"
+                />
+                <span>
+                  hosted by <strong className="text-white">{roomData.hostName}</strong>
+                </span>
+              </span>
+              <span className="inline-flex items-center gap-1 font-mono-num">
+                <Calendar className="h-3.5 w-3.5 text-[#7DD3FC]" />
+                {roomData.date} · {roomData.time}
+              </span>
+              <span className="inline-flex items-center gap-1 font-mono-num">
+                <Clock className="h-3.5 w-3.5 text-[#7DD3FC]" />
+                {roomData.durationMinutes}m
+              </span>
+              <span className="inline-flex items-center gap-1 font-mono-num">
+                <Users className="h-3.5 w-3.5 text-[#7DD3FC]" />
+                Up to {roomData.maxParticipants} peers
+              </span>
             </div>
           </article>
         )}

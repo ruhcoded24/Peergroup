@@ -53,6 +53,7 @@ import {
   isInitialAdminEmail,
   isSafeMediaUrl,
   MAX_UPLOAD_BYTES,
+  normalizeExternalProfileUrl,
   resolveConfinedPath,
   sanitizeAnalyticsMetadata,
   sanitizeText,
@@ -68,6 +69,7 @@ import {
 } from './src/server/payments.ts';
 import { attachRealtimeServer } from './src/server/realtime.ts';
 import { buildWorkspaceBootstrap } from './src/server/bootstrap.ts';
+import { generateZegoToken04, getZegoServerConfig } from './src/server/zegoToken.ts';
 import { calculateRefundAmount } from './src/utils/phase3.ts';
 import type { PlanTierId } from './src/services/paymentProvider.ts';
 
@@ -278,6 +280,63 @@ async function startServer() {
   // -------------------------------------------------------------------------
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, stripeLive: isStripeLiveConfigured() });
+  });
+
+  app.get('/api/rtc/config', requireAuth, (_req, res) => {
+    const iceServers: Array<{
+      urls: string | string[];
+      username?: string;
+      credential?: string;
+    }> = [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+    ];
+
+    const rawTurnUrls = (process.env.TURN_URLS || process.env.TURN_URL || '')
+      .split(',')
+      .map((u) => u.trim())
+      .filter(Boolean);
+
+    if (rawTurnUrls.length > 0) {
+      iceServers.push({
+        urls: rawTurnUrls.length === 1 ? rawTurnUrls[0] : rawTurnUrls,
+        username: process.env.TURN_USERNAME || undefined,
+        credential: process.env.TURN_CREDENTIAL || undefined,
+      });
+    }
+
+    res.json({ iceServers });
+  });
+
+  app.post('/api/zego/token', requireAuth, (req, res) => {
+    const zegoCfg = getZegoServerConfig();
+    if (!zegoCfg.configured) {
+      return res.json({ configured: false });
+    }
+
+    const rawRoomId = typeof req.body?.roomId === 'string' ? req.body.roomId.trim() : '';
+    if (rawRoomId.length > 128) {
+      return res.status(400).json({ error: 'Invalid roomId.' });
+    }
+
+    const zegoUserId = req.authUser!.id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64) || 'peer';
+    try {
+      const token = generateZegoToken04(zegoCfg.appId, zegoUserId, zegoCfg.serverSecret, 7200, '');
+      const serverUrls = zegoCfg.backupServerUrl
+        ? [zegoCfg.serverUrl, zegoCfg.backupServerUrl]
+        : [zegoCfg.serverUrl];
+      return res.json({
+        configured: true,
+        appId: zegoCfg.appId,
+        serverUrl: zegoCfg.serverUrl,
+        serverUrls,
+        userId: zegoUserId,
+        token,
+      });
+    } catch (error) {
+      console.error('ZEGOCLOUD token generation failed:', error);
+      return res.status(500).json({ error: 'Unable to initialize live video token.' });
+    }
   });
 
   const registerSchema = z.object({
@@ -667,6 +726,24 @@ async function startServer() {
       })
       .optional(),
     locationTimezone: z.string().max(120).optional(),
+    college: z.string().max(140).optional(),
+    linkedinUrl: z.string().max(300).optional(),
+    githubUrl: z.string().max(300).optional(),
+    certificates: z
+      .array(
+        z.object({
+          id: z.string().min(1).max(80),
+          title: z.string().min(1).max(120),
+          issuer: z.string().max(120).optional().default(''),
+          issuedDate: z.string().max(40).optional().default(''),
+          credentialUrl: z.string().max(300).optional().default(''),
+          fileUrl: z.string().min(1).max(300),
+          fileName: z.string().min(1).max(160),
+          mimeType: z.string().min(1).max(80),
+        })
+      )
+      .max(20)
+      .optional(),
     learningPreferences: z.string().max(240).optional(),
     interests: z.array(z.string().max(50)).max(15).optional(),
     projectInterests: z.array(z.string().max(50)).max(15).optional(),
@@ -706,6 +783,51 @@ async function startServer() {
     if (d.modePreference !== undefined) updateFields.modePreference = d.modePreference;
     if (d.locationTimezone !== undefined) {
       updateFields.locationTimezone = sanitizeText(d.locationTimezone, 120);
+    }
+    if (d.college !== undefined) {
+      updateFields.college = sanitizeText(d.college, 140);
+    }
+    if (d.linkedinUrl !== undefined) {
+      const normalized = normalizeExternalProfileUrl(d.linkedinUrl);
+      if (normalized === null) {
+        res.status(400).json({ error: 'Invalid LinkedIn URL. Enter a valid http(s) link.' });
+        return;
+      }
+      updateFields.linkedinUrl = normalized;
+    }
+    if (d.githubUrl !== undefined) {
+      const normalized = normalizeExternalProfileUrl(d.githubUrl);
+      if (normalized === null) {
+        res.status(400).json({ error: 'Invalid GitHub URL. Enter a valid http(s) link.' });
+        return;
+      }
+      updateFields.githubUrl = normalized;
+    }
+    if (d.certificates !== undefined) {
+      const cleanCertificates = [];
+      for (const cert of d.certificates) {
+        const cleanFileUrl = cert.fileUrl.trim();
+        if (!cleanFileUrl || !isSafeMediaUrl(cleanFileUrl)) {
+          res.status(400).json({ error: 'Invalid certificate file URL.' });
+          return;
+        }
+        const normalizedCred = normalizeExternalProfileUrl(cert.credentialUrl ?? '');
+        if (normalizedCred === null) {
+          res.status(400).json({ error: 'Invalid certificate verification URL.' });
+          return;
+        }
+        cleanCertificates.push({
+          id: sanitizeText(cert.id, 80),
+          title: sanitizeText(cert.title, 120),
+          issuer: sanitizeText(cert.issuer ?? '', 120),
+          issuedDate: sanitizeText(cert.issuedDate ?? '', 40),
+          credentialUrl: normalizedCred,
+          fileUrl: cleanFileUrl,
+          fileName: sanitizeText(cert.fileName, 160),
+          mimeType: sanitizeText(cert.mimeType, 80),
+        });
+      }
+      updateFields.certificates = cleanCertificates;
     }
     if (d.learningPreferences !== undefined) {
       updateFields.learningPreferences = sanitizeText(d.learningPreferences, 240);
@@ -2642,9 +2764,11 @@ async function startServer() {
       }
 
       const kindRaw = String(req.body?.kind || 'attachment');
-      const kind = (['avatar', 'cover', 'resource', 'attachment'].includes(kindRaw)
+      const kind = (['avatar', 'cover', 'resource', 'attachment', 'certificate'].includes(
+        kindRaw
+      )
         ? kindRaw
-        : 'attachment') as 'avatar' | 'cover' | 'resource' | 'attachment';
+        : 'attachment') as 'avatar' | 'cover' | 'resource' | 'attachment' | 'certificate';
 
       const check = validateUploadFile({
         kind,
@@ -2771,6 +2895,11 @@ async function startServer() {
       skillLevel: p.skillLevel,
       experience: p.experience,
       languages: p.languages,
+      locationTimezone: p.locationTimezone,
+      college: p.college ?? '',
+      linkedinUrl: p.linkedinUrl ?? '',
+      githubUrl: p.githubUrl ?? '',
+      certificates: Array.isArray(p.certificates) ? p.certificates : [],
       verified: p.verified,
       sessionsHosted: p.sessionsHosted,
       sessionsAttended: p.sessionsAttended,
@@ -2833,6 +2962,147 @@ async function startServer() {
       hostPhotoUrl: host?.photoUrl ?? '',
       hostVerified: Boolean(host?.verified),
     });
+  });
+
+  app.get('/api/public/rooms/:id', async (req, res) => {
+    try {
+      const roomId = req.params.id;
+      const [session] = await db
+        .select()
+        .from(sessions)
+        .where(eq(sessions.id, roomId))
+        .limit(1);
+
+      if (session) {
+        const [host] = await db
+          .select()
+          .from(peerProfiles)
+          .where(eq(peerProfiles.userId, session.hostUserId))
+          .limit(1);
+        res.json({
+          id: session.id,
+          kind: 'Public Session',
+          title: session.title,
+          topic: session.topic,
+          description: session.description,
+          date: session.date,
+          time: session.time,
+          durationMinutes: session.durationMinutes,
+          maxParticipants: session.maxParticipants,
+          accessType: session.accessType,
+          hostPeerId: session.hostUserId,
+          hostName: host?.name ?? 'Peer Host',
+          hostPhotoUrl: host?.photoUrl ?? '',
+          hostVerified: Boolean(host?.verified),
+        });
+        return;
+      }
+
+      const [studyRoom] = await db
+        .select()
+        .from(studyRooms)
+        .where(eq(studyRooms.id, roomId))
+        .limit(1);
+
+      if (studyRoom) {
+        const [host] = await db
+          .select()
+          .from(peerProfiles)
+          .where(eq(peerProfiles.userId, studyRoom.hostUserId))
+          .limit(1);
+        res.json({
+          id: studyRoom.id,
+          kind: 'Group Study Room',
+          title: studyRoom.title,
+          topic: studyRoom.topic,
+          description: studyRoom.description,
+          date: 'Live now',
+          time: 'Drop-in',
+          durationMinutes: 60,
+          maxParticipants: studyRoom.maxParticipants,
+          accessType: studyRoom.accessType,
+          hostPeerId: studyRoom.hostUserId,
+          hostName: host?.name ?? 'Peer Host',
+          hostPhotoUrl: host?.photoUrl ?? '',
+          hostVerified: Boolean(host?.verified),
+        });
+        return;
+      }
+
+      const [mc] = await db
+        .select()
+        .from(masterclasses)
+        .where(eq(masterclasses.id, roomId))
+        .limit(1);
+
+      if (mc && mc.approvalStatus !== 'rejected') {
+        const [host] = await db
+          .select()
+          .from(peerProfiles)
+          .where(eq(peerProfiles.userId, mc.hostUserId))
+          .limit(1);
+        res.json({
+          id: mc.id,
+          kind: 'Paid Masterclass',
+          title: mc.title,
+          topic: mc.topic,
+          description: mc.description,
+          date: mc.date,
+          time: mc.time,
+          durationMinutes: mc.durationMinutes,
+          maxParticipants: mc.maxSeats,
+          accessType: 'Public',
+          hostPeerId: mc.hostUserId,
+          hostName: host?.name ?? 'Peer Host',
+          hostPhotoUrl: host?.photoUrl ?? '',
+          hostVerified: Boolean(host?.verified),
+        });
+        return;
+      }
+
+      const [booking] = await db
+        .select({
+          id: bookings.id,
+          hostUserId: bookings.hostUserId,
+          topic: bookings.topic,
+          date: bookings.date,
+          time: bookings.time,
+          durationMinutes: bookings.durationMinutes,
+        })
+        .from(bookings)
+        .where(eq(bookings.id, roomId))
+        .limit(1);
+
+      if (booking) {
+        const [host] = await db
+          .select()
+          .from(peerProfiles)
+          .where(eq(peerProfiles.userId, booking.hostUserId))
+          .limit(1);
+        res.json({
+          id: booking.id,
+          kind: 'Private 1-on-1',
+          title: `1-on-1: ${booking.topic}`,
+          topic: booking.topic,
+          description: 'Join this live 1-on-1 peer session on PeerGroup.',
+          date: booking.date,
+          time: booking.time,
+          durationMinutes: booking.durationMinutes,
+          maxParticipants: 2,
+          accessType: 'Invite',
+          hostPeerId: booking.hostUserId,
+          hostName: host?.name ?? 'Peer Host',
+          hostPhotoUrl: host?.photoUrl ?? '',
+          hostVerified: Boolean(host?.verified),
+        });
+        return;
+      }
+
+      res.status(404).json({ error: 'Meeting room not found.' });
+    } catch (err) {
+      console.error('[Public Room Lookup Error]', err instanceof Error ? err.message : err);
+      res.status(503).json({ error: 'Unable to load meeting details right now.' });
+    }
   });
 
   // -------------------------------------------------------------------------

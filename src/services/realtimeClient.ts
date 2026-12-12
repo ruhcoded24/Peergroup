@@ -5,6 +5,8 @@ class PeerGroupRealtimeClient {
   private listeners = new Set<RealtimeEventHandler>();
   private identity: { userId: string; userName: string; userPhotoUrl: string } | null =
     null;
+  private activeRoomJoin: Record<string, unknown> | null = null;
+  private pendingMessages: Array<Record<string, unknown>> = [];
   private reconnectTimer: number | null = null;
   private intentionallyClosed = false;
 
@@ -32,7 +34,17 @@ class PeerGroupRealtimeClient {
 
       socket.addEventListener('open', () => {
         if (this.identity) {
-          this.send({ type: 'auth:identify', ...this.identity });
+          socket.send(JSON.stringify({ type: 'auth:identify', ...this.identity }));
+        }
+        const queued = this.pendingMessages.splice(0, this.pendingMessages.length);
+        for (const msg of queued) {
+          socket.send(JSON.stringify(msg));
+        }
+        if (
+          this.activeRoomJoin &&
+          !queued.some((m) => m.type === 'room:join' && m.roomId === this.activeRoomJoin?.roomId)
+        ) {
+          socket.send(JSON.stringify(this.activeRoomJoin));
         }
       });
 
@@ -71,6 +83,8 @@ class PeerGroupRealtimeClient {
   disconnect() {
     this.intentionallyClosed = true;
     this.identity = null;
+    this.activeRoomJoin = null;
+    this.pendingMessages = [];
     if (this.reconnectTimer !== null) {
       window.clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
@@ -90,8 +104,18 @@ class PeerGroupRealtimeClient {
   }
 
   send(payload: Record<string, unknown>): boolean {
+    if (payload.type === 'room:join') {
+      this.activeRoomJoin = payload;
+    } else if (payload.type === 'room:leave' && this.activeRoomJoin?.roomId === payload.roomId) {
+      this.activeRoomJoin = null;
+    }
+
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       this.ws.send(JSON.stringify(payload));
+      return true;
+    }
+    if (this.ws && this.ws.readyState === WebSocket.CONNECTING) {
+      this.pendingMessages.push(payload);
       return true;
     }
     return false;

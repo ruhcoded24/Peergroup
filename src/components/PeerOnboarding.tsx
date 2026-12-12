@@ -8,10 +8,12 @@ import {
   AVAILABLE_LANGUAGES,
   SUGGESTED_SKILLS,
   calculateProfileCompletion,
+  type PeerCertificate,
   type PeerUserProfile,
   type SessionModePreference,
   type SkillLevel,
 } from '../utils/phase2';
+import { CertificatesSection } from './CertificatesSection';
 import { PeerGroupLogoMark } from './Navbar';
 import { PeerAvatar } from './PeerAvatar';
 
@@ -50,7 +52,32 @@ export function PeerOnboarding({
   const [modePreference, setModePreference] = useState<SessionModePreference>(
     profile.modePreference
   );
+  const [locationTimezone, setLocationTimezone] = useState(
+    profile.locationTimezone || ''
+  );
+  const [college, setCollege] = useState(profile.college || '');
+  const [linkedinUrl, setLinkedinUrl] = useState(profile.linkedinUrl || '');
+  const [githubUrl, setGithubUrl] = useState(profile.githubUrl || '');
+  const [certificates, setCertificates] = useState<PeerCertificate[]>(
+    profile.certificates ?? []
+  );
   const [error, setError] = useState<string | null>(null);
+
+  const normalizeOptionalUrl = (raw: string): string | null => {
+    const trimmed = raw.trim();
+    if (!trimmed) return '';
+    const hasScheme = /^[a-zA-Z][a-zA-Z\d+\-.]*:/.test(trimmed);
+    const candidate = hasScheme ? trimmed : `https://${trimmed}`;
+    try {
+      const parsed = new URL(candidate);
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+        return null;
+      }
+      return parsed.toString();
+    } catch {
+      return null;
+    }
+  };
 
   const draftProfile: PeerUserProfile = {
     ...profile,
@@ -65,6 +92,11 @@ export function PeerOnboarding({
     languages,
     availability: availability.trim(),
     modePreference,
+    locationTimezone: locationTimezone.trim() || 'Remote · Global',
+    college: college.trim(),
+    linkedinUrl: normalizeOptionalUrl(linkedinUrl) ?? linkedinUrl.trim(),
+    githubUrl: normalizeOptionalUrl(githubUrl) ?? githubUrl.trim(),
+    certificates,
     onboardingCompleted: true,
   };
 
@@ -138,8 +170,22 @@ export function PeerOnboarding({
       setError('Select at least one language for sessions.');
       return;
     }
+    const cleanLinkedin = normalizeOptionalUrl(linkedinUrl);
+    if (cleanLinkedin === null) {
+      setError('Please enter a valid LinkedIn URL (e.g. https://linkedin.com/in/your-name).');
+      return;
+    }
+    const cleanGithub = normalizeOptionalUrl(githubUrl);
+    if (cleanGithub === null) {
+      setError('Please enter a valid GitHub URL (e.g. https://github.com/your-username).');
+      return;
+    }
     setError(null);
-    onSave(draftProfile);
+    onSave({
+      ...draftProfile,
+      linkedinUrl: cleanLinkedin,
+      githubUrl: cleanGithub,
+    });
   };
 
   const handleSkipOnboarding = () => {
@@ -284,6 +330,78 @@ export function PeerOnboarding({
                     placeholder="e.g. 3 years building frontend apps & joining weekly design critiques"
                     className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2.5 text-sm text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none focus:ring-2 focus:ring-[#00D9FF]/30"
                   />
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="onboarding-college"
+                      className="block text-xs font-medium text-[#CBD5E1]"
+                    >
+                      College / University
+                    </label>
+                    <input
+                      id="onboarding-college"
+                      type="text"
+                      value={college}
+                      onChange={(e) => setCollege(e.target.value)}
+                      placeholder="e.g. Delhi Technological University"
+                      className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2.5 text-sm text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none focus:ring-2 focus:ring-[#00D9FF]/30"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="onboarding-location"
+                      className="block text-xs font-medium text-[#CBD5E1]"
+                    >
+                      Location & timezone
+                    </label>
+                    <input
+                      id="onboarding-location"
+                      type="text"
+                      value={locationTimezone}
+                      onChange={(e) => setLocationTimezone(e.target.value)}
+                      placeholder="e.g. New Delhi, India · IST"
+                      className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2.5 text-sm text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none focus:ring-2 focus:ring-[#00D9FF]/30"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="onboarding-linkedin"
+                      className="block text-xs font-medium text-[#CBD5E1]"
+                    >
+                      LinkedIn profile link
+                    </label>
+                    <input
+                      id="onboarding-linkedin"
+                      type="url"
+                      value={linkedinUrl}
+                      onChange={(e) => setLinkedinUrl(e.target.value)}
+                      placeholder="https://linkedin.com/in/your-handle"
+                      className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2.5 text-sm text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none focus:ring-2 focus:ring-[#00D9FF]/30"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="onboarding-github"
+                      className="block text-xs font-medium text-[#CBD5E1]"
+                    >
+                      GitHub profile link
+                    </label>
+                    <input
+                      id="onboarding-github"
+                      type="url"
+                      value={githubUrl}
+                      onChange={(e) => setGithubUrl(e.target.value)}
+                      placeholder="https://github.com/your-username"
+                      className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2.5 text-sm text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none focus:ring-2 focus:ring-[#00D9FF]/30"
+                    />
+                  </div>
                 </div>
               </div>
             </div>
@@ -605,6 +723,14 @@ export function PeerOnboarding({
               />
             </div>
           </section>
+
+          <CertificatesSection
+            certificates={certificates}
+            editable
+            ownerName={name.trim() || 'you'}
+            onUpdate={(next) => setCertificates(next)}
+            embedded
+          />
 
           {/* Footer actions */}
           <div className="flex flex-wrap items-center justify-between gap-4 pt-2 pb-10">

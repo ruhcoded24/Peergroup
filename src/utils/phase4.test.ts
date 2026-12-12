@@ -15,6 +15,8 @@ import {
   verifySessionToken,
 } from '../server/security.ts';
 import { computePaymentSplit } from '../server/payments.ts';
+import { createDecipheriv } from 'node:crypto';
+import { generateZegoToken04 } from '../server/zegoToken.ts';
 
 describe('Phase 4 Security, Auth, Payments & Upload Logic', () => {
   it('hashes and verifies passwords with scrypt and unique salts', () => {
@@ -78,6 +80,31 @@ describe('Phase 4 Security, Auth, Payments & Upload Logic', () => {
       originalName: 'resume.pdf',
     });
     assert.equal(badAvatarPdf.valid, false);
+
+    const okCertPdf = validateUploadFile({
+      kind: 'certificate',
+      mimeType: 'application/pdf',
+      sizeBytes: 250_000,
+      originalName: 'aws-cert.pdf',
+    });
+    assert.equal(okCertPdf.valid, true);
+    assert.equal(okCertPdf.safeExt, '.pdf');
+
+    const okCertImg = validateUploadFile({
+      kind: 'certificate',
+      mimeType: 'image/png',
+      sizeBytes: 250_000,
+      originalName: 'coursera.png',
+    });
+    assert.equal(okCertImg.valid, true);
+
+    const badCertScript = validateUploadFile({
+      kind: 'certificate',
+      mimeType: 'text/plain',
+      sizeBytes: 1_000,
+      originalName: 'notes.txt',
+    });
+    assert.equal(badCertScript.valid, false);
 
     const okResourcePdf = validateUploadFile({
       kind: 'resource',
@@ -146,5 +173,33 @@ describe('Phase 4 Security, Auth, Payments & Upload Logic', () => {
   it('recognizes initial admin email case-insensitively and rejects non-admin emails', () => {
     assert.equal(isInitialAdminEmail('YuvrajSinghSolankiQ@gmail.com'), true);
     assert.equal(isInitialAdminEmail('regular.peer@example.com'), false);
+  });
+
+  it('generates valid ZEGOCLOUD Token04 payloads encrypted with AES-256-CBC', () => {
+    const appId = 999999999;
+    const secret = '0123456789abcdef0123456789abcdef';
+    const token = generateZegoToken04(appId, 'peer_user_1', secret, 3600, '');
+    assert.ok(token.startsWith('04'));
+
+    const raw = Buffer.from(token.slice(2), 'base64');
+    const expire = Number(raw.readBigInt64BE(0));
+    const ivLen = raw.readUInt16BE(8);
+    assert.equal(ivLen, 16);
+    const iv = raw.subarray(10, 10 + ivLen).toString('utf8');
+    const cipherLen = raw.readUInt16BE(10 + ivLen);
+    const cipherBuf = raw.subarray(12 + ivLen, 12 + ivLen + cipherLen);
+
+    const decipher = createDecipheriv('aes-256-cbc', secret, iv);
+    const decrypted = Buffer.concat([decipher.update(cipherBuf), decipher.final()]).toString('utf8');
+    const parsed = JSON.parse(decrypted) as {
+      app_id: number;
+      user_id: string;
+      expire: number;
+      payload: string;
+    };
+    assert.equal(parsed.app_id, appId);
+    assert.equal(parsed.user_id, 'peer_user_1');
+    assert.equal(parsed.expire, expire);
+    assert.equal(parsed.payload, '');
   });
 });

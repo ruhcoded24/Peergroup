@@ -7,6 +7,7 @@ import {
   Globe,
   MapPin,
   Search,
+  Share2,
   SlidersHorizontal,
   Users,
   Video,
@@ -23,6 +24,10 @@ import {
   type SkillLevel,
 } from '../utils/phase2';
 import { PeerAvatar } from './PeerAvatar';
+import {
+  buildMeetingInviteUrl,
+  copyTextToClipboard,
+} from '../utils/shareMeeting';
 
 interface ExploreSessionsProps {
   currentUserId: string;
@@ -57,6 +62,17 @@ export function ExploreSessions({
 }: ExploreSessionsProps) {
   const [filters, setFilters] = useState<SessionFilters>(DEFAULT_FILTERS);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
+  const [copiedSessionId, setCopiedSessionId] = useState<string | null>(null);
+
+  const handleShareSession = async (sessionId: string) => {
+    const ok = await copyTextToClipboard(buildMeetingInviteUrl(sessionId));
+    if (ok) {
+      setCopiedSessionId(sessionId);
+      window.setTimeout(() => {
+        setCopiedSessionId((prev) => (prev === sessionId ? null : prev));
+      }, 2000);
+    }
+  };
 
   const filteredSessions = useMemo(
     () => filterSessions(sessions, filters),
@@ -434,6 +450,19 @@ export function ExploreSessions({
                         : 'Request to join'}
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => handleShareSession(session.id)}
+                    aria-label={`Copy invite link for ${session.title}`}
+                    title="Copy meeting invite link"
+                    className="inline-flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/[0.03] text-[#7DD3FC] transition-colors hover:border-[#00D9FF]/50 hover:text-white cursor-pointer"
+                  >
+                    {copiedSessionId === session.id ? (
+                      <Check className="h-4 w-4 text-emerald-300" aria-hidden="true" />
+                    ) : (
+                      <Share2 className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </button>
                 </div>
               </article>
             );

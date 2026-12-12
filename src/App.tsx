@@ -63,6 +63,7 @@ import {
   type ParticipationFocus,
 } from './utils/peergroup';
 import type {
+  PeerCertificate,
   PeerMessage,
   PeerSession,
   PeerUserProfile,
@@ -181,9 +182,10 @@ export default function App() {
     string | undefined
   >(undefined);
   const [publicShareTarget, setPublicShareTarget] = useState<{
-    kind: 'peer' | 'masterclass';
+    kind: 'peer' | 'masterclass' | 'room';
     id: string;
   } | null>(null);
+  const pendingInviteRoomIdRef = useRef<string | null>(null);
 
   // Navigation & Transition state
   const [view, setView] = useState<AppView>('landing');
@@ -261,18 +263,23 @@ export default function App() {
     return () => mediaQuery.removeEventListener('change', onChange);
   }, []);
 
-  // Initialize from URL params (?peer= / ?masterclass=) and active server session
+  // Initialize from URL params (?peer= / ?masterclass= / ?room=) and active server session
   useEffect(() => {
     let cancelled = false;
     const params = new URLSearchParams(window.location.search);
     const sharedPeer = params.get('peer');
     const sharedMasterclass = params.get('masterclass');
+    const sharedRoom = params.get('room');
 
     if (sharedPeer) {
       setPublicShareTarget({ kind: 'peer', id: sharedPeer });
       setView('public-share');
     } else if (sharedMasterclass) {
       setPublicShareTarget({ kind: 'masterclass', id: sharedMasterclass });
+      setView('public-share');
+    } else if (sharedRoom) {
+      pendingInviteRoomIdRef.current = sharedRoom;
+      setPublicShareTarget({ kind: 'room', id: sharedRoom });
       setView('public-share');
     } else {
       trackAnalyticsEvent('landing_visit', 'acquisition');
@@ -292,7 +299,15 @@ export default function App() {
           if (cancelled) return;
           setWorkspace(data);
           setWorkspaceLoading(false);
-          if (!sharedPeer && !sharedMasterclass) {
+          if (sharedRoom) {
+            if (data.user.onboardingCompleted) {
+              setPublicShareTarget(null);
+              void resolveAndEnterSharedRoom(sharedRoom, data);
+            } else {
+              setPublicShareTarget(null);
+              setView('onboarding');
+            }
+          } else if (!sharedPeer && !sharedMasterclass) {
             setView(data.user.onboardingCompleted ? 'workspace' : 'onboarding');
           }
         }
@@ -408,6 +423,133 @@ export default function App() {
     setTransitionActive(true);
     window.scrollTo({ top: 0 });
   }, []);
+
+  const resolveAndEnterSharedRoom = useCallback(
+    async (roomId: string, data: HydratedWorkspacePayload): Promise<boolean> => {
+      pendingInviteRoomIdRef.current = null;
+      window.history.replaceState({}, '', '/');
+
+      const session = data.sessions.find((s) => s.id === roomId);
+      if (session) {
+        const isHost = session.hostPeerId === data.user.id;
+        const isJoined = data.joinedSessionIds.includes(session.id);
+        if (!isHost && !isJoined && session.accessType === 'Public') {
+          try {
+            await apiRequest(`/api/sessions/${encodeURIComponent(session.id)}/join`, {
+              method: 'POST',
+            });
+          } catch {
+            // Proceed into live room even if already joined or seat count race
+          }
+        }
+        handleEnterLiveRoom({
+          roomId: session.id,
+          title: session.title,
+          kind: 'Public Session',
+          topic: session.topic,
+          hostPeerId: session.hostPeerId,
+          hostName: session.hostName,
+          hostPhotoUrl: session.hostPhotoUrl,
+          isCurrentUserHost: isHost,
+          maxParticipants: session.maxParticipants,
+        });
+        return true;
+      }
+
+      const studyRoom = data.studyRooms.find((r) => r.id === roomId);
+      if (studyRoom) {
+        const isHost = studyRoom.hostPeerId === data.user.id;
+        const isMember = studyRoom.participants.some((p) => p.id === data.user.id);
+        if (!isHost && !isMember && studyRoom.accessType === 'Public') {
+          try {
+            await apiRequest(`/api/study-rooms/${encodeURIComponent(studyRoom.id)}/join`, {
+              method: 'POST',
+            });
+          } catch {
+            // Ignore join race
+          }
+        }
+        const hostPhoto =
+          studyRoom.participants.find((p) => p.id === studyRoom.hostPeerId)?.photoUrl ??
+          studyRoom.participants[0]?.photoUrl ??
+          '';
+        handleEnterLiveRoom({
+          roomId: studyRoom.id,
+          title: studyRoom.title,
+          kind: 'Group Study Room',
+          topic: studyRoom.topic,
+          hostPeerId: studyRoom.hostPeerId,
+          hostName: studyRoom.hostName,
+          hostPhotoUrl: hostPhoto,
+          isCurrentUserHost: isHost,
+          maxParticipants: studyRoom.maxParticipants,
+        });
+        return true;
+      }
+
+      const mc = data.masterclasses.find((m) => m.id === roomId);
+      if (mc) {
+        handleEnterLiveRoom({
+          roomId: mc.id,
+          title: mc.title,
+          kind: 'Paid Masterclass',
+          topic: mc.topic,
+          hostPeerId: mc.hostPeerId,
+          hostName: mc.hostName,
+          hostPhotoUrl: mc.hostPhotoUrl,
+          isCurrentUserHost: mc.hostPeerId === data.user.id,
+          maxParticipants: mc.maxSeats,
+        });
+        return true;
+      }
+
+      const booking = data.privateBookings.find((b) => b.id === roomId);
+      if (booking) {
+        handleEnterLiveRoom({
+          roomId: booking.id,
+          title: booking.topic,
+          kind: 'Private 1-on-1',
+          topic: booking.topic,
+          hostPeerId: booking.hostPeerId,
+          hostName: booking.hostName,
+          hostPhotoUrl: booking.hostPhotoUrl,
+          isCurrentUserHost: booking.hostPeerId === data.user.id,
+          maxParticipants: 2,
+        });
+        return true;
+      }
+
+      try {
+        const res = await fetch(`/api/public/rooms/${encodeURIComponent(roomId)}`);
+        if (!res.ok) return false;
+        const room = (await res.json()) as {
+          id: string;
+          kind: 'Public Session' | 'Group Study Room' | 'Paid Masterclass' | 'Private 1-on-1';
+          title: string;
+          topic: string;
+          hostPeerId: string;
+          hostName: string;
+          hostPhotoUrl: string;
+          maxParticipants: number;
+        };
+        handleEnterLiveRoom({
+          roomId: room.id,
+          title: room.title,
+          kind: room.kind,
+          topic: room.topic,
+          hostPeerId: room.hostPeerId,
+          hostName: room.hostName,
+          hostPhotoUrl: room.hostPhotoUrl,
+          isCurrentUserHost: room.hostPeerId === data.user.id,
+          maxParticipants: room.maxParticipants || 12,
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [handleEnterLiveRoom]
+  );
 
   const handleTransitionComplete = useCallback(() => {
     setTransitionActive(false);
@@ -527,6 +669,13 @@ export default function App() {
 
     const completed = onboardingCompleted ?? hydrated.user.onboardingCompleted;
     if (completed) {
+      if (pendingInviteRoomIdRef.current) {
+        const entered = await resolveAndEnterSharedRoom(
+          pendingInviteRoomIdRef.current,
+          hydrated
+        );
+        if (entered) return;
+      }
       pendingLiveRoomRef.current = null;
       setTransitionCopy({
         title: 'Entering your learning circle…',
@@ -555,14 +704,26 @@ export default function App() {
           languages: updatedProfile.languages,
           availability: updatedProfile.availability,
           modePreference: updatedProfile.modePreference,
+          locationTimezone: updatedProfile.locationTimezone,
+          college: updatedProfile.college,
+          linkedinUrl: updatedProfile.linkedinUrl,
+          githubUrl: updatedProfile.githubUrl,
+          certificates: updatedProfile.certificates,
           skillsToLearn: updatedProfile.skillsToLearn,
           skillsToShare: updatedProfile.skillsToShare,
           onboardingCompleted: true,
         },
       });
-      await refreshWorkspace();
+      const refreshed = await refreshWorkspace();
 
       if (isFirstOnboarding) {
+        if (pendingInviteRoomIdRef.current && refreshed) {
+          const entered = await resolveAndEnterSharedRoom(
+            pendingInviteRoomIdRef.current,
+            refreshed
+          );
+          if (entered) return;
+        }
         pendingLiveRoomRef.current = null;
         setTransitionCopy({
           title: 'Entering your learning circle…',
@@ -1276,12 +1437,23 @@ export default function App() {
           targetId={publicShareTarget.id}
           onBackToLanding={() => {
             window.history.replaceState({}, '', '/');
+            pendingInviteRoomIdRef.current = null;
             setPublicShareTarget(null);
             setView(user?.onboardingCompleted ? 'workspace' : 'landing');
           }}
           onJoinPeerGroup={() => {
-            window.history.replaceState({}, '', '/');
+            const targetRoomId =
+              publicShareTarget.kind === 'room' ? publicShareTarget.id : null;
             setPublicShareTarget(null);
+            if (targetRoomId && workspace && user?.onboardingCompleted) {
+              void resolveAndEnterSharedRoom(targetRoomId, workspace);
+              return;
+            }
+            if (targetRoomId) {
+              pendingInviteRoomIdRef.current = targetRoomId;
+            } else {
+              window.history.replaceState({}, '', '/');
+            }
             if (user?.onboardingCompleted) {
               setView('workspace');
               setWorkspaceTab(
@@ -1292,6 +1464,11 @@ export default function App() {
             } else {
               setView('landing');
               openAuthFromTrigger('signup');
+              if (targetRoomId) {
+                setAuthContextSubtitle(
+                  'Sign in or create an account to join this live meeting.'
+                );
+              }
             }
           }}
         />
@@ -1820,6 +1997,14 @@ export default function App() {
                 onEditOwnProfile={() => {
                   setView('profile-edit');
                   window.scrollTo({ top: 0 });
+                }}
+                onUpdateCertificates={async (nextCertificates: PeerCertificate[]) => {
+                  await apiRequest('/api/profile', {
+                    method: 'PUT',
+                    body: { certificates: nextCertificates },
+                  });
+                  await refreshWorkspace();
+                  showToast('Certificates updated on your profile.');
                 }}
                 onOpenAccountSettings={() => setAccountSettingsOpen(true)}
                 onOpenProjects={() => {

@@ -55,6 +55,24 @@ export const peerProfiles = pgTable('peer_profiles', {
   availability: text('availability').notNull().default(''),
   modePreference: text('mode_preference').notNull().default('Online'),
   locationTimezone: text('location_timezone').notNull().default('Remote · Global'),
+  college: text('college').notNull().default(''),
+  linkedinUrl: text('linkedin_url').notNull().default(''),
+  githubUrl: text('github_url').notNull().default(''),
+  certificates: jsonb('certificates')
+    .$type<
+      Array<{
+        id: string;
+        title: string;
+        issuer: string;
+        issuedDate: string;
+        credentialUrl?: string;
+        fileUrl: string;
+        fileName: string;
+        mimeType: string;
+      }>
+    >()
+    .notNull()
+    .default([]),
   learningPreferences: text('learning_preferences')
     .notNull()
     .default('Live peer circles & hands-on collaboration'),

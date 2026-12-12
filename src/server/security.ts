@@ -137,6 +137,22 @@ export function isSafeMediaUrl(url: string): boolean {
   }
 }
 
+export function normalizeExternalProfileUrl(url: string): string | null {
+  const trimmed = url.trim();
+  if (!trimmed) return '';
+  const hasScheme = /^[a-zA-Z][a-zA-Z\d+\-.]*:/.test(trimmed);
+  const candidate = hasScheme ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return null;
+    }
+    return parsed.toString().slice(0, 300);
+  } catch {
+    return null;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // File Upload Validation & Path Confinement
 // ---------------------------------------------------------------------------
@@ -145,6 +161,11 @@ const ALLOWED_IMAGE_MIME = new Set([
   'image/png',
   'image/webp',
   'image/gif',
+]);
+
+const ALLOWED_CERTIFICATE_MIME = new Set([
+  ...ALLOWED_IMAGE_MIME,
+  'application/pdf',
 ]);
 
 const ALLOWED_RESOURCE_MIME = new Set([
@@ -157,7 +178,7 @@ const ALLOWED_RESOURCE_MIME = new Set([
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
 
 export function validateUploadFile(params: {
-  kind: 'avatar' | 'cover' | 'resource' | 'attachment';
+  kind: 'avatar' | 'cover' | 'resource' | 'attachment' | 'certificate';
   mimeType: string;
   sizeBytes: number;
   originalName: string;
@@ -172,6 +193,8 @@ export function validateUploadFile(params: {
   const allowedSet =
     params.kind === 'avatar' || params.kind === 'cover'
       ? ALLOWED_IMAGE_MIME
+      : params.kind === 'certificate'
+      ? ALLOWED_CERTIFICATE_MIME
       : ALLOWED_RESOURCE_MIME;
 
   if (!allowedSet.has(params.mimeType)) {
@@ -180,6 +203,8 @@ export function validateUploadFile(params: {
       error:
         params.kind === 'avatar' || params.kind === 'cover'
           ? 'Only JPEG, PNG, WebP, or GIF images are allowed.'
+          : params.kind === 'certificate'
+          ? 'Certificates must be PDF, JPEG, PNG, WebP, or GIF files.'
           : 'Unsupported file type. Allowed: JPEG, PNG, WebP, GIF, PDF, TXT, or Markdown.',
     };
   }

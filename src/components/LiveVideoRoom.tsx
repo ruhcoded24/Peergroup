@@ -3,6 +3,8 @@ import {
   Check,
   Circle,
   Clock,
+  Copy,
+  Link2,
   Lock,
   MessageSquare,
   Mic,
@@ -10,6 +12,7 @@ import {
   MonitorUp,
   PhoneOff,
   Send,
+  Share2,
   Shield,
   Smile,
   Star,
@@ -32,6 +35,20 @@ import {
 } from '../services/realtimeClient';
 import { PeerAvatar } from './PeerAvatar';
 import { StudyAvatar3D } from './StudyAvatar3D';
+import { apiRequest } from '../services/apiClient';
+import { ZegoExpressEngine } from 'zego-express-engine-webrtc';
+import {
+  buildZegoMainStreamId,
+  buildZegoScreenStreamId,
+  fetchZegoRoomToken,
+  isZegoScreenStreamId,
+  sanitizeZegoRoomId,
+} from '../services/zegoClient';
+import {
+  buildMeetingInviteText,
+  buildMeetingInviteUrl,
+  copyTextToClipboard,
+} from '../utils/shareMeeting';
 
 interface LiveVideoRoomProps {
   config: LiveRoomConfig;
@@ -74,6 +91,60 @@ function formatTimer(totalSeconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+function RemoteMediaView({
+  stream,
+  kind,
+  className,
+}: {
+  stream: MediaStream;
+  kind: 'video' | 'audio';
+  className?: string;
+}) {
+  const mediaRef = useRef<HTMLVideoElement | HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    const el = mediaRef.current;
+    if (!el) return;
+    if (el.srcObject !== stream) {
+      el.srcObject = stream;
+    }
+    el.play().catch(() => {});
+  }, [stream]);
+
+  if (kind === 'audio') {
+    return (
+      <audio
+        ref={(node) => {
+          mediaRef.current = node;
+          if (node && node.srcObject !== stream) {
+            node.srcObject = stream;
+            node.play().catch(() => {});
+          }
+        }}
+        autoPlay
+        playsInline
+        className="sr-only"
+      />
+    );
+  }
+
+  return (
+    <video
+      ref={(node) => {
+        mediaRef.current = node;
+        if (node && node.srcObject !== stream) {
+          node.srcObject = stream;
+          node.play().catch(() => {});
+        }
+      }}
+      autoPlay
+      playsInline
+      muted
+      className={className}
+    />
+  );
+}
+
 export function LiveVideoRoom({
   config,
   currentUser,
@@ -87,6 +158,8 @@ export function LiveVideoRoom({
   const [participants, setParticipants] = useState<LiveRoomParticipant[]>(
     connection.initialParticipants
   );
+  const participantsRef = useRef(participants);
+  participantsRef.current = participants;
   const [waitingRoom, setWaitingRoom] = useState<LiveWaitingPeer[]>(
     connection.initialWaitingRoom
   );
@@ -103,12 +176,51 @@ export function LiveVideoRoom({
   const [screenStream, setScreenStream] = useState<MediaStream | null>(null);
   const [reactionPickerOpen, setReactionPickerOpen] = useState(false);
   const [activeReactions, setActiveReactions] = useState<FloatingReaction[]>([]);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [shareCopiedKind, setShareCopiedKind] = useState<'link' | 'invite' | null>(null);
+  const [remoteStreams, setRemoteStreams] = useState<Record<string, MediaStream>>({});
+  const [remoteScreenShare, setRemoteScreenShare] = useState<{
+    peerId: string;
+    peerName: string;
+    stream: MediaStream;
+  } | null>(null);
 
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const screenStreamRef = useRef<MediaStream | null>(null);
   const screenVideoRef = useRef<HTMLVideoElement | null>(null);
   const peerConnectionsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
+  const audioSendersRef = useRef<Map<string, RTCRtpSender>>(new Map());
+  const cameraSendersRef = useRef<Map<string, RTCRtpSender>>(new Map());
+  const screenSendersRef = useRef<Map<string, RTCRtpSender>>(new Map());
+  const pendingIceRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
+  const makingOfferRef = useRef<Map<string, boolean>>(new Map());
+  const iceServersRef = useRef<RTCIceServer[]>([
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+  ]);
+  const peerMediaStateRef = useRef<
+    Map<
+      string,
+      { micOn: boolean; cameraOn: boolean; screenSharing: boolean; screenStreamId: string | null }
+    >
+  >(new Map());
+  const zegoEngineRef = useRef<ZegoExpressEngine | null>(null);
+  const zegoActiveRef = useRef(false);
+  const zegoLoggedInRef = useRef(false);
+  const zegoUserIdRef = useRef<string>(currentUser.id);
+  const zegoMainPublishedRef = useRef(false);
+  const zegoScreenPublishedRef = useRef(false);
+  const zegoPlayingStreamsRef = useRef<
+    Map<string, { peerId: string; isScreen: boolean }>
+  >(new Map());
+  const hadRealPeersRef = useRef(false);
+  const micOnRef = useRef(micOn);
+  const cameraOnRef = useRef(cameraOn);
+  const screenSharingRef = useRef(screenSharing);
+  micOnRef.current = micOn;
+  cameraOnRef.current = cameraOn;
+  screenSharingRef.current = screenSharing;
   const reactionPickerRef = useRef<HTMLDivElement | null>(null);
   const reactionButtonRef = useRef<HTMLButtonElement | null>(null);
   const reactionItemRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -140,10 +252,315 @@ export function LiveVideoRoom({
     return () => window.clearInterval(id);
   }, []);
 
-  // Attempt real camera & microphone acquisition with graceful fallback
+  const sendMediaState = useCallback(
+    (overrides?: {
+      micOn?: boolean;
+      cameraOn?: boolean;
+      screenSharing?: boolean;
+      screenStreamId?: string | null;
+    }) => {
+      realtimeClient.send({
+        type: 'room:media-state',
+        roomId: config.roomId,
+        peerId: currentUser.id,
+        micOn: overrides?.micOn ?? micOnRef.current,
+        cameraOn: overrides?.cameraOn ?? cameraOnRef.current,
+        screenSharing: overrides?.screenSharing ?? screenSharingRef.current,
+        screenStreamId:
+          overrides?.screenStreamId !== undefined
+            ? overrides.screenStreamId
+            : screenStreamRef.current?.id ?? null,
+      });
+    },
+    [config.roomId, currentUser.id]
+  );
+
+  const renegotiatePeer = useCallback(
+    async (remotePeerId: string, pc: RTCPeerConnection) => {
+      if (makingOfferRef.current.get(remotePeerId)) return;
+      if (pc.signalingState !== 'stable') return;
+      makingOfferRef.current.set(remotePeerId, true);
+      try {
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        if (pc.localDescription) {
+          realtimeClient.send({
+            type: 'rtc:offer',
+            roomId: config.roomId,
+            targetPeerId: remotePeerId,
+            payload: pc.localDescription,
+          });
+        }
+      } catch {
+        // Ignore transient signaling collision
+      } finally {
+        makingOfferRef.current.set(remotePeerId, false);
+      }
+    },
+    [config.roomId]
+  );
+
+  const syncTracksToPeer = useCallback(
+    (remotePeerId: string, pc: RTCPeerConnection, shouldRenegotiate: boolean) => {
+      let changed = false;
+      const stream = localStreamRef.current;
+      const audioTrack = stream?.getAudioTracks()[0] ?? null;
+      const videoTrack = stream?.getVideoTracks()[0] ?? null;
+
+      if (audioTrack) {
+        const existingAudio = audioSendersRef.current.get(remotePeerId);
+        if (existingAudio) {
+          if (existingAudio.track !== audioTrack) {
+            existingAudio.replaceTrack(audioTrack).catch(() => {});
+          }
+        } else if (stream) {
+          audioSendersRef.current.set(remotePeerId, pc.addTrack(audioTrack, stream));
+          changed = true;
+        }
+      }
+
+      const existingCam = cameraSendersRef.current.get(remotePeerId);
+      if (videoTrack && stream) {
+        if (existingCam) {
+          if (existingCam.track !== videoTrack) {
+            existingCam.replaceTrack(videoTrack).catch(() => {});
+          }
+        } else {
+          cameraSendersRef.current.set(remotePeerId, pc.addTrack(videoTrack, stream));
+          changed = true;
+        }
+      } else if (existingCam && existingCam.track) {
+        existingCam.replaceTrack(null).catch(() => {});
+      }
+
+      const scrStream = screenStreamRef.current;
+      const scrTrack = scrStream?.getVideoTracks()[0] ?? null;
+      const existingScr = screenSendersRef.current.get(remotePeerId);
+      if (scrTrack && scrStream) {
+        if (existingScr) {
+          if (existingScr.track !== scrTrack) {
+            existingScr.replaceTrack(scrTrack).catch(() => {});
+          }
+        } else {
+          screenSendersRef.current.set(remotePeerId, pc.addTrack(scrTrack, scrStream));
+          changed = true;
+        }
+      } else if (existingScr) {
+        try {
+          pc.removeTrack(existingScr);
+          changed = true;
+        } catch {
+          // Ignore if already removed
+        }
+        screenSendersRef.current.delete(remotePeerId);
+      }
+
+      if (changed && shouldRenegotiate) {
+        void renegotiatePeer(remotePeerId, pc);
+      }
+    },
+    [renegotiatePeer]
+  );
+
+  const syncTracksToAllPeers = useCallback(
+    (shouldRenegotiate = true) => {
+      for (const [peerId, pc] of peerConnectionsRef.current.entries()) {
+        syncTracksToPeer(peerId, pc, shouldRenegotiate);
+      }
+    },
+    [syncTracksToPeer]
+  );
+
+  // Fetch STUN/TURN ICE config on room mount
+  useEffect(() => {
+    let active = true;
+    apiRequest<{ iceServers?: RTCIceServer[] }>('/api/rtc/config')
+      .then((res) => {
+        if (active && Array.isArray(res.iceServers) && res.iceServers.length > 0) {
+          iceServersRef.current = res.iceServers;
+        }
+      })
+      .catch(() => {
+        // Keep default public STUN servers when offline
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const stopLocalScreenShare = useCallback(() => {
+    const zg = zegoEngineRef.current;
+    if (zg && zegoScreenPublishedRef.current) {
+      try {
+        zg.stopPublishingStream(buildZegoScreenStreamId(config.roomId, zegoUserIdRef.current));
+      } catch {
+        // Ignore if already stopped
+      }
+      zegoScreenPublishedRef.current = false;
+    }
+    if (screenStreamRef.current) {
+      if (zg) {
+        try {
+          zg.destroyStream(screenStreamRef.current);
+        } catch {
+          // Ignore if stream already destroyed by SDK
+        }
+      }
+      screenStreamRef.current.getTracks().forEach((t) => t.stop());
+      screenStreamRef.current = null;
+    }
+    setScreenStream(null);
+    setScreenSharing(false);
+    if (!zg) {
+      syncTracksToAllPeers(true);
+    }
+    sendMediaState({ screenSharing: false, screenStreamId: null });
+  }, [config.roomId, sendMediaState, syncTracksToAllPeers]);
+
+  // Initialize ZEGOCLOUD SFU when configured on server, then acquire local media with graceful fallback
   useEffect(() => {
     let active = true;
     async function initMedia() {
+      let zg: ZegoExpressEngine | null = null;
+      try {
+        const tokenRes = await fetchZegoRoomToken(config.roomId);
+        if (
+          active &&
+          tokenRes.configured &&
+          tokenRes.appId &&
+          tokenRes.token &&
+          (tokenRes.serverUrls?.length || tokenRes.serverUrl)
+        ) {
+          const zegoUserId = tokenRes.userId || currentUser.id;
+          const serverEndpoints = tokenRes.serverUrls?.length
+            ? tokenRes.serverUrls
+            : tokenRes.serverUrl!;
+          zg = new ZegoExpressEngine(tokenRes.appId, serverEndpoints);
+          zegoEngineRef.current = zg;
+          zegoActiveRef.current = true;
+          zegoUserIdRef.current = zegoUserId;
+
+          zg.on('roomStreamUpdate', async (_roomID, updateType, streamList) => {
+            if (!active || !zegoEngineRef.current) return;
+            if (updateType === 'ADD') {
+              for (const info of streamList) {
+                const remotePeerId = info.user?.userID || '';
+                if (!remotePeerId || remotePeerId === zegoUserIdRef.current) continue;
+                try {
+                  const remoteStream = await zg!.startPlayingStream(info.streamID);
+                  if (!active) {
+                    zg!.stopPlayingStream(info.streamID);
+                    continue;
+                  }
+                  const isScreen = isZegoScreenStreamId(info.streamID);
+                  zegoPlayingStreamsRef.current.set(info.streamID, {
+                    peerId: remotePeerId,
+                    isScreen,
+                  });
+                  const peerName =
+                    participantsRef.current.find((p) => p.id === remotePeerId)?.name ||
+                    info.user?.userName ||
+                    'Peer';
+                  if (isScreen) {
+                    setRemoteScreenShare({
+                      peerId: remotePeerId,
+                      peerName,
+                      stream: remoteStream,
+                    });
+                  } else {
+                    hadRealPeersRef.current = true;
+                    setRemoteStreams((prev) => ({
+                      ...prev,
+                      [remotePeerId]: remoteStream,
+                    }));
+                    setParticipants((prev) => {
+                      if (prev.some((p) => p.id === remotePeerId)) return prev;
+                      return [
+                        ...prev,
+                        {
+                          id: remotePeerId,
+                          name: peerName,
+                          photoUrl: '',
+                          micOn: true,
+                          cameraOn: remoteStream.getVideoTracks().length > 0,
+                          isSpeaking: false,
+                          isHost: remotePeerId === config.hostPeerId,
+                        },
+                      ];
+                    });
+                  }
+                } catch {
+                  // Ignore transient play failure; WebSocket presence still keeps participant visible
+                }
+              }
+            } else if (updateType === 'DELETE') {
+              for (const info of streamList) {
+                try {
+                  zg!.stopPlayingStream(info.streamID);
+                } catch {
+                  // Ignore if already stopped
+                }
+                const meta = zegoPlayingStreamsRef.current.get(info.streamID);
+                zegoPlayingStreamsRef.current.delete(info.streamID);
+                const remotePeerId = meta?.peerId || info.user?.userID || '';
+                const isScreen = meta?.isScreen ?? isZegoScreenStreamId(info.streamID);
+                if (isScreen) {
+                  setRemoteScreenShare((curr) =>
+                    curr?.peerId === remotePeerId ? null : curr
+                  );
+                } else {
+                  setRemoteStreams((prev) => {
+                    if (!prev[remotePeerId]) return prev;
+                    const next = { ...prev };
+                    delete next[remotePeerId];
+                    return next;
+                  });
+                }
+              }
+            }
+          });
+
+          zg.on('remoteCameraStatusUpdate', (streamID, status) => {
+            if (!active) return;
+            const meta = zegoPlayingStreamsRef.current.get(streamID);
+            if (!meta || meta.isScreen) return;
+            const isOpen = status === 'OPEN';
+            setParticipants((prev) =>
+              prev.map((p) => (p.id === meta.peerId ? { ...p, cameraOn: isOpen } : p))
+            );
+          });
+
+          zg.on('remoteMicStatusUpdate', (streamID, status) => {
+            if (!active) return;
+            const meta = zegoPlayingStreamsRef.current.get(streamID);
+            if (!meta || meta.isScreen) return;
+            const isOpen = status === 'OPEN';
+            setParticipants((prev) =>
+              prev.map((p) => (p.id === meta.peerId ? { ...p, micOn: isOpen } : p))
+            );
+          });
+
+          zg.on('screenSharingEnded', () => {
+            if (!active) return;
+            stopLocalScreenShare();
+          });
+
+          const loggedIn = await zg.loginRoom(
+            sanitizeZegoRoomId(config.roomId),
+            tokenRes.token,
+            { userID: zegoUserId, userName: currentUser.name },
+            { userUpdate: true }
+          );
+          if (!active) return;
+          zegoLoggedInRef.current = loggedIn;
+        }
+      } catch {
+        zegoEngineRef.current = null;
+        zegoActiveRef.current = false;
+        zegoLoggedInRef.current = false;
+        zg = null;
+      }
+
       if (!navigator.mediaDevices?.getUserMedia) {
         setCameraOn(false);
         setMicOn(false);
@@ -156,18 +573,19 @@ export function LiveVideoRoom({
       let stream: MediaStream | null = null;
       let lastErr: unknown = null;
 
+      const acquireStream = async (video: boolean, audio: boolean): Promise<MediaStream> => {
+        if (zg && zegoActiveRef.current) {
+          return zg.createStream({ camera: { video, audio } });
+        }
+        return navigator.mediaDevices.getUserMedia({ video, audio });
+      };
+
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: true,
-          audio: true,
-        });
+        stream = await acquireStream(true, true);
       } catch (err) {
         lastErr = err;
         try {
-          stream = await navigator.mediaDevices.getUserMedia({
-            video: true,
-            audio: false,
-          });
+          stream = await acquireStream(true, false);
           if (active) {
             setMicOn(false);
             setMediaNotice('Microphone unavailable — camera connected without audio.');
@@ -175,10 +593,7 @@ export function LiveVideoRoom({
         } catch (videoErr) {
           lastErr = videoErr;
           try {
-            stream = await navigator.mediaDevices.getUserMedia({
-              video: false,
-              audio: true,
-            });
+            stream = await acquireStream(false, true);
             if (active) {
               setCameraOn(false);
               setMediaNotice('Camera unavailable — microphone connected in avatar mode.');
@@ -206,6 +621,22 @@ export function LiveVideoRoom({
           localVideoRef.current.srcObject = stream;
           localVideoRef.current.play().catch(() => {});
         }
+        if (!zegoActiveRef.current) {
+          syncTracksToAllPeers(true);
+        } else if (zegoEngineRef.current && zegoLoggedInRef.current) {
+          try {
+            const mainId = buildZegoMainStreamId(config.roomId, zegoUserIdRef.current);
+            zegoEngineRef.current.startPublishingStream(mainId, stream);
+            zegoMainPublishedRef.current = true;
+            zegoEngineRef.current.mutePublishStreamAudio(stream, !micOnRef.current);
+          } catch {
+            setMediaNotice('Connected to room in avatar mode (unable to start live media publish).');
+          }
+        }
+        sendMediaState({
+          micOn: stream.getAudioTracks().length > 0,
+          cameraOn: hasVideo,
+        });
       } else {
         setCameraOn(false);
         setMicOn(false);
@@ -224,6 +655,36 @@ export function LiveVideoRoom({
 
     return () => {
       active = false;
+      if (zegoEngineRef.current) {
+        const zgEngine = zegoEngineRef.current;
+        zegoEngineRef.current = null;
+        try {
+          if (zegoScreenPublishedRef.current) {
+            zgEngine.stopPublishingStream(
+              buildZegoScreenStreamId(config.roomId, zegoUserIdRef.current)
+            );
+          }
+          if (zegoMainPublishedRef.current) {
+            zgEngine.stopPublishingStream(
+              buildZegoMainStreamId(config.roomId, zegoUserIdRef.current)
+            );
+          }
+          for (const streamId of zegoPlayingStreamsRef.current.keys()) {
+            zgEngine.stopPlayingStream(streamId);
+          }
+          if (screenStreamRef.current) zgEngine.destroyStream(screenStreamRef.current);
+          if (localStreamRef.current) zgEngine.destroyStream(localStreamRef.current);
+          if (zegoLoggedInRef.current) zgEngine.logoutRoom(sanitizeZegoRoomId(config.roomId));
+          zgEngine.destroyEngine();
+        } catch {
+          // Ignore teardown errors on unmount
+        }
+      }
+      zegoActiveRef.current = false;
+      zegoLoggedInRef.current = false;
+      zegoMainPublishedRef.current = false;
+      zegoScreenPublishedRef.current = false;
+      zegoPlayingStreamsRef.current.clear();
       localStreamRef.current?.getTracks().forEach((t) => t.stop());
       localStreamRef.current = null;
       screenStreamRef.current?.getTracks().forEach((t) => t.stop());
@@ -232,6 +693,11 @@ export function LiveVideoRoom({
         pc.close();
       }
       peerConnectionsRef.current.clear();
+      audioSendersRef.current.clear();
+      cameraSendersRef.current.clear();
+      screenSendersRef.current.clear();
+      pendingIceRef.current.clear();
+      makingOfferRef.current.clear();
       for (const timer of reactionTimersRef.current) {
         window.clearTimeout(timer);
       }
@@ -255,6 +721,18 @@ export function LiveVideoRoom({
     },
     []
   );
+
+  useEffect(() => {
+    if (!shareModalOpen) return;
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        setShareModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [shareModalOpen]);
 
   // Focus first reaction item when picker opens and close on outside click / Escape
   useEffect(() => {
@@ -337,36 +815,167 @@ export function LiveVideoRoom({
     }
   }, [screenSharing, screenStream]);
 
-  // Sync live track mute states
+  // Sync live track mute states & broadcast to room
   useEffect(() => {
-    if (localStreamRef.current) {
-      localStreamRef.current.getAudioTracks().forEach((t) => {
+    const stream = localStreamRef.current;
+    if (stream) {
+      stream.getAudioTracks().forEach((t) => {
         t.enabled = micOn;
       });
-      localStreamRef.current.getVideoTracks().forEach((t) => {
+      stream.getVideoTracks().forEach((t) => {
         t.enabled = cameraOn;
       });
+      if (zegoEngineRef.current && zegoActiveRef.current && zegoMainPublishedRef.current) {
+        try {
+          zegoEngineRef.current.mutePublishStreamAudio(stream, !micOn);
+        } catch {
+          // Ignore if stream was just destroyed
+        }
+      }
     }
     setParticipants((prev) =>
       prev.map((p) => (p.id === currentUser.id ? { ...p, micOn, cameraOn } : p))
     );
-  }, [micOn, cameraOn, currentUser.id]);
+    sendMediaState({ micOn, cameraOn });
+  }, [micOn, cameraOn, currentUser.id, sendMediaState]);
 
-  // Real WebSocket room chat, presence, host controls & WebRTC SDP/ICE signaling
+  // Real WebSocket room chat, presence, media state, host controls & WebRTC SDP/ICE signaling
   useEffect(() => {
-    realtimeClient.send({ type: 'room:join', roomId: config.roomId });
+    realtimeClient.send({
+      type: 'room:join',
+      roomId: config.roomId,
+      userId: currentUser.id,
+      userName: currentUser.name,
+      userPhotoUrl: currentUser.photoUrl,
+    });
+
+    const flushPendingIce = async (remotePeerId: string, pc: RTCPeerConnection) => {
+      const queued = pendingIceRef.current.get(remotePeerId);
+      if (!queued || queued.length === 0) return;
+      pendingIceRef.current.set(remotePeerId, []);
+      for (const candidate of queued) {
+        try {
+          await pc.addIceCandidate(new RTCIceCandidate(candidate));
+        } catch {
+          // Ignore stale candidate
+        }
+      }
+    };
+
+    const cleanupPeer = (remotePeerId: string) => {
+      const pc = peerConnectionsRef.current.get(remotePeerId);
+      if (pc) {
+        pc.close();
+        peerConnectionsRef.current.delete(remotePeerId);
+      }
+      audioSendersRef.current.delete(remotePeerId);
+      cameraSendersRef.current.delete(remotePeerId);
+      screenSendersRef.current.delete(remotePeerId);
+      pendingIceRef.current.delete(remotePeerId);
+      makingOfferRef.current.delete(remotePeerId);
+      peerMediaStateRef.current.delete(remotePeerId);
+      setRemoteStreams((prev) => {
+        if (!(remotePeerId in prev)) return prev;
+        const next = { ...prev };
+        delete next[remotePeerId];
+        return next;
+      });
+      setRemoteScreenShare((prev) =>
+        prev?.peerId === remotePeerId ? null : prev
+      );
+    };
 
     const createRtcPeer = (remotePeerId: string): RTCPeerConnection => {
       const existing = peerConnectionsRef.current.get(remotePeerId);
       if (existing) return existing;
       const pc = new RTCPeerConnection({
-        iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+        iceServers: iceServersRef.current,
       });
-      if (localStreamRef.current) {
-        for (const track of localStreamRef.current.getTracks()) {
-          pc.addTrack(track, localStreamRef.current);
+
+      syncTracksToPeer(remotePeerId, pc, false);
+
+      pc.ontrack = (ev) => {
+        const incomingTrack = ev.track;
+        const incomingStream = ev.streams[0];
+        const knownScreenId = peerMediaStateRef.current.get(remotePeerId)?.screenStreamId;
+
+        if (
+          incomingTrack.kind === 'video' &&
+          incomingStream &&
+          knownScreenId &&
+          incomingStream.id === knownScreenId
+        ) {
+          setRemoteScreenShare({
+            peerId: remotePeerId,
+            peerName:
+              participantsRef.current.find((p) => p.id === remotePeerId)?.name || 'Peer',
+            stream: new MediaStream([incomingTrack]),
+          });
+          incomingTrack.addEventListener('ended', () => {
+            setRemoteScreenShare((curr) =>
+              curr?.peerId === remotePeerId ? null : curr
+            );
+          });
+          return;
         }
-      }
+
+        setRemoteStreams((prev) => {
+          const prevStream = prev[remotePeerId];
+          const prevTracks = prevStream ? prevStream.getTracks() : [];
+
+          // If a second live video track arrives from the same peer, treat it as screen share
+          if (
+            incomingTrack.kind === 'video' &&
+            prevTracks.some(
+              (t) =>
+                t.kind === 'video' &&
+                t.id !== incomingTrack.id &&
+                t.readyState === 'live'
+            )
+          ) {
+            setRemoteScreenShare({
+              peerId: remotePeerId,
+              peerName:
+                participantsRef.current.find((p) => p.id === remotePeerId)?.name || 'Peer',
+              stream: new MediaStream([incomingTrack]),
+            });
+            incomingTrack.addEventListener('ended', () => {
+              setRemoteScreenShare((curr) =>
+                curr?.peerId === remotePeerId ? null : curr
+              );
+            });
+            return prev;
+          }
+
+          const filtered = prevTracks.filter(
+            (t) =>
+              t.id !== incomingTrack.id &&
+              t.readyState === 'live' &&
+              t.kind !== incomingTrack.kind
+          );
+          return {
+            ...prev,
+            [remotePeerId]: new MediaStream([...filtered, incomingTrack]),
+          };
+        });
+
+        incomingTrack.addEventListener('ended', () => {
+          setRemoteStreams((prev) => {
+            const curr = prev[remotePeerId];
+            if (!curr) return prev;
+            const remaining = curr
+              .getTracks()
+              .filter((t) => t.id !== incomingTrack.id && t.readyState === 'live');
+            if (remaining.length === 0) {
+              const next = { ...prev };
+              delete next[remotePeerId];
+              return next;
+            }
+            return { ...prev, [remotePeerId]: new MediaStream(remaining) };
+          });
+        });
+      };
+
       pc.onicecandidate = (ev) => {
         if (ev.candidate) {
           realtimeClient.send({
@@ -377,6 +986,7 @@ export function LiveVideoRoom({
           });
         }
       };
+
       peerConnectionsRef.current.set(remotePeerId, pc);
       return pc;
     };
@@ -408,39 +1018,115 @@ export function LiveVideoRoom({
         if (peerId && emoji && peerId !== currentUser.id) {
           spawnReactionBubble(peerId, emoji, id || undefined);
         }
+      } else if (event.type === 'room:presence') {
+        const list = Array.isArray(event.participants)
+          ? (event.participants as Array<{ id: string; name: string; photoUrl: string }>)
+          : [];
+        const remotes = list.filter((p) => p.id && p.id !== currentUser.id);
+        if (remotes.length > 0) {
+          hadRealPeersRef.current = true;
+          setParticipants((prev) => {
+            const selfTile =
+              prev.find((p) => p.id === currentUser.id) ??
+              connection.initialParticipants.find((p) => p.id === currentUser.id) ?? {
+                id: currentUser.id,
+                name: `${currentUser.name} (You)`,
+                photoUrl: currentUser.photoUrl,
+                isHost: config.isCurrentUserHost,
+                micOn: micOnRef.current,
+                cameraOn: cameraOnRef.current,
+              };
+            const remoteTiles: LiveRoomParticipant[] = remotes.map((r) => {
+              const existing = prev.find((p) => p.id === r.id);
+              const media = peerMediaStateRef.current.get(r.id);
+              return {
+                id: r.id,
+                name: r.name || 'Peer',
+                photoUrl: r.photoUrl || existing?.photoUrl || '',
+                isHost: r.id === config.hostPeerId,
+                micOn: media?.micOn ?? existing?.micOn ?? true,
+                cameraOn: media?.cameraOn ?? existing?.cameraOn ?? true,
+                isSpeaking: existing?.isSpeaking ?? false,
+              };
+            });
+            return [
+              { ...selfTile, micOn: micOnRef.current, cameraOn: cameraOnRef.current },
+              ...remoteTiles,
+            ];
+          });
+        } else if (hadRealPeersRef.current) {
+          hadRealPeersRef.current = false;
+          setParticipants(
+            connection.initialParticipants.map((p) =>
+              p.id === currentUser.id
+                ? { ...p, micOn: micOnRef.current, cameraOn: cameraOnRef.current }
+                : p
+            )
+          );
+        }
+      } else if (event.type === 'room:media-state') {
+        const peerId = String(event.peerId || '');
+        if (!peerId || peerId === currentUser.id) return;
+        const nextMedia = {
+          micOn: Boolean(event.micOn),
+          cameraOn: Boolean(event.cameraOn),
+          screenSharing: Boolean(event.screenSharing),
+          screenStreamId:
+            typeof event.screenStreamId === 'string' ? event.screenStreamId : null,
+        };
+        peerMediaStateRef.current.set(peerId, nextMedia);
+        setParticipants((prev) =>
+          prev.map((p) =>
+            p.id === peerId
+              ? { ...p, micOn: nextMedia.micOn, cameraOn: nextMedia.cameraOn }
+              : p
+          )
+        );
+        if (!nextMedia.screenSharing) {
+          setRemoteScreenShare((curr) => (curr?.peerId === peerId ? null : curr));
+        }
       } else if (event.type === 'rtc:peer-joined') {
         const remoteId = String(event.peerId || '');
-        if (remoteId && remoteId !== currentUser.id && typeof RTCPeerConnection !== 'undefined') {
-          const pc = createRtcPeer(remoteId);
-          pc.createOffer()
-            .then((offer) => pc.setLocalDescription(offer).then(() => offer))
-            .then((offer) => {
-              realtimeClient.send({
-                type: 'rtc:offer',
-                roomId: config.roomId,
-                targetPeerId: remoteId,
-                payload: offer,
-              });
-            })
-            .catch(() => {
-              // Ignore signaling race
-            });
+        if (remoteId && remoteId !== currentUser.id) {
+          sendMediaState();
+          if (!zegoActiveRef.current && typeof RTCPeerConnection !== 'undefined') {
+            const pc = createRtcPeer(remoteId);
+            void renegotiatePeer(remoteId, pc);
+          }
         }
-      } else if (event.type === 'rtc:offer' && typeof RTCPeerConnection !== 'undefined') {
+      } else if (event.type === 'rtc:peer-left') {
+        const remoteId = String(event.peerId || '');
+        if (remoteId && !zegoActiveRef.current) {
+          cleanupPeer(remoteId);
+        }
+      } else if (
+        event.type === 'rtc:offer' &&
+        !zegoActiveRef.current &&
+        typeof RTCPeerConnection !== 'undefined'
+      ) {
         const fromId = String(event.fromPeerId || '');
         const offer = event.payload as RTCSessionDescriptionInit;
         if (fromId && offer) {
           const pc = createRtcPeer(fromId);
+          const isPolite = currentUser.id < fromId;
+          const offerCollision =
+            makingOfferRef.current.get(fromId) || pc.signalingState !== 'stable';
+          if (offerCollision && !isPolite) {
+            return;
+          }
           pc.setRemoteDescription(new RTCSessionDescription(offer))
+            .then(() => flushPendingIce(fromId, pc))
             .then(() => pc.createAnswer())
-            .then((ans) => pc.setLocalDescription(ans).then(() => ans))
-            .then((ans) => {
-              realtimeClient.send({
-                type: 'rtc:answer',
-                roomId: config.roomId,
-                targetPeerId: fromId,
-                payload: ans,
-              });
+            .then((ans) => pc.setLocalDescription(ans))
+            .then(() => {
+              if (pc.localDescription) {
+                realtimeClient.send({
+                  type: 'rtc:answer',
+                  roomId: config.roomId,
+                  targetPeerId: fromId,
+                  payload: pc.localDescription,
+                });
+              }
             })
             .catch(() => {});
         }
@@ -449,14 +1135,22 @@ export function LiveVideoRoom({
         const ans = event.payload as RTCSessionDescriptionInit;
         const pc = peerConnectionsRef.current.get(fromId);
         if (pc && ans) {
-          pc.setRemoteDescription(new RTCSessionDescription(ans)).catch(() => {});
+          pc.setRemoteDescription(new RTCSessionDescription(ans))
+            .then(() => flushPendingIce(fromId, pc))
+            .catch(() => {});
         }
       } else if (event.type === 'rtc:ice-candidate') {
         const fromId = String(event.fromPeerId || '');
         const candidate = event.payload as RTCIceCandidateInit;
         const pc = peerConnectionsRef.current.get(fromId);
         if (pc && candidate) {
-          pc.addIceCandidate(new RTCIceCandidate(candidate)).catch(() => {});
+          if (pc.remoteDescription) {
+            pc.addIceCandidate(new RTCIceCandidate(candidate)).catch(() => {});
+          } else {
+            const list = pendingIceRef.current.get(fromId) ?? [];
+            list.push(candidate);
+            pendingIceRef.current.set(fromId, list);
+          }
         }
       }
     });
@@ -465,7 +1159,19 @@ export function LiveVideoRoom({
       realtimeClient.send({ type: 'room:leave', roomId: config.roomId });
       unsubscribe();
     };
-  }, [config.roomId, config.isCurrentUserHost, currentUser.id, spawnReactionBubble]);
+  }, [
+    config.roomId,
+    config.hostPeerId,
+    config.isCurrentUserHost,
+    connection.initialParticipants,
+    currentUser.id,
+    currentUser.name,
+    currentUser.photoUrl,
+    renegotiatePeer,
+    sendMediaState,
+    spawnReactionBubble,
+    syncTracksToPeer,
+  ]);
 
   const handleSendReaction = (emoji: string) => {
     const reactionId = `react-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -506,32 +1212,104 @@ export function LiveVideoRoom({
   };
 
   const atCapacity = participants.length >= config.maxParticipants;
+  const shareInviteUrl = useMemo(
+    () => buildMeetingInviteUrl(config.roomId),
+    [config.roomId]
+  );
+
+  const handleCopyShare = async (kind: 'link' | 'invite') => {
+    const text =
+      kind === 'link'
+        ? shareInviteUrl
+        : buildMeetingInviteText({
+            roomId: config.roomId,
+            title: config.title,
+            topic: config.topic,
+            hostName: config.hostName,
+          });
+    const ok = await copyTextToClipboard(text);
+    if (ok) {
+      setShareCopiedKind(kind);
+      window.setTimeout(() => {
+        setShareCopiedKind((prev) => (prev === kind ? null : prev));
+      }, 2200);
+    }
+  };
+
+  const handleNativeShare = async () => {
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: `${config.title} · PeerGroup`,
+          text: buildMeetingInviteText({
+            roomId: config.roomId,
+            title: config.title,
+            topic: config.topic,
+            hostName: config.hostName,
+          }),
+          url: shareInviteUrl,
+        });
+        return;
+      } catch {
+        // Fallback to copying link if native share cancelled/unavailable
+      }
+    }
+    await handleCopyShare('link');
+  };
 
   const handleToggleCamera = async () => {
+    const zg = zegoEngineRef.current;
+    const useZego = Boolean(zg && zegoActiveRef.current);
+
     if (cameraOn) {
       // Stop video tracks completely so hardware webcam & indicator LED turn off
       const existingVideoTracks = localStreamRef.current?.getVideoTracks() ?? [];
-      existingVideoTracks.forEach((t) => {
-        t.stop();
-        localStreamRef.current?.removeTrack(t);
-      });
-      for (const pc of peerConnectionsRef.current.values()) {
-        for (const sender of pc.getSenders()) {
-          if (sender.track?.kind === 'video') {
-            sender.replaceTrack(null).catch(() => {});
+      for (const t of existingVideoTracks) {
+        if (useZego && zg && localStreamRef.current && zegoMainPublishedRef.current) {
+          try {
+            await zg.removeTrack(localStreamRef.current, t);
+          } catch {
+            // Fallback handled below if stream becomes empty
           }
         }
+        t.stop();
+        localStreamRef.current?.removeTrack(t);
       }
       const remainingAudio = localStreamRef.current?.getAudioTracks() ?? [];
-      const audioOnlyStream =
-        remainingAudio.length > 0 ? new MediaStream(remainingAudio) : null;
-      localStreamRef.current = audioOnlyStream;
+      if (useZego && zg) {
+        if (remainingAudio.length === 0 && localStreamRef.current) {
+          if (zegoMainPublishedRef.current) {
+            try {
+              zg.stopPublishingStream(buildZegoMainStreamId(config.roomId, zegoUserIdRef.current));
+            } catch {
+              // Ignore if already stopped
+            }
+            zegoMainPublishedRef.current = false;
+          }
+          try {
+            zg.destroyStream(localStreamRef.current);
+          } catch {
+            // Ignore if already destroyed
+          }
+          localStreamRef.current = null;
+          setLocalStream(null);
+        } else {
+          // Keep original Zego-created MediaStream in localStreamRef while updating React preview state
+          setLocalStream(remainingAudio.length > 0 ? new MediaStream(remainingAudio) : null);
+        }
+      } else {
+        const audioOnlyStream =
+          remainingAudio.length > 0 ? new MediaStream(remainingAudio) : null;
+        localStreamRef.current = audioOnlyStream;
+        setLocalStream(audioOnlyStream);
+        syncTracksToAllPeers(false);
+      }
       if (localVideoRef.current) {
         localVideoRef.current.srcObject = null;
       }
-      setLocalStream(audioOnlyStream);
       setHasLocalVideoTrack(false);
       setCameraOn(false);
+      sendMediaState({ cameraOn: false });
       return;
     }
 
@@ -540,6 +1318,7 @@ export function LiveVideoRoom({
     if (hasLiveVideo) {
       setCameraOn(true);
       setMediaNotice(null);
+      sendMediaState({ cameraOn: true });
       return;
     }
 
@@ -549,6 +1328,66 @@ export function LiveVideoRoom({
     }
 
     try {
+      if (useZego && zg) {
+        const mainId = buildZegoMainStreamId(config.roomId, zegoUserIdRef.current);
+        if (localStreamRef.current && zegoMainPublishedRef.current) {
+          const videoOnlyStream = await navigator.mediaDevices.getUserMedia({ video: true });
+          const newVideoTrack = videoOnlyStream.getVideoTracks()[0];
+          if (!newVideoTrack) {
+            setMediaNotice('No camera video track detected.');
+            return;
+          }
+          let addedCleanly = false;
+          try {
+            const addRes = await zg.addTrack(localStreamRef.current, newVideoTrack);
+            addedCleanly = !addRes || addRes.errorCode === 0;
+          } catch {
+            addedCleanly = false;
+          }
+          if (addedCleanly) {
+            if (!localStreamRef.current.getVideoTracks().some((t) => t.id === newVideoTrack.id)) {
+              localStreamRef.current.addTrack(newVideoTrack);
+            }
+            setLocalStream(new MediaStream(localStreamRef.current.getTracks()));
+          } else {
+            // Fallback: replace published stream via zg.createStream when browser disallows addTrack
+            newVideoTrack.stop();
+            try {
+              zg.stopPublishingStream(mainId);
+              zg.destroyStream(localStreamRef.current);
+            } catch {
+              // Ignore teardown error
+            }
+            const recreated = await zg.createStream({
+              camera: { video: true, audio: micOnRef.current },
+            });
+            localStreamRef.current = recreated;
+            setLocalStream(recreated);
+            if (zegoLoggedInRef.current) {
+              zg.startPublishingStream(mainId, recreated);
+              zegoMainPublishedRef.current = true;
+              zg.mutePublishStreamAudio(recreated, !micOnRef.current);
+            }
+          }
+        } else {
+          const created = await zg.createStream({
+            camera: { video: true, audio: micOnRef.current },
+          });
+          localStreamRef.current = created;
+          setLocalStream(created);
+          if (zegoLoggedInRef.current) {
+            zg.startPublishingStream(mainId, created);
+            zegoMainPublishedRef.current = true;
+            zg.mutePublishStreamAudio(created, !micOnRef.current);
+          }
+        }
+        setHasLocalVideoTrack(true);
+        setCameraOn(true);
+        setMediaNotice(null);
+        sendMediaState({ cameraOn: true });
+        return;
+      }
+
       const videoOnlyStream = await navigator.mediaDevices.getUserMedia({ video: true });
       const newVideoTrack = videoOnlyStream.getVideoTracks()[0];
       if (!newVideoTrack) {
@@ -558,20 +1397,12 @@ export function LiveVideoRoom({
       const existingAudioTracks = localStreamRef.current?.getAudioTracks() ?? [];
       const merged = new MediaStream([...existingAudioTracks, newVideoTrack]);
       localStreamRef.current = merged;
-      for (const pc of peerConnectionsRef.current.values()) {
-        const videoSender = pc
-          .getSenders()
-          .find((s) => s.track === null || s.track.kind === 'video');
-        if (videoSender) {
-          videoSender.replaceTrack(newVideoTrack).catch(() => {});
-        } else {
-          pc.addTrack(newVideoTrack, merged);
-        }
-      }
       setLocalStream(merged);
       setHasLocalVideoTrack(true);
       setCameraOn(true);
       setMediaNotice(null);
+      syncTracksToAllPeers(true);
+      sendMediaState({ cameraOn: true });
     } catch (err) {
       const errName =
         typeof err === 'object' && err !== null && 'name' in err
@@ -588,14 +1419,14 @@ export function LiveVideoRoom({
 
   const handleToggleScreenShare = async () => {
     if (screenSharing) {
-      screenStreamRef.current?.getTracks().forEach((t) => t.stop());
-      screenStreamRef.current = null;
-      setScreenStream(null);
-      setScreenSharing(false);
+      stopLocalScreenShare();
       return;
     }
 
-    if (!navigator.mediaDevices?.getDisplayMedia) {
+    const zg = zegoEngineRef.current;
+    const useZego = Boolean(zg && zegoActiveRef.current);
+
+    if (!useZego && !navigator.mediaDevices?.getDisplayMedia) {
       setMediaNotice(
         'Screen sharing is unavailable in this browser window. Open http://localhost:3000 in Chrome or Edge for full screen sharing.'
       );
@@ -603,19 +1434,28 @@ export function LiveVideoRoom({
     }
 
     try {
-      const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: true,
-        audio: false,
-      });
+      const stream =
+        useZego && zg
+          ? await zg.createStream({ screen: { audio: true, videoQuality: 2 } })
+          : await navigator.mediaDevices.getDisplayMedia({
+              video: true,
+              audio: false,
+            });
       screenStreamRef.current = stream;
       setScreenStream(stream);
       setScreenSharing(true);
       setMediaNotice(null);
-      stream.getVideoTracks()[0]?.addEventListener('ended', () => {
-        screenStreamRef.current = null;
-        setScreenStream(null);
-        setScreenSharing(false);
-      });
+      sendMediaState({ screenSharing: true, screenStreamId: stream.id });
+      if (useZego && zg && zegoLoggedInRef.current) {
+        zg.startPublishingStream(
+          buildZegoScreenStreamId(config.roomId, zegoUserIdRef.current),
+          stream
+        );
+        zegoScreenPublishedRef.current = true;
+      } else {
+        syncTracksToAllPeers(true);
+      }
+      stream.getVideoTracks()[0]?.addEventListener('ended', stopLocalScreenShare);
     } catch (err) {
       const errName =
         typeof err === 'object' && err !== null && 'name' in err
@@ -734,6 +1574,15 @@ export function LiveVideoRoom({
               Locked
             </span>
           )}
+          <button
+            type="button"
+            onClick={() => setShareModalOpen(true)}
+            aria-label="Share meeting link"
+            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#00D9FF]/40 bg-[#00D9FF]/10 px-3 text-xs font-semibold text-[#7DD3FC] transition-colors hover:border-[#00D9FF] hover:text-white cursor-pointer"
+          >
+            <Share2 className="h-3.5 w-3.5 text-[#00D9FF]" aria-hidden="true" />
+            <span>Invite</span>
+          </button>
         </div>
       </header>
 
@@ -769,6 +1618,34 @@ export function LiveVideoRoom({
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
+            </div>
+          )}
+
+          {/* Remote peer audio playback (persists even if peer pauses camera) */}
+          {Object.entries(remoteStreams).map(([peerId, stream]) =>
+            stream.getAudioTracks().some((t) => t.readyState === 'live') ? (
+              <RemoteMediaView key={`audio-${peerId}`} kind="audio" stream={stream} />
+            ) : null
+          )}
+
+          {/* Remote Peer Screen Share Banner */}
+          {remoteScreenShare && (
+            <div className="mb-4 rounded-2xl border border-[#00D9FF]/45 bg-gradient-to-br from-[#071836] via-[#050F24] to-[#030712] p-5">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="font-mono-num text-[11px] uppercase tracking-[0.16em] text-[#00D9FF]">
+                    Live screen share · {remoteScreenShare.peerName}
+                  </p>
+                  <p className="mt-1 font-display text-base font-semibold text-white">
+                    Shared presentation
+                  </p>
+                </div>
+              </div>
+              <RemoteMediaView
+                kind="video"
+                stream={remoteScreenShare.stream}
+                className="mt-4 aspect-video w-full rounded-xl border border-white/10 bg-black object-contain"
+              />
             </div>
           )}
 
@@ -832,6 +1709,13 @@ export function LiveVideoRoom({
                 hasLocalVideoTrack &&
                 cameraOn &&
                 Boolean(localStream);
+              const remoteStream =
+                peer.id !== currentUser.id ? remoteStreams[peer.id] : undefined;
+              const hasRemoteVideo = Boolean(
+                remoteStream &&
+                  peer.cameraOn &&
+                  remoteStream.getVideoTracks().some((t) => t.readyState === 'live')
+              );
               const peerReactions = activeReactions.filter(
                 (item) => item.peerId === peer.id
               );
@@ -870,6 +1754,12 @@ export function LiveVideoRoom({
                         playsInline
                         muted
                         className="absolute inset-0 h-full w-full object-cover scale-x-[-1]"
+                      />
+                    ) : hasRemoteVideo && remoteStream ? (
+                      <RemoteMediaView
+                        kind="video"
+                        stream={remoteStream}
+                        className="absolute inset-0 h-full w-full object-cover"
                       />
                     ) : peer.cameraOn && peer.id !== currentUser.id ? (
                       <StudyAvatar3D
@@ -1256,6 +2146,21 @@ export function LiveVideoRoom({
 
         <button
           type="button"
+          onClick={() => setShareModalOpen(true)}
+          aria-label="Share meeting invite"
+          aria-expanded={shareModalOpen}
+          className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-4 text-xs font-semibold transition-colors cursor-pointer ${
+            shareModalOpen
+              ? 'border-[#00D9FF] bg-[#00D9FF]/20 text-white'
+              : 'border-white/15 bg-white/[0.06] text-white hover:border-[#00D9FF]/50'
+          }`}
+        >
+          <Share2 className="h-4 w-4 text-[#00D9FF]" aria-hidden="true" />
+          <span>Share meeting</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setSidePanel('chat')}
           className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-4 text-xs font-semibold text-white hover:border-[#00D9FF]/50 cursor-pointer"
         >
@@ -1272,6 +2177,123 @@ export function LiveVideoRoom({
           <span>Leave session</span>
         </button>
       </footer>
+
+      {/* Share Meeting Invite Modal */}
+      {shareModalOpen && (
+        <div
+          className="fixed inset-0 z-[75] flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="share-meeting-title"
+        >
+          <div
+            className="fixed inset-0 bg-[#02050D]/80 backdrop-blur-sm"
+            onClick={() => setShareModalOpen(false)}
+            aria-hidden="true"
+          />
+          <div className="relative z-10 w-full max-w-md rounded-2xl border border-white/15 bg-[#071022] p-6 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="font-mono-num text-[11px] uppercase tracking-[0.18em] text-[#00D9FF]">
+                  {config.kind}
+                </p>
+                <h2
+                  id="share-meeting-title"
+                  className="mt-1 font-display text-lg font-bold text-white"
+                >
+                  Invite friends to join
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShareModalOpen(false)}
+                aria-label="Close share dialog"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#94A3B8] hover:bg-white/10 hover:text-white cursor-pointer"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <p className="text-xs leading-relaxed text-[#94A3B8]">
+              Share this link so your friends can view the session invite and join{' '}
+              <strong className="text-white">{config.title}</strong>.
+            </p>
+
+            <div>
+              <label
+                htmlFor="meeting-invite-url"
+                className="block text-[11px] font-medium text-[#7DD3FC]"
+              >
+                Meeting invite link
+              </label>
+              <div className="mt-1.5 flex items-center gap-2">
+                <div className="relative flex-1">
+                  <Link2
+                    className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B]"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="meeting-invite-url"
+                    type="text"
+                    readOnly
+                    value={shareInviteUrl}
+                    onFocus={(e) => e.currentTarget.select()}
+                    className="min-h-[40px] w-full rounded-xl border border-white/15 bg-[#030712] pl-9 pr-3 font-mono-num text-xs text-[#E2E8F0] focus:border-[#00D9FF] focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleCopyShare('link')}
+                  className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-[#00D9FF] px-3.5 text-xs font-semibold text-[#030712] hover:bg-[#3CE3FF] cursor-pointer"
+                >
+                  {shareCopiedKind === 'link' ? (
+                    <>
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Copy</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => handleCopyShare('invite')}
+                className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-3 text-xs font-semibold text-[#E2E8F0] hover:border-[#00D9FF]/50 hover:text-white cursor-pointer"
+              >
+                {shareCopiedKind === 'invite' ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-emerald-300" aria-hidden="true" />
+                    <span>Invite copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5 text-[#7DD3FC]" aria-hidden="true" />
+                    <span>Copy invite text</span>
+                  </>
+                )}
+              </button>
+
+              {typeof navigator !== 'undefined' && typeof navigator.share === 'function' && (
+                <button
+                  type="button"
+                  onClick={handleNativeShare}
+                  className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-[#00D9FF]/40 bg-[#00D9FF]/12 px-4 text-xs font-semibold text-[#7DD3FC] hover:border-[#00D9FF] hover:text-white cursor-pointer"
+                >
+                  <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Share…</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Post-Session Leave / Complete / Rate Modal */}
       {leavePromptOpen && (

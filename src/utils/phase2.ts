@@ -6,6 +6,17 @@ export type SessionAccessType = 'Public' | 'Approval-based';
 export type SessionPriceType = 'Free' | 'Paid';
 export type DateFilterValue = 'all' | 'today' | 'week' | 'upcoming';
 
+export interface PeerCertificate {
+  id: string;
+  title: string;
+  issuer: string;
+  issuedDate: string;
+  credentialUrl?: string;
+  fileUrl: string;
+  fileName: string;
+  mimeType: string;
+}
+
 export interface PeerUserProfile {
   id: string;
   email: string;
@@ -21,6 +32,9 @@ export interface PeerUserProfile {
   availability: string;
   modePreference: SessionModePreference;
   locationTimezone?: string;
+  college?: string;
+  linkedinUrl?: string;
+  githubUrl?: string;
   learningPreferences?: string;
   interests?: string[];
   projectInterests?: string[];
@@ -28,6 +42,7 @@ export interface PeerUserProfile {
   sessionsAttended: number;
   ratingPlaceholder: string;
   badges: string[];
+  certificates?: PeerCertificate[];
   onboardingCompleted: boolean;
 }
 
