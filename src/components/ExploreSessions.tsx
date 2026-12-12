@@ -21,9 +21,11 @@ import {
   type PeerSession,
   type SessionFilters,
   type SessionPriceType,
+  type SessionRecordingRecord,
   type SkillLevel,
 } from '../utils/phase2';
 import { PeerAvatar } from './PeerAvatar';
+import { SessionRecordingsSection } from './SessionRecordingsSection';
 import {
   buildMeetingInviteUrl,
   copyTextToClipboard,
@@ -32,6 +34,7 @@ import {
 interface ExploreSessionsProps {
   currentUserId: string;
   sessions: readonly PeerSession[];
+  recordings?: readonly SessionRecordingRecord[];
   joinedSessionIds: readonly string[];
   requestedSessionIds: readonly string[];
   onJoinOrRequest: (session: PeerSession) => void;
@@ -52,6 +55,7 @@ const DEFAULT_FILTERS: SessionFilters = {
 export function ExploreSessions({
   currentUserId,
   sessions,
+  recordings = [],
   joinedSessionIds,
   requestedSessionIds,
   onJoinOrRequest,
@@ -468,6 +472,14 @@ export function ExploreSessions({
             );
           })}
         </div>
+      )}
+
+      {recordings && recordings.length > 0 && (
+        <SessionRecordingsSection
+          recordings={[...recordings]}
+          title="Recorded Sessions"
+          subtitle="Catch up on past live sessions recorded by hosts."
+        />
       )}
 
       {/* Session Details Modal */}

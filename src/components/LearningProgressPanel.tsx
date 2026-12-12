@@ -12,11 +12,14 @@ import {
   type CompletedSessionRecord,
   type LearningGoal,
 } from '../utils/phase3';
+import type { SessionRecordingRecord } from '../utils/phase2';
+import { SessionRecordingsSection } from './SessionRecordingsSection';
 
 interface LearningProgressPanelProps {
   streakDays: number;
   goals: readonly LearningGoal[];
   completedSessions: readonly CompletedSessionRecord[];
+  recordings?: readonly SessionRecordingRecord[];
   onAddGoal: (goal: LearningGoal) => void;
   onIncrementGoal: (goalId: string) => void;
   onUpdateSessionNote: (recordId: string, notes: string) => void;
@@ -26,6 +29,7 @@ export function LearningProgressPanel({
   streakDays,
   goals,
   completedSessions,
+  recordings = [],
   onAddGoal,
   onIncrementGoal,
   onUpdateSessionNote,
@@ -287,6 +291,16 @@ export function LearningProgressPanel({
           </div>
         </div>
       </div>
+
+      {recordings.length > 0 && (
+        <div className="pt-2">
+          <SessionRecordingsSection
+            recordings={[...recordings]}
+            title="Meeting Recordings"
+            subtitle="Recordings captured from ended live sessions."
+          />
+        </div>
+      )}
     </section>
   );
 }

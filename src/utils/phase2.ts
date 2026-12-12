@@ -17,6 +17,20 @@ export interface PeerCertificate {
   mimeType: string;
 }
 
+export interface SessionRecordingRecord {
+  id: string;
+  roomId: string;
+  sessionTitle: string;
+  topic: string;
+  hostPeerId: string;
+  hostName: string;
+  fileUrl: string;
+  mimeType: string;
+  durationSeconds: number;
+  sizeBytes: number;
+  createdAtLabel: string;
+}
+
 export interface PeerUserProfile {
   id: string;
   email: string;

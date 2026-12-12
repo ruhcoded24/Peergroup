@@ -22,13 +22,14 @@ import {
   reports,
   reviews,
   sessionParticipants,
+  sessionRecordings,
   sessions,
   skills,
   studyRoomMembers,
   studyRooms,
   users,
 } from '../db/schema.ts';
-import type { PeerSession, PeerUserProfile } from '../utils/phase2.ts';
+import type { PeerSession, PeerUserProfile, SessionRecordingRecord } from '../utils/phase2.ts';
 import type {
   AdminPeerRecord,
   CommunityCategory,
@@ -141,6 +142,7 @@ export interface HydratedWorkspacePayload {
   reviews: PeerReview[];
   learningGoals: LearningGoal[];
   completedSessions: CompletedSessionRecord[];
+  recordings: SessionRecordingRecord[];
   streakDays: number;
   transactions: Array<EarningTransaction & { receiptNumber?: string }>;
   moderationReports: ModerationReport[];
@@ -178,6 +180,7 @@ export async function buildWorkspaceBootstrap(
     allGroupMembers,
     allGroupPosts,
     groupChatMessages,
+    allRecordings,
   ] = await Promise.all([
     db.select().from(users),
     db.select().from(peerProfiles),
@@ -244,6 +247,11 @@ export async function buildWorkspaceBootstrap(
       .from(messages)
       .where(eq(messages.channelType, 'group'))
       .orderBy(messages.createdAt),
+    db
+      .select()
+      .from(sessionRecordings)
+      .orderBy(desc(sessionRecordings.createdAt))
+      .limit(40),
   ]);
 
   const currentUserRow = allUsers.find((u) => u.id === currentUserId);
@@ -823,6 +831,19 @@ export async function buildWorkspaceBootstrap(
     reviews: hydratedReviews,
     learningGoals: hydratedGoals,
     completedSessions,
+    recordings: allRecordings.map((row) => ({
+      id: row.id,
+      roomId: row.roomId,
+      sessionTitle: row.sessionTitle,
+      topic: row.topic,
+      hostPeerId: row.hostUserId,
+      hostName: row.hostName,
+      fileUrl: row.fileUrl,
+      mimeType: row.mimeType,
+      durationSeconds: row.durationSeconds,
+      sizeBytes: row.sizeBytes,
+      createdAtLabel: row.createdAt ? row.createdAt.toISOString().slice(0, 10) : 'Recent',
+    })),
     streakDays: currentProfileRow.streakDays,
     transactions: userTransactions,
     moderationReports,

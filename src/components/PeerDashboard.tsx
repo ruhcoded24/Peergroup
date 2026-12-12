@@ -30,6 +30,7 @@ import {
   type PeerMessage,
   type PeerSession,
   type PeerUserProfile,
+  type SessionRecordingRecord,
 } from '../utils/phase2';
 import type {
   CompletedSessionRecord,
@@ -69,6 +70,7 @@ interface PeerDashboardProps {
   streakDays: number;
   goals: readonly LearningGoal[];
   completedSessions: readonly CompletedSessionRecord[];
+  recordings: readonly SessionRecordingRecord[];
   sessions: readonly PeerSession[];
   masterclassBookings: readonly MasterclassBooking[];
   privateBookings: readonly PrivateBooking[];
@@ -106,6 +108,7 @@ export function PeerDashboard({
   streakDays,
   goals,
   completedSessions,
+  recordings,
   sessions,
   masterclassBookings,
   privateBookings,
@@ -570,6 +573,7 @@ export function PeerDashboard({
             streakDays={streakDays}
             goals={goals}
             completedSessions={completedSessions}
+            recordings={recordings}
             onAddGoal={onAddGoal}
             onIncrementGoal={onIncrementGoal}
             onUpdateSessionNote={onUpdateSessionNote}

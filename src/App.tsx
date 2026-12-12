@@ -302,7 +302,11 @@ export default function App() {
           if (sharedRoom) {
             if (data.user.onboardingCompleted) {
               setPublicShareTarget(null);
-              void resolveAndEnterSharedRoom(sharedRoom, data);
+              const entered = await resolveAndEnterSharedRoom(sharedRoom, data);
+              if (!entered) {
+                setView('workspace');
+                setWorkspaceTab('explore');
+              }
             } else {
               setPublicShareTarget(null);
               setView('onboarding');
@@ -413,16 +417,35 @@ export default function App() {
   }, [currentUserId, currentUserName, currentUserPhoto]);
 
   // Enter any live room via Chromatic Text Tunnel transition
-  const handleEnterLiveRoom = useCallback((config: LiveRoomConfig) => {
-    pendingLiveRoomRef.current = config;
-    setTransitionCopy({
-      title: 'Preparing your learning room…',
-      subtitle: `${config.kind} · ${config.topic}`,
-    });
-    setView('transition');
-    setTransitionActive(true);
-    window.scrollTo({ top: 0 });
-  }, []);
+  const handleEnterLiveRoom = useCallback(
+    async (config: LiveRoomConfig) => {
+      if (config.kind === 'Public Session' && config.roomId.startsWith('session-')) {
+        try {
+          const res = await fetch(`/api/public/rooms/${encodeURIComponent(config.roomId)}`);
+          if (res.ok) {
+            const room = (await res.json()) as { status?: string };
+            if (room.status === 'ended') {
+              showToast('This session has already ended.');
+              await refreshWorkspace();
+              return;
+            }
+          }
+        } catch {
+          // Fall through if offline
+        }
+      }
+
+      pendingLiveRoomRef.current = config;
+      setTransitionCopy({
+        title: 'Preparing your learning room…',
+        subtitle: `${config.kind} · ${config.topic}`,
+      });
+      setView('transition');
+      setTransitionActive(true);
+      window.scrollTo({ top: 0 });
+    },
+    [refreshWorkspace, showToast]
+  );
 
   const resolveAndEnterSharedRoom = useCallback(
     async (roomId: string, data: HydratedWorkspacePayload): Promise<boolean> => {
@@ -525,6 +548,7 @@ export default function App() {
         const room = (await res.json()) as {
           id: string;
           kind: 'Public Session' | 'Group Study Room' | 'Paid Masterclass' | 'Private 1-on-1';
+          status?: string;
           title: string;
           topic: string;
           hostPeerId: string;
@@ -532,7 +556,11 @@ export default function App() {
           hostPhotoUrl: string;
           maxParticipants: number;
         };
-        handleEnterLiveRoom({
+        if (room.status === 'ended') {
+          showToast('This session has already ended.');
+          return false;
+        }
+        void handleEnterLiveRoom({
           roomId: room.id,
           title: room.title,
           kind: room.kind,
@@ -548,7 +576,7 @@ export default function App() {
         return false;
       }
     },
-    [handleEnterLiveRoom]
+    [handleEnterLiveRoom, showToast]
   );
 
   const handleTransitionComplete = useCallback(() => {
@@ -1464,7 +1492,13 @@ export default function App() {
               publicShareTarget.kind === 'room' ? publicShareTarget.id : null;
             setPublicShareTarget(null);
             if (targetRoomId && workspace && user?.onboardingCompleted) {
-              void resolveAndEnterSharedRoom(targetRoomId, workspace);
+              void (async () => {
+                const entered = await resolveAndEnterSharedRoom(targetRoomId, workspace);
+                if (!entered) {
+                  setView('workspace');
+                  setWorkspaceTab('explore');
+                }
+              })();
               return;
             }
             if (targetRoomId) {
@@ -1664,6 +1698,7 @@ export default function App() {
                 streakDays={workspace.streakDays}
                 goals={workspace.learningGoals}
                 completedSessions={workspace.completedSessions}
+                recordings={workspace.recordings}
                 sessions={workspace.sessions}
                 masterclassBookings={workspace.masterclassBookings}
                 privateBookings={workspace.privateBookings}
@@ -1813,6 +1848,7 @@ export default function App() {
               <ExploreSessions
                 currentUserId={user.id}
                 sessions={workspace.sessions}
+                recordings={workspace.recordings}
                 joinedSessionIds={workspace.joinedSessionIds}
                 requestedSessionIds={workspace.requestedSessionIds}
                 onJoinOrRequest={handleJoinOrRequestSession}

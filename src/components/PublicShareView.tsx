@@ -17,10 +17,11 @@ import {
   Users,
   Video,
 } from 'lucide-react';
-import type { PeerCertificate } from '../utils/phase2';
+import type { PeerCertificate, SessionRecordingRecord } from '../utils/phase2';
 import { CertificatesSection } from './CertificatesSection';
 import { PeerGroupLogoMark } from './Navbar';
 import { PeerAvatar } from './PeerAvatar';
+import { SessionRecordingsSection } from './SessionRecordingsSection';
 import {
   buildMeetingInviteUrl,
   copyTextToClipboard,
@@ -92,6 +93,7 @@ interface PublicMasterclassData {
 interface PublicRoomData {
   id: string;
   kind: string;
+  status?: string;
   title: string;
   topic: string;
   description: string;
@@ -104,6 +106,7 @@ interface PublicRoomData {
   hostName: string;
   hostPhotoUrl: string;
   hostVerified: boolean;
+  recording?: SessionRecordingRecord | null;
 }
 
 export function PublicShareView({
@@ -450,41 +453,63 @@ export function PublicShareView({
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const ok = await copyTextToClipboard(
-                      buildMeetingInviteUrl(roomData.id)
-                    );
-                    if (ok) {
-                      setRoomLinkCopied(true);
-                      window.setTimeout(() => setRoomLinkCopied(false), 2000);
-                    }
-                  }}
-                  className="inline-flex min-h-[46px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-4 text-xs font-semibold text-[#E2E8F0] hover:border-[#00D9FF]/50 hover:text-white cursor-pointer"
-                >
-                  {roomLinkCopied ? (
-                    <>
-                      <Check className="h-4 w-4 text-emerald-300" aria-hidden="true" />
-                      <span>Link copied</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-4 w-4 text-[#7DD3FC]" aria-hidden="true" />
-                      <span>Copy link</span>
-                    </>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={onJoinPeerGroup}
-                  className="inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-[#00D9FF] px-6 text-sm font-semibold text-[#030712] hover:bg-[#3CE3FF] cursor-pointer"
-                >
-                  <Video className="h-4 w-4" aria-hidden="true" />
-                  <span>Join meeting</span>
-                </button>
+                {roomData.status === 'ended' ? (
+                  <span className="inline-flex min-h-[42px] items-center rounded-xl border border-rose-500/35 bg-rose-500/15 px-4 text-xs font-semibold text-rose-200">
+                    Session ended
+                  </span>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ok = await copyTextToClipboard(
+                          buildMeetingInviteUrl(roomData.id)
+                        );
+                        if (ok) {
+                          setRoomLinkCopied(true);
+                          window.setTimeout(() => setRoomLinkCopied(false), 2000);
+                        }
+                      }}
+                      className="inline-flex min-h-[46px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-4 text-xs font-semibold text-[#E2E8F0] hover:border-[#00D9FF]/50 hover:text-white cursor-pointer"
+                    >
+                      {roomLinkCopied ? (
+                        <>
+                          <Check className="h-4 w-4 text-emerald-300" aria-hidden="true" />
+                          <span>Link copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-4 w-4 text-[#7DD3FC]" aria-hidden="true" />
+                          <span>Copy link</span>
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onJoinPeerGroup}
+                      className="inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-[#00D9FF] px-6 text-sm font-semibold text-[#030712] hover:bg-[#3CE3FF] cursor-pointer"
+                    >
+                      <Video className="h-4 w-4" aria-hidden="true" />
+                      <span>Join meeting</span>
+                    </button>
+                  </>
+                )}
               </div>
             </div>
+
+            {roomData.status === 'ended' && (
+              <div className="space-y-4">
+                <div className="rounded-xl border border-rose-500/25 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
+                  This live session has ended and can no longer be joined.
+                </div>
+                <SessionRecordingsSection
+                  recordings={roomData.recording ? [roomData.recording] : []}
+                  title="Session Recording"
+                  subtitle="Replay or download the recording saved from this session."
+                  emptyText="No recording is available for this ended session."
+                />
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center gap-4 border-t border-white/10 pt-5 text-xs text-[#CBD5E1]">
               <span className="inline-flex items-center gap-2">

@@ -29,6 +29,7 @@ import {
   reports,
   reviews,
   sessionParticipants,
+  sessionRecordings,
   sessions,
   skills,
   studyRoomMembers,
@@ -52,6 +53,7 @@ import {
   hashPassword,
   isInitialAdminEmail,
   isSafeMediaUrl,
+  MAX_RECORDING_BYTES,
   MAX_UPLOAD_BYTES,
   normalizeExternalProfileUrl,
   resolveConfinedPath,
@@ -88,7 +90,7 @@ const uploadLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 15 });
 
 const uploadMiddleware = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: MAX_UPLOAD_BYTES },
+  limits: { fileSize: MAX_RECORDING_BYTES },
 });
 
 function clientKey(req: express.Request): string {
@@ -992,6 +994,10 @@ async function startServer() {
       res.status(404).json({ error: 'Session not found.' });
       return;
     }
+    if (sessionRow.status === 'ended') {
+      res.status(410).json({ error: 'This session has already ended.' });
+      return;
+    }
     if (sessionRow.hostUserId === uid) {
       res.status(400).json({ error: 'You are hosting this session.' });
       return;
@@ -1239,6 +1245,7 @@ async function startServer() {
       .where(eq(peerProfiles.userId, uid))
       .limit(1);
 
+    realtime.markRoomEnded(sessionId);
     realtime.broadcastRoomEvent(sessionId, {
       type: 'room:control',
       roomId: sessionId,
@@ -1248,6 +1255,108 @@ async function startServer() {
     });
 
     res.json({ ok: true });
+  });
+
+  app.post('/api/recordings', requireAuth, async (req, res) => {
+    const schema = z.object({
+      roomId: z.string().min(1).max(160),
+      sessionTitle: z.string().min(1).max(200),
+      topic: z.string().max(120).optional(),
+      fileUrl: z.string().min(1).max(500),
+      mimeType: z.string().max(120).optional(),
+      durationSeconds: z.number().int().min(0).max(86400).optional(),
+      sizeBytes: z.number().int().min(0).max(MAX_RECORDING_BYTES).optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid recording payload.' });
+      return;
+    }
+    if (!isSafeMediaUrl(parsed.data.fileUrl)) {
+      res.status(400).json({ error: 'Invalid recording file URL.' });
+      return;
+    }
+
+    const uid = req.authUser!.id;
+    const roomId = sanitizeText(parsed.data.roomId, 160);
+    const [sessionRow] = await db
+      .select()
+      .from(sessions)
+      .where(eq(sessions.id, roomId))
+      .limit(1);
+
+    if (sessionRow && sessionRow.hostUserId !== uid && req.authUser!.role !== 'admin') {
+      res.status(403).json({ error: 'Only the session host can save a recording for this session.' });
+      return;
+    }
+
+    const [prof] = await db
+      .select({ name: peerProfiles.name })
+      .from(peerProfiles)
+      .where(eq(peerProfiles.userId, uid))
+      .limit(1);
+
+    const id = `rec-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+    const normalizedMime =
+      (parsed.data.mimeType || 'video/webm').split(';')[0].trim().toLowerCase() || 'video/webm';
+    const hostName = prof?.name || req.authUser!.email;
+    const sessionTitle = sanitizeText(parsed.data.sessionTitle, 200);
+    const topic = sanitizeText(parsed.data.topic || sessionRow?.topic || 'Live Session', 120);
+    const durationSeconds = parsed.data.durationSeconds ?? 0;
+    const sizeBytes = parsed.data.sizeBytes ?? 0;
+
+    await db.insert(sessionRecordings).values({
+      id,
+      roomId,
+      sessionTitle,
+      topic,
+      hostUserId: uid,
+      hostName,
+      fileUrl: parsed.data.fileUrl,
+      mimeType: normalizedMime,
+      durationSeconds,
+      sizeBytes,
+    });
+
+    res.status(201).json({
+      recording: {
+        id,
+        roomId,
+        sessionTitle,
+        topic,
+        hostPeerId: uid,
+        hostName,
+        fileUrl: parsed.data.fileUrl,
+        mimeType: normalizedMime,
+        durationSeconds,
+        sizeBytes,
+        createdAtLabel: 'Just now',
+      },
+    });
+  });
+
+  app.get('/api/recordings', requireAuth, async (_req, res) => {
+    const rows = await db
+      .select()
+      .from(sessionRecordings)
+      .orderBy(desc(sessionRecordings.createdAt))
+      .limit(40);
+
+    res.json({
+      recordings: rows.map((row) => ({
+        id: row.id,
+        roomId: row.roomId,
+        sessionTitle: row.sessionTitle,
+        topic: row.topic,
+        hostPeerId: row.hostUserId,
+        hostName: row.hostName,
+        fileUrl: row.fileUrl,
+        mimeType: row.mimeType,
+        durationSeconds: row.durationSeconds,
+        sizeBytes: row.sizeBytes,
+        createdAtLabel: row.createdAt ? row.createdAt.toISOString().slice(0, 10) : 'Recent',
+      })),
+    });
   });
 
   // -------------------------------------------------------------------------
@@ -2803,11 +2912,11 @@ async function startServer() {
       }
 
       const kindRaw = String(req.body?.kind || 'attachment');
-      const kind = (['avatar', 'cover', 'resource', 'attachment', 'certificate'].includes(
+      const kind = (['avatar', 'cover', 'resource', 'attachment', 'certificate', 'recording'].includes(
         kindRaw
       )
         ? kindRaw
-        : 'attachment') as 'avatar' | 'cover' | 'resource' | 'attachment' | 'certificate';
+        : 'attachment') as 'avatar' | 'cover' | 'resource' | 'attachment' | 'certificate' | 'recording';
 
       const check = validateUploadFile({
         kind,
@@ -3043,9 +3152,16 @@ async function startServer() {
           .from(peerProfiles)
           .where(eq(peerProfiles.userId, session.hostUserId))
           .limit(1);
+        const [latestRecording] = await db
+          .select()
+          .from(sessionRecordings)
+          .where(eq(sessionRecordings.roomId, session.id))
+          .orderBy(desc(sessionRecordings.createdAt))
+          .limit(1);
         res.json({
           id: session.id,
           kind: 'Public Session',
+          status: session.status,
           title: session.title,
           topic: session.topic,
           description: session.description,
@@ -3058,6 +3174,23 @@ async function startServer() {
           hostName: host?.name ?? 'Peer Host',
           hostPhotoUrl: host?.photoUrl ?? '',
           hostVerified: Boolean(host?.verified),
+          recording: latestRecording
+            ? {
+                id: latestRecording.id,
+                roomId: latestRecording.roomId,
+                sessionTitle: latestRecording.sessionTitle,
+                topic: latestRecording.topic,
+                hostPeerId: latestRecording.hostUserId,
+                hostName: latestRecording.hostName,
+                fileUrl: latestRecording.fileUrl,
+                mimeType: latestRecording.mimeType,
+                durationSeconds: latestRecording.durationSeconds,
+                sizeBytes: latestRecording.sizeBytes,
+                createdAtLabel: latestRecording.createdAt
+                  ? latestRecording.createdAt.toISOString().slice(0, 10)
+                  : 'Recent',
+              }
+            : null,
         });
         return;
       }

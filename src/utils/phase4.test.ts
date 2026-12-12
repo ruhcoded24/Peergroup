@@ -122,6 +122,31 @@ describe('Phase 4 Security, Auth, Payments & Upload Logic', () => {
     });
     assert.equal(oversized.valid, false);
 
+    const okRecording = validateUploadFile({
+      kind: 'recording',
+      mimeType: 'video/webm;codecs=vp9,opus',
+      sizeBytes: 12 * 1024 * 1024,
+      originalName: 'study-session.webm',
+    });
+    assert.equal(okRecording.valid, true);
+    assert.equal(okRecording.safeExt, '.webm');
+
+    const oversizedRecording = validateUploadFile({
+      kind: 'recording',
+      mimeType: 'video/webm',
+      sizeBytes: 55 * 1024 * 1024,
+      originalName: 'too-big.webm',
+    });
+    assert.equal(oversizedRecording.valid, false);
+
+    const badRecordingMime = validateUploadFile({
+      kind: 'recording',
+      mimeType: 'image/png',
+      sizeBytes: 120_000,
+      originalName: 'not-video.png',
+    });
+    assert.equal(badRecordingMime.valid, false);
+
     assert.ok(resolveConfinedPath('/tmp/uploads', 'avatar-123.png'));
     assert.equal(resolveConfinedPath('/tmp/uploads', '../secret.env'), null);
     assert.equal(resolveConfinedPath('/tmp/uploads', 'nested/file.png'), null);

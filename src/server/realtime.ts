@@ -1,5 +1,8 @@
 import type { Server as HttpServer } from 'node:http';
+import { eq } from 'drizzle-orm';
 import { WebSocket, WebSocketServer } from 'ws';
+import { db } from '../db/index.ts';
+import { sessions } from '../db/schema.ts';
 import { sanitizeText } from './security.ts';
 
 interface PeerSocket extends WebSocket {
@@ -21,6 +24,7 @@ interface RealtimeBus {
     payload: Record<string, unknown>,
     excludeSocket?: PeerSocket
   ) => void;
+  markRoomEnded: (roomId: string) => void;
   getOnlineUserIds: () => string[];
 }
 
@@ -28,6 +32,32 @@ export function attachRealtimeServer(httpServer: HttpServer): RealtimeBus {
   const wss = new WebSocketServer({ server: httpServer, path: '/ws' });
   const userSockets = new Map<string, Set<PeerSocket>>();
   const roomSockets = new Map<string, Set<PeerSocket>>();
+  const endedRooms = new Set<string>();
+
+  function markRoomEnded(roomId: string) {
+    if (!roomId) return;
+    endedRooms.add(roomId);
+  }
+
+  async function isRoomEnded(roomId: string): Promise<boolean> {
+    if (!roomId) return false;
+    if (endedRooms.has(roomId)) return true;
+    if (!roomId.startsWith('session-')) return false;
+    try {
+      const [row] = await db
+        .select({ status: sessions.status })
+        .from(sessions)
+        .where(eq(sessions.id, roomId))
+        .limit(1);
+      if (row?.status === 'ended') {
+        endedRooms.add(roomId);
+        return true;
+      }
+    } catch {
+      // Fall through if DB lookup fails temporarily.
+    }
+    return false;
+  }
 
   function safeSend(socket: PeerSocket, payload: Record<string, unknown>) {
     if (socket.readyState === WebSocket.OPEN) {
@@ -100,7 +130,7 @@ export function attachRealtimeServer(httpServer: HttpServer): RealtimeBus {
     const ws = rawWs as PeerSocket;
     ws.rooms = new Set();
 
-    ws.on('message', (raw) => {
+    ws.on('message', async (raw) => {
       let msg: Record<string, unknown>;
       try {
         msg = JSON.parse(raw.toString()) as Record<string, unknown>;
@@ -130,6 +160,15 @@ export function attachRealtimeServer(httpServer: HttpServer): RealtimeBus {
       if (type === 'room:join') {
         const roomId = typeof msg.roomId === 'string' ? msg.roomId.slice(0, 120) : '';
         if (!roomId) return;
+        if (await isRoomEnded(roomId)) {
+          safeSend(ws, {
+            type: 'room:control',
+            roomId,
+            action: 'end-session',
+            fromPeerName: 'Session host',
+          });
+          return;
+        }
         if (!ws.userId && typeof msg.userId === 'string' && msg.userId.trim()) {
           ws.userId = msg.userId.slice(0, 80);
           ws.userName = sanitizeText(String(msg.userName || 'Peer'), 80);
@@ -327,6 +366,7 @@ export function attachRealtimeServer(httpServer: HttpServer): RealtimeBus {
     pushNotificationToUser,
     pushDirectMessage,
     broadcastRoomEvent,
+    markRoomEnded,
     getOnlineUserIds: () => Array.from(userSockets.keys()),
   };
 }

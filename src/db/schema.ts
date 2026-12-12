@@ -559,3 +559,20 @@ export const uploadedFiles = pgTable('uploaded_files', {
   createdAt: timestamp('created_at').notNull().defaultNow(),
 });
 
+// 24. Recorded Session Videos
+export const sessionRecordings = pgTable('session_recordings', {
+  id: text('id').primaryKey(),
+  roomId: text('room_id').notNull(),
+  sessionTitle: text('session_title').notNull(),
+  topic: text('topic').notNull().default('General'),
+  hostUserId: text('host_user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  hostName: text('host_name').notNull(),
+  fileUrl: text('file_url').notNull(),
+  mimeType: text('mime_type').notNull(),
+  durationSeconds: integer('duration_seconds').notNull().default(0),
+  sizeBytes: integer('size_bytes').notNull().default(0),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+});
+

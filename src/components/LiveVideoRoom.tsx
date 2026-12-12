@@ -35,7 +35,8 @@ import {
 } from '../services/realtimeClient';
 import { PeerAvatar } from './PeerAvatar';
 import { StudyAvatar3D } from './StudyAvatar3D';
-import { apiRequest } from '../services/apiClient';
+import { apiRequest, uploadMediaFile } from '../services/apiClient';
+import { RoomRecorder } from '../utils/roomRecorder';
 import { ZegoExpressEngine } from 'zego-express-engine-webrtc';
 import {
   buildZegoMainStreamId,
@@ -167,7 +168,9 @@ export function LiveVideoRoom({
   const [micOn, setMicOn] = useState(true);
   const [cameraOn, setCameraOn] = useState(true);
   const [screenSharing, setScreenSharing] = useState(false);
-  const [recordingPlaceholder, setRecordingPlaceholder] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const [endingSession, setEndingSession] = useState(false);
+  const roomRecorderRef = useRef<RoomRecorder | null>(null);
   const [roomLocked, setRoomLocked] = useState(false);
   const [waitingRoomEnabled, setWaitingRoomEnabled] = useState(true);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -272,6 +275,110 @@ export function LiveVideoRoom({
     }, 1000);
     return () => window.clearInterval(id);
   }, []);
+
+  useEffect(() => {
+    if (!isRoomHost || !RoomRecorder.isSupported()) return;
+    const recorder = new RoomRecorder({
+      title: config.title,
+      topic: config.topic,
+      hostName: currentUser.name,
+      onStatusChange: setIsRecording,
+    });
+    roomRecorderRef.current = recorder;
+    recorder.start();
+    return () => {
+      void recorder.stop();
+      if (roomRecorderRef.current === recorder) {
+        roomRecorderRef.current = null;
+      }
+    };
+  }, [isRoomHost, config.roomId, config.title, config.topic, currentUser.name]);
+
+  useEffect(() => {
+    roomRecorderRef.current?.updateSources({
+      cameraStream: cameraOn ? localStream : null,
+      screenStream: screenSharing ? screenStream : null,
+      audioStreams: [localStream, screenStream, ...Object.values(remoteStreams)],
+      participantNames: participants.map((p) => p.name),
+    });
+  }, [localStream, screenStream, remoteStreams, participants, cameraOn, screenSharing]);
+
+  const handleToggleRecording = async () => {
+    if (isRecording && roomRecorderRef.current) {
+      await roomRecorderRef.current.stop();
+      setHostNotice('Session recording stopped.');
+      return;
+    }
+    if (!RoomRecorder.isSupported()) {
+      setHostNotice('Recording is not supported in this browser.');
+      return;
+    }
+    const recorder =
+      roomRecorderRef.current ??
+      new RoomRecorder({
+        title: config.title,
+        topic: config.topic,
+        hostName: currentUser.name,
+        onStatusChange: setIsRecording,
+      });
+    roomRecorderRef.current = recorder;
+    if (recorder.start()) {
+      recorder.updateSources({
+        cameraStream: cameraOn ? localStream : null,
+        screenStream: screenSharing ? screenStream : null,
+        audioStreams: [localStream, screenStream, ...Object.values(remoteStreams)],
+        participantNames: participants.map((p) => p.name),
+      });
+      setHostNotice('Session recording started.');
+    }
+  };
+
+  const handleEndSessionForAll = async () => {
+    if (endingSession) return;
+    setEndingSession(true);
+    try {
+      const recorder = roomRecorderRef.current;
+      if (recorder) {
+        const result = await recorder.stop();
+        roomRecorderRef.current = null;
+        if (result && result.blob.size >= 1024) {
+          const safeSlug =
+            config.title
+              .toLowerCase()
+              .replace(/[^a-z0-9-_]+/g, '-')
+              .replace(/^-|-$/g, '') || 'session';
+          const file = new File([result.blob], `${safeSlug}-${Date.now()}.webm`, {
+            type: result.mimeType || 'video/webm',
+          });
+          const uploaded = await uploadMediaFile(file, 'recording');
+          await apiRequest('/api/recordings', {
+            method: 'POST',
+            body: {
+              roomId: config.roomId,
+              sessionTitle: config.title,
+              topic: config.topic,
+              fileUrl: uploaded.url,
+              mimeType: uploaded.mimeType || result.mimeType || 'video/webm',
+              durationSeconds: result.durationSeconds,
+              sizeBytes: uploaded.sizeBytes || file.size,
+            },
+          });
+        }
+      }
+    } catch {
+      // Ending the session always succeeds even if upload fails
+    } finally {
+      setEndingSession(false);
+    }
+
+    onLeave({
+      markCompleted,
+      rating: !isRoomHost ? rating : undefined,
+      reviewComment: reviewComment.trim() || undefined,
+      personalNotes: personalNotes.trim() || undefined,
+      endSession: true,
+    });
+  };
 
   const sendMediaState = useCallback(
     (overrides?: {
@@ -1699,10 +1806,10 @@ export function LiveVideoRoom({
         </div>
 
         <div className="flex items-center gap-4 text-xs">
-          {recordingPlaceholder && (
+          {isRecording && (
             <span className="inline-flex items-center gap-1.5 font-mono-num font-semibold text-rose-300">
-              <Circle className="h-2.5 w-2.5 fill-rose-400 text-rose-400" />
-              REC Ready
+              <Circle className="h-2.5 w-2.5 animate-pulse fill-rose-400 text-rose-400" />
+              REC
             </span>
           )}
           <div className="flex items-center gap-1.5 text-[#CBD5E1]">
@@ -2140,12 +2247,12 @@ export function LiveVideoRoom({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setRecordingPlaceholder((v) => !v)}
+                    onClick={() => void handleToggleRecording()}
                     className="flex min-h-[40px] items-center justify-between rounded-xl border border-white/12 bg-white/[0.03] px-3 text-xs text-[#E2E8F0] hover:border-[#00D9FF]/50 cursor-pointer"
                   >
                     <span>Session recording</span>
-                    <span className="font-semibold text-[#7DD3FC]">
-                      {recordingPlaceholder ? 'Armed (adapter)' : 'Off'}
+                    <span className={`font-semibold ${isRecording ? 'text-rose-300' : 'text-[#7DD3FC]'}`}>
+                      {isRecording ? 'Recording' : 'Off'}
                     </span>
                   </button>
                   <button
@@ -2584,14 +2691,16 @@ export function LiveVideoRoom({
             <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
               <button
                 type="button"
+                disabled={endingSession}
                 onClick={() => setLeavePromptOpen(false)}
-                className="min-h-[40px] rounded-xl border border-white/15 px-4 text-xs font-semibold text-[#CBD5E1] hover:text-white cursor-pointer"
+                className="min-h-[40px] rounded-xl border border-white/15 px-4 text-xs font-semibold text-[#CBD5E1] hover:text-white disabled:opacity-50 cursor-pointer"
               >
                 Stay in room
               </button>
               {isRoomHost && (
                 <button
                   type="button"
+                  disabled={endingSession}
                   onClick={() =>
                     onLeave({
                       markCompleted,
@@ -2599,30 +2708,41 @@ export function LiveVideoRoom({
                       endSession: false,
                     })
                   }
-                  className="min-h-[40px] rounded-xl border border-white/20 bg-white/[0.05] px-4 text-xs font-semibold text-white hover:border-[#00D9FF]/60 cursor-pointer"
+                  className="min-h-[40px] rounded-xl border border-white/20 bg-white/[0.05] px-4 text-xs font-semibold text-white hover:border-[#00D9FF]/60 disabled:opacity-50 cursor-pointer"
                 >
                   Leave only
                 </button>
               )}
               <button
                 type="button"
-                onClick={() =>
+                disabled={endingSession}
+                onClick={() => {
+                  if (isRoomHost) {
+                    void handleEndSessionForAll();
+                    return;
+                  }
                   onLeave({
                     markCompleted,
                     rating: !isRoomHost ? rating : undefined,
                     reviewComment: reviewComment.trim() || undefined,
                     personalNotes: personalNotes.trim() || undefined,
-                    endSession: isRoomHost,
-                  })
-                }
-                className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-5 text-xs font-semibold cursor-pointer ${
+                    endSession: false,
+                  });
+                }}
+                className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-5 text-xs font-semibold disabled:opacity-60 cursor-pointer ${
                   isRoomHost
                     ? 'bg-rose-500 text-white hover:bg-rose-400'
                     : 'bg-[#00D9FF] text-[#030712] hover:bg-[#3CE3FF]'
                 }`}
               >
                 <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{isRoomHost ? 'End session for all' : 'Leave & save'}</span>
+                <span>
+                  {isRoomHost
+                    ? endingSession
+                      ? 'Saving recording & ending…'
+                      : 'End session for all'
+                    : 'Leave & save'}
+                </span>
               </button>
             </div>
           </div>

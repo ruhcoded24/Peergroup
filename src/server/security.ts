@@ -168,6 +168,12 @@ const ALLOWED_CERTIFICATE_MIME = new Set([
   'application/pdf',
 ]);
 
+const ALLOWED_RECORDING_MIME = new Set([
+  'video/webm',
+  'video/mp4',
+  'audio/webm',
+]);
+
 const ALLOWED_RESOURCE_MIME = new Set([
   ...ALLOWED_IMAGE_MIME,
   'application/pdf',
@@ -176,9 +182,10 @@ const ALLOWED_RESOURCE_MIME = new Set([
 ]);
 
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
+export const MAX_RECORDING_BYTES = 50 * 1024 * 1024; // 50 MB
 
 export function validateUploadFile(params: {
-  kind: 'avatar' | 'cover' | 'resource' | 'attachment' | 'certificate';
+  kind: 'avatar' | 'cover' | 'resource' | 'attachment' | 'certificate' | 'recording';
   mimeType: string;
   sizeBytes: number;
   originalName: string;
@@ -186,18 +193,29 @@ export function validateUploadFile(params: {
   if (!Number.isFinite(params.sizeBytes) || params.sizeBytes <= 0) {
     return { valid: false, error: 'Uploaded file is empty.' };
   }
-  if (params.sizeBytes > MAX_UPLOAD_BYTES) {
-    return { valid: false, error: 'File exceeds the 5 MB maximum upload limit.' };
+  const limitBytes = params.kind === 'recording' ? MAX_RECORDING_BYTES : MAX_UPLOAD_BYTES;
+  if (params.sizeBytes > limitBytes) {
+    return {
+      valid: false,
+      error:
+        params.kind === 'recording'
+          ? 'Recording exceeds the 50 MB maximum upload limit.'
+          : 'File exceeds the 5 MB maximum upload limit.',
+    };
   }
+
+  const normalizedMime = params.mimeType.split(';')[0].trim().toLowerCase();
 
   const allowedSet =
     params.kind === 'avatar' || params.kind === 'cover'
       ? ALLOWED_IMAGE_MIME
       : params.kind === 'certificate'
       ? ALLOWED_CERTIFICATE_MIME
+      : params.kind === 'recording'
+      ? ALLOWED_RECORDING_MIME
       : ALLOWED_RESOURCE_MIME;
 
-  if (!allowedSet.has(params.mimeType)) {
+  if (!allowedSet.has(normalizedMime)) {
     return {
       valid: false,
       error:
@@ -205,6 +223,8 @@ export function validateUploadFile(params: {
           ? 'Only JPEG, PNG, WebP, or GIF images are allowed.'
           : params.kind === 'certificate'
           ? 'Certificates must be PDF, JPEG, PNG, WebP, or GIF files.'
+          : params.kind === 'recording'
+          ? 'Recordings must be WebM or MP4 video/audio.'
           : 'Unsupported file type. Allowed: JPEG, PNG, WebP, GIF, PDF, TXT, or Markdown.',
     };
   }
@@ -217,11 +237,14 @@ export function validateUploadFile(params: {
     'application/pdf': '.pdf',
     'text/plain': '.txt',
     'text/markdown': '.md',
+    'video/webm': '.webm',
+    'video/mp4': '.mp4',
+    'audio/webm': '.webm',
   };
 
   return {
     valid: true,
-    safeExt: mimeToExt[params.mimeType] || '.bin',
+    safeExt: mimeToExt[normalizedMime] || '.bin',
   };
 }
 
