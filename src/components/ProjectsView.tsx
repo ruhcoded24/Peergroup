@@ -58,7 +58,7 @@ interface ProjectsViewProps {
     collaborators: string[];
     learningJourney: string;
     relatedSessionTitle: string;
-  }) => Promise<void>;
+  }) => Promise<string | void>;
   onToggleLikeProject: (projectId: string) => Promise<void>;
   onAddProjectComment: (
     projectId: string,
@@ -189,7 +189,7 @@ export function ProjectsView({
         .map((c) => c.trim())
         .filter(Boolean);
 
-      await onCreateProject({
+      const createdId = await onCreateProject({
         title: form.title.trim(),
         description: form.description.trim(),
         skillsUsed,
@@ -204,6 +204,11 @@ export function ProjectsView({
         relatedSessionTitle: form.relatedSessionTitle.trim(),
       });
 
+      if (createdId && draftReport) {
+        const savedReport = draftReport;
+        setProjectReports((prev) => ({ ...prev, [createdId]: savedReport }));
+      }
+
       setForm({
         title: '',
         description: '',
@@ -217,6 +222,9 @@ export function ProjectsView({
         learningJourney: '',
         relatedSessionTitle: '',
       });
+      setDraftReport(null);
+      setVerifyCode('');
+      setDraftVerifyError(null);
       setSubmitBanner('Project published to the PeerGroup Showcase.');
       setTab('mine');
     } catch (err) {
@@ -310,22 +318,35 @@ export function ProjectsView({
           ? 'Needs Review'
           : 'Flagged';
 
+    const scoreColor =
+      report.overallScore >= 75
+        ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200'
+        : report.overallScore >= 50
+          ? 'border-amber-400/50 bg-amber-500/15 text-amber-200'
+          : 'border-rose-400/50 bg-rose-500/15 text-rose-200';
+
     return (
       <div
-        className="space-y-4 rounded-xl border border-[#00D9FF]/25 bg-[#030712]/80 p-4"
+        className="space-y-4 rounded-2xl border border-[#00D9FF]/30 bg-gradient-to-br from-[#061228] via-[#030712] to-[#040B1A] p-5 shadow-[0_0_30px_rgba(0,217,255,0.08)]"
         data-testid="ai-verification-report"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3.5">
+          <div className="flex items-center gap-3">
             {report.verificationStatus === 'verified' ? (
-              <ShieldCheck className="h-5 w-5 text-emerald-300" aria-hidden="true" />
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-400/35 bg-emerald-500/15">
+                <ShieldCheck className="h-5 w-5 text-emerald-300" aria-hidden="true" />
+              </div>
             ) : report.verificationStatus === 'needs_review' ? (
-              <AlertTriangle className="h-5 w-5 text-amber-300" aria-hidden="true" />
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-amber-400/35 bg-amber-500/15">
+                <AlertTriangle className="h-5 w-5 text-amber-300" aria-hidden="true" />
+              </div>
             ) : (
-              <ShieldAlert className="h-5 w-5 text-rose-300" aria-hidden="true" />
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-rose-400/35 bg-rose-500/15">
+                <ShieldAlert className="h-5 w-5 text-rose-300" aria-hidden="true" />
+              </div>
             )}
             <div>
-              <h4 className="font-display text-sm font-semibold text-white">
+              <h4 className="font-display text-sm font-bold text-white">
                 Adaption AI Verification Report
               </h4>
               <p className="font-mono-num text-[11px] text-[#94A3B8]">
@@ -334,19 +355,41 @@ export function ProjectsView({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <span
-              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusStyle}`}
+              className={`rounded-full border px-3 py-1 text-[11px] font-semibold ${statusStyle}`}
             >
               {statusLabel}
             </span>
-            <span className="rounded-lg border border-[#00D9FF]/40 bg-[#00D9FF]/10 px-2.5 py-1 font-mono-num text-xs font-bold text-[#00D9FF]">
-              {report.overallScore}/100
-            </span>
+            <div
+              className={`flex items-baseline gap-0.5 rounded-xl border px-3 py-1.5 font-mono-num ${scoreColor}`}
+            >
+              <span className="text-base font-bold leading-none">{report.overallScore}</span>
+              <span className="text-[11px] opacity-80">/100</span>
+            </div>
           </div>
         </div>
 
-        <p className="text-xs leading-relaxed text-[#CBD5E1]">{report.summary}</p>
+        <p className="text-xs leading-relaxed text-[#E2E8F0]">{report.summary}</p>
+
+        {report.filesAnalyzed.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-medium text-[#94A3B8]">Files inspected:</span>
+            {report.filesAnalyzed.slice(0, 8).map((f) => (
+              <span
+                key={f}
+                className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 font-mono-num text-[10px] text-[#7DD3FC]"
+              >
+                {f}
+              </span>
+            ))}
+            {report.filesAnalyzed.length > 8 && (
+              <span className="font-mono-num text-[10px] text-[#64748B]">
+                +{report.filesAnalyzed.length - 8} more
+              </span>
+            )}
+          </div>
+        )}
 
         {Object.keys(report.categoryScores).length > 0 && (
           <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">

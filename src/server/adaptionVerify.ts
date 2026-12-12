@@ -462,19 +462,27 @@ Analyze the submitted repository files or code and return ONLY valid JSON (no ma
   }
 
   if (!responsePayload) {
-    // OpenAI-compatible /chat/completions (used by Modal/vLLM and fallback)
-    const chatRes = await fetch(`${baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: authHeaders,
-      body: JSON.stringify({
-        model,
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userPrompt },
-        ],
-        temperature: 0.2,
-      }),
-    });
+    // OpenAI-compatible /chat/completions (used by Modal/vLLM, local serve_local.py, and fallback)
+    let chatRes: Response;
+    try {
+      chatRes = await fetch(`${baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: userPrompt },
+          ],
+          temperature: 0.2,
+        }),
+      });
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : 'Connection failed';
+      throw new Error(
+        `Could not reach Adaption AI server at ${baseUrl} (${detail}). If running locally, ensure serve_local.py has finished loading the model.`
+      );
+    }
     if (!chatRes.ok) {
       const errText = await chatRes.text().catch(() => '');
       throw new Error(

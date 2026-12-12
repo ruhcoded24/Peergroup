@@ -1243,13 +1243,14 @@ export default function App() {
     learningJourney: string;
     relatedSessionTitle: string;
   }) => {
-    const res = await apiRequest<{ ok: boolean; workspace: HydratedWorkspacePayload }>(
+    const res = await apiRequest<{ ok: boolean; id?: string; workspace: HydratedWorkspacePayload }>(
       '/api/projects',
       { method: 'POST', body: payload }
     );
     if (res.workspace) setWorkspace(res.workspace);
     setProjectsInitialTab('featured');
     showToast(`Published project: "${payload.title}"`);
+    return res.id;
   };
 
   const handleToggleLikeProject = async (projectId: string) => {
