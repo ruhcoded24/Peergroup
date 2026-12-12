@@ -870,9 +870,11 @@ async function startServer() {
         await db
           .delete(skills)
           .where(and(eq(skills.userId, uid), eq(skills.kind, 'learn')));
+        const seenLearn = new Set<string>();
         for (let i = 0; i < d.skillsToLearn.length; i++) {
           const clean = sanitizeText(d.skillsToLearn[i], 60);
-          if (!clean) continue;
+          if (!clean || seenLearn.has(clean.toLowerCase())) continue;
+          seenLearn.add(clean.toLowerCase());
           await db.insert(skills).values({
             id: `sk-${uid}-l-${Date.now()}-${i}`,
             userId: uid,
@@ -885,9 +887,11 @@ async function startServer() {
         await db
           .delete(skills)
           .where(and(eq(skills.userId, uid), eq(skills.kind, 'share')));
+        const seenShare = new Set<string>();
         for (let i = 0; i < d.skillsToShare.length; i++) {
           const clean = sanitizeText(d.skillsToShare[i], 60);
-          if (!clean) continue;
+          if (!clean || seenShare.has(clean.toLowerCase())) continue;
+          seenShare.add(clean.toLowerCase());
           await db.insert(skills).values({
             id: `sk-${uid}-s-${Date.now()}-${i}`,
             userId: uid,
@@ -2332,6 +2336,134 @@ async function startServer() {
       return;
     }
 
+    if (relationType === 'connect') {
+      if (uid === targetId) {
+        res.status(400).json({ error: 'Cannot connect with yourself.' });
+        return;
+      }
+
+      const [existingConnected] = await db
+        .select()
+        .from(peerRelationships)
+        .where(
+          and(
+            eq(peerRelationships.relationType, 'connect'),
+            sql`((${peerRelationships.actorUserId} = ${uid} AND ${peerRelationships.targetUserId} = ${targetId}) OR (${peerRelationships.actorUserId} = ${targetId} AND ${peerRelationships.targetUserId} = ${uid}))`
+          )
+        )
+        .limit(1);
+
+      if (existingConnected) {
+        await db
+          .delete(peerRelationships)
+          .where(
+            and(
+              eq(peerRelationships.relationType, 'connect'),
+              sql`((${peerRelationships.actorUserId} = ${uid} AND ${peerRelationships.targetUserId} = ${targetId}) OR (${peerRelationships.actorUserId} = ${targetId} AND ${peerRelationships.targetUserId} = ${uid}))`
+            )
+          );
+        realtime.pushEventToUser(targetId, {
+          type: 'peer:connection-sync',
+          peerId: uid,
+        });
+        res.json({ active: false, status: 'none' });
+        return;
+      }
+
+      const [incomingPending] = await db
+        .select()
+        .from(peerRelationships)
+        .where(
+          and(
+            eq(peerRelationships.actorUserId, targetId),
+            eq(peerRelationships.targetUserId, uid),
+            eq(peerRelationships.relationType, 'connect_pending')
+          )
+        )
+        .limit(1);
+
+      if (incomingPending) {
+        await db
+          .delete(peerRelationships)
+          .where(
+            and(
+              eq(peerRelationships.relationType, 'connect_pending'),
+              sql`((${peerRelationships.actorUserId} = ${uid} AND ${peerRelationships.targetUserId} = ${targetId}) OR (${peerRelationships.actorUserId} = ${targetId} AND ${peerRelationships.targetUserId} = ${uid}))`
+            )
+          );
+        await db.insert(peerRelationships).values([
+          {
+            id: `rel-${Date.now()}-${crypto.randomBytes(2).toString('hex')}-a`,
+            actorUserId: uid,
+            targetUserId: targetId,
+            relationType: 'connect',
+          },
+          {
+            id: `rel-${Date.now()}-${crypto.randomBytes(2).toString('hex')}-b`,
+            actorUserId: targetId,
+            targetUserId: uid,
+            relationType: 'connect',
+          },
+        ]);
+        const [me] = await db
+          .select({ name: peerProfiles.name })
+          .from(peerProfiles)
+          .where(eq(peerProfiles.userId, uid))
+          .limit(1);
+        realtime.pushEventToUser(targetId, {
+          type: 'peer:connection-accepted',
+          peerId: uid,
+          peerName: me?.name || 'Peer',
+        });
+        res.json({ active: true, status: 'connected' });
+        return;
+      }
+
+      const [outgoingPending] = await db
+        .select()
+        .from(peerRelationships)
+        .where(
+          and(
+            eq(peerRelationships.actorUserId, uid),
+            eq(peerRelationships.targetUserId, targetId),
+            eq(peerRelationships.relationType, 'connect_pending')
+          )
+        )
+        .limit(1);
+
+      if (outgoingPending) {
+        await db
+          .delete(peerRelationships)
+          .where(eq(peerRelationships.id, outgoingPending.id));
+        realtime.pushEventToUser(targetId, {
+          type: 'peer:connection-sync',
+          peerId: uid,
+        });
+        res.json({ active: false, status: 'none' });
+        return;
+      }
+
+      await db.insert(peerRelationships).values({
+        id: `rel-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
+        actorUserId: uid,
+        targetUserId: targetId,
+        relationType: 'connect_pending',
+      });
+      const [me] = await db
+        .select({ name: peerProfiles.name })
+        .from(peerProfiles)
+        .where(eq(peerProfiles.userId, uid))
+        .limit(1);
+      // Notification is delivered specifically for the target's Matching Peers section
+      realtime.pushEventToUser(targetId, {
+        type: 'peer:connection-request',
+        fromUserId: uid,
+        fromUserName: me?.name || 'A peer',
+      });
+      res.json({ active: false, status: 'pending' });
+      return;
+    }
+
     const [existing] = await db
       .select()
       .from(peerRelationships)
@@ -2359,7 +2491,7 @@ async function startServer() {
       relationType,
     });
 
-    if (relationType === 'follow' || relationType === 'connect') {
+    if (relationType === 'follow') {
       const [me] = await db
         .select()
         .from(peerProfiles)
@@ -2367,16 +2499,120 @@ async function startServer() {
         .limit(1);
       await createAndPushNotification(realtime, {
         userId: targetId,
-        category: relationType === 'connect' ? 'new-match' : 'new-follower',
-        title: relationType === 'connect' ? 'New peer connection' : 'New follower',
-        text:
-          relationType === 'connect'
-            ? `${me?.name || 'A peer'} connected with you to learn and share skills.`
-            : `${me?.name || 'A peer'} started following your Peer profile.`,
+        category: 'new-follower',
+        title: 'New follower',
+        text: `${me?.name || 'A peer'} started following your Peer profile.`,
       });
     }
 
     res.json({ active: true });
+  });
+
+  app.post('/api/peers/:id/connect-respond', requireAuth, async (req, res) => {
+    const uid = req.authUser!.id;
+    const requesterId = req.params.id;
+    const action = req.body?.action;
+    if (action !== 'accept' && action !== 'decline') {
+      res.status(400).json({ error: 'Invalid response action.' });
+      return;
+    }
+
+    const [pending] = await db
+      .select()
+      .from(peerRelationships)
+      .where(
+        and(
+          eq(peerRelationships.actorUserId, requesterId),
+          eq(peerRelationships.targetUserId, uid),
+          eq(peerRelationships.relationType, 'connect_pending')
+        )
+      )
+      .limit(1);
+
+    if (!pending) {
+      res.status(404).json({ error: 'Connection request no longer active.' });
+      return;
+    }
+
+    await db
+      .delete(peerRelationships)
+      .where(
+        and(
+          eq(peerRelationships.relationType, 'connect_pending'),
+          sql`((${peerRelationships.actorUserId} = ${uid} AND ${peerRelationships.targetUserId} = ${requesterId}) OR (${peerRelationships.actorUserId} = ${requesterId} AND ${peerRelationships.targetUserId} = ${uid}))`
+        )
+      );
+
+    if (action === 'decline') {
+      realtime.pushEventToUser(requesterId, {
+        type: 'peer:connection-sync',
+        peerId: uid,
+      });
+      res.json({ ok: true, status: 'declined' });
+      return;
+    }
+
+    const existingForward = await db
+      .select({ id: peerRelationships.id })
+      .from(peerRelationships)
+      .where(
+        and(
+          eq(peerRelationships.actorUserId, uid),
+          eq(peerRelationships.targetUserId, requesterId),
+          eq(peerRelationships.relationType, 'connect')
+        )
+      )
+      .limit(1);
+    const existingReverse = await db
+      .select({ id: peerRelationships.id })
+      .from(peerRelationships)
+      .where(
+        and(
+          eq(peerRelationships.actorUserId, requesterId),
+          eq(peerRelationships.targetUserId, uid),
+          eq(peerRelationships.relationType, 'connect')
+        )
+      )
+      .limit(1);
+
+    const inserts: Array<{
+      id: string;
+      actorUserId: string;
+      targetUserId: string;
+      relationType: string;
+    }> = [];
+    if (existingForward.length === 0) {
+      inserts.push({
+        id: `rel-${Date.now()}-${crypto.randomBytes(2).toString('hex')}-f`,
+        actorUserId: uid,
+        targetUserId: requesterId,
+        relationType: 'connect',
+      });
+    }
+    if (existingReverse.length === 0) {
+      inserts.push({
+        id: `rel-${Date.now()}-${crypto.randomBytes(2).toString('hex')}-r`,
+        actorUserId: requesterId,
+        targetUserId: uid,
+        relationType: 'connect',
+      });
+    }
+    if (inserts.length > 0) {
+      await db.insert(peerRelationships).values(inserts);
+    }
+
+    const [me] = await db
+      .select({ name: peerProfiles.name })
+      .from(peerProfiles)
+      .where(eq(peerProfiles.userId, uid))
+      .limit(1);
+    realtime.pushEventToUser(requesterId, {
+      type: 'peer:connection-accepted',
+      peerId: uid,
+      peerName: me?.name || 'Peer',
+    });
+
+    res.json({ ok: true, status: 'connected' });
   });
 
   // -------------------------------------------------------------------------

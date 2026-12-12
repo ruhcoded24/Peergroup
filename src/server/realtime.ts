@@ -13,6 +13,7 @@ interface PeerSocket extends WebSocket {
 }
 
 interface RealtimeBus {
+  pushEventToUser: (userId: string, payload: Record<string, unknown>) => void;
   pushNotificationToUser: (userId: string, payload: Record<string, unknown>) => void;
   pushDirectMessage: (
     recipientUserId: string,
@@ -137,15 +138,22 @@ export function attachRealtimeServer(httpServer: HttpServer): RealtimeBus {
     });
   }
 
-  function pushNotificationToUser(
+  function pushEventToUser(
     userId: string,
     payload: Record<string, unknown>
   ) {
     const sockets = userSockets.get(userId);
     if (!sockets) return;
     for (const s of sockets) {
-      safeSend(s, { type: 'notification:new', ...payload });
+      safeSend(s, payload);
     }
+  }
+
+  function pushNotificationToUser(
+    userId: string,
+    payload: Record<string, unknown>
+  ) {
+    pushEventToUser(userId, { type: 'notification:new', ...payload });
   }
 
   function pushDirectMessage(
@@ -404,6 +412,7 @@ export function attachRealtimeServer(httpServer: HttpServer): RealtimeBus {
   });
 
   return {
+    pushEventToUser,
     pushNotificationToUser,
     pushDirectMessage,
     broadcastRoomEvent,

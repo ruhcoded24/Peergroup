@@ -55,6 +55,7 @@ interface AppWorkspaceProps {
   activeTab: WorkspaceTab;
   unreadNotificationsCount: number;
   unreadMessagesCount: number;
+  incomingConnectRequestsCount?: number;
   onSelectTab: (tab: NavigableWorkspaceTab) => void;
   onOpenNotifications: () => void;
   onOpenAccountSettings: () => void;
@@ -113,6 +114,7 @@ export function AppWorkspace({
   activeTab,
   unreadNotificationsCount,
   unreadMessagesCount,
+  incomingConnectRequestsCount = 0,
   onSelectTab,
   onOpenNotifications,
   onOpenAccountSettings,
@@ -185,6 +187,13 @@ export function AppWorkspace({
                     (activeTab === 'peer-profile' && item.id === 'explore');
                   const showDmBadge =
                     item.id === 'messages' && unreadMessagesCount > 0;
+                  const showMatchReqBadge =
+                    item.id === 'matching' && incomingConnectRequestsCount > 0;
+                  const badgeCount = showDmBadge
+                    ? unreadMessagesCount
+                    : showMatchReqBadge
+                    ? incomingConnectRequestsCount
+                    : 0;
                   return (
                     <button
                       key={item.id}
@@ -206,9 +215,9 @@ export function AppWorkspace({
                         />
                         <span className="truncate">{item.label}</span>
                       </span>
-                      {showDmBadge && (
+                      {badgeCount > 0 && (
                         <span className="font-mono-num flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#00D9FF] px-1 text-[10px] font-bold text-[#030712]">
-                          {unreadMessagesCount}
+                          {badgeCount}
                         </span>
                       )}
                     </button>

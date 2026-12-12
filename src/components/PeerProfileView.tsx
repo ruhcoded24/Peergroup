@@ -43,6 +43,8 @@ interface PeerProfileViewProps {
   projects?: readonly PeerProject[];
   isFollowing: boolean;
   isConnected: boolean;
+  isPendingConnect?: boolean;
+  hasIncomingConnectRequest?: boolean;
   isBlocked?: boolean;
   isMuted?: boolean;
   joinedSessionIds: readonly string[];
@@ -56,6 +58,7 @@ interface PeerProfileViewProps {
   onHostSession?: () => void;
   onToggleFollow: (peerId: string) => void;
   onToggleConnect: (peerId: string) => void;
+  onRespondConnectRequest?: (peerId: string, action: 'accept' | 'decline') => void;
   onJoinOrRequestSession: (session: PeerSession) => void;
   onEnterLiveRoom?: (room: LiveRoomConfig) => void;
   onReportPeer?: (peer: PeerUserProfile) => void;
@@ -74,6 +77,8 @@ export function PeerProfileView({
   projects = [],
   isFollowing,
   isConnected,
+  isPendingConnect = false,
+  hasIncomingConnectRequest = false,
   isBlocked = false,
   isMuted = false,
   joinedSessionIds,
@@ -87,6 +92,7 @@ export function PeerProfileView({
   onHostSession,
   onToggleFollow,
   onToggleConnect,
+  onRespondConnectRequest,
   onJoinOrRequestSession,
   onEnterLiveRoom,
   onReportPeer,
@@ -249,20 +255,36 @@ export function PeerProfileView({
                 )}
                 <button
                   type="button"
-                  onClick={() => onToggleConnect(peer.id)}
-                  aria-pressed={isConnected}
+                  onClick={() =>
+                    hasIncomingConnectRequest && onRespondConnectRequest
+                      ? onRespondConnectRequest(peer.id, 'accept')
+                      : onToggleConnect(peer.id)
+                  }
+                  aria-pressed={isConnected || isPendingConnect}
                   className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-4 text-xs font-semibold transition-colors cursor-pointer ${
                     isConnected
                       ? 'border border-emerald-400/40 bg-emerald-500/15 text-emerald-200'
+                      : isPendingConnect
+                      ? 'border border-amber-400/40 bg-amber-500/15 text-amber-200'
                       : 'bg-[#00D9FF] text-[#030712] hover:bg-[#3CE3FF]'
                   }`}
                 >
                   {isConnected ? (
                     <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : isPendingConnect ? (
+                    <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                   ) : (
                     <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
                   )}
-                  <span>{isConnected ? 'Connected' : 'Connect'}</span>
+                  <span>
+                    {isConnected
+                      ? 'Connected'
+                      : hasIncomingConnectRequest
+                      ? 'Accept request'
+                      : isPendingConnect
+                      ? 'Request sent'
+                      : 'Connect'}
+                  </span>
                 </button>
 
                 <button

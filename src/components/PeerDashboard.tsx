@@ -5,6 +5,7 @@ import {
   Bell,
   Calendar,
   Check,
+  Clock,
   Compass,
   FolderKanban,
   Heart,
@@ -84,12 +85,15 @@ interface PeerDashboardProps {
   requestedSessionIds: readonly string[];
   followedPeerIds: readonly string[];
   connectedPeerIds: readonly string[];
+  outgoingConnectRequestIds?: readonly string[];
+  incomingConnectRequestIds?: readonly string[];
   onNavigate: (tab: DashboardNavTarget) => void;
   onSelectPeer: (peerId: string) => void;
   onJoinOrRequestSession: (session: PeerSession) => void;
   onEnterLiveRoom: (room: LiveRoomConfig) => void;
   onToggleFollowPeer: (peerId: string) => void;
   onToggleConnectPeer: (peerId: string) => void;
+  onRespondConnectRequest?: (peerId: string, action: 'accept' | 'decline') => void;
   onStartChat: (peerId: string) => void;
   onReplyMessage: (messageId: string, replyText: string) => void;
   onOpenNotifications: () => void;
@@ -122,12 +126,15 @@ export function PeerDashboard({
   requestedSessionIds,
   followedPeerIds,
   connectedPeerIds,
+  outgoingConnectRequestIds = [],
+  incomingConnectRequestIds = [],
   onNavigate,
   onSelectPeer,
   onJoinOrRequestSession,
   onEnterLiveRoom,
   onToggleFollowPeer,
   onToggleConnectPeer,
+  onRespondConnectRequest,
   onStartChat,
   onReplyMessage,
   onOpenNotifications,
@@ -715,6 +722,8 @@ export function PeerDashboard({
               {rankedMatches.map((match) => {
                 const peer = match.peer;
                 const isConnected = connectedPeerIds.includes(peer.id);
+                const isOutgoingPending = outgoingConnectRequestIds.includes(peer.id);
+                const isIncomingPending = incomingConnectRequestIds.includes(peer.id);
                 const isFollowing = followedPeerIds.includes(peer.id);
                 return (
                   <div
@@ -755,20 +764,36 @@ export function PeerDashboard({
                     <div className="flex flex-wrap items-center gap-2 border-t border-white/8 pt-3">
                       <button
                         type="button"
-                        onClick={() => onToggleConnectPeer(peer.id)}
-                        aria-pressed={isConnected}
+                        onClick={() =>
+                          isIncomingPending && onRespondConnectRequest
+                            ? onRespondConnectRequest(peer.id, 'accept')
+                            : onToggleConnectPeer(peer.id)
+                        }
+                        aria-pressed={isConnected || isOutgoingPending}
                         className={`inline-flex min-h-[34px] flex-1 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors cursor-pointer ${
                           isConnected
                             ? 'border border-emerald-400/40 bg-emerald-500/15 text-emerald-200'
+                            : isOutgoingPending
+                            ? 'border border-amber-400/40 bg-amber-500/15 text-amber-200'
                             : 'bg-[#00D9FF] text-[#030712] hover:bg-[#3CE3FF]'
                         }`}
                       >
-                        {isConnected ? (
+                        {isConnected || isIncomingPending ? (
                           <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                        ) : isOutgoingPending ? (
+                          <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                         ) : (
                           <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
                         )}
-                        <span>{isConnected ? 'Connected' : 'Connect'}</span>
+                        <span>
+                          {isConnected
+                            ? 'Connected'
+                            : isIncomingPending
+                            ? 'Accept request'
+                            : isOutgoingPending
+                            ? 'Request sent'
+                            : 'Connect'}
+                        </span>
                       </button>
                       <button
                         type="button"

@@ -408,13 +408,22 @@ export default function App() {
             richNotifications: [notif, ...prev.richNotifications],
           };
         });
+      } else if (
+        ev.type === 'peer:connection-request' ||
+        ev.type === 'peer:connection-accepted' ||
+        ev.type === 'peer:connection-sync'
+      ) {
+        if (ev.type === 'peer:connection-accepted') {
+          showToast(`${String(ev.peerName || 'Peer')} accepted your connection request!`);
+        }
+        void refreshWorkspace();
       }
     });
 
     return () => {
       unsub();
     };
-  }, [currentUserId, currentUserName, currentUserPhoto]);
+  }, [currentUserId, currentUserName, currentUserPhoto, refreshWorkspace, showToast]);
 
   // Enter any live room via Chromatic Text Tunnel transition
   const handleEnterLiveRoom = useCallback(
@@ -888,14 +897,48 @@ export default function App() {
     relationType: 'follow' | 'connect' | 'block' | 'mute'
   ) => {
     try {
-      await apiRequest(`/api/peers/${encodeURIComponent(peerId)}/relationship`, {
-        method: 'POST',
-        body: { relationType },
-      });
+      const result = await apiRequest<{ active?: boolean; status?: string }>(
+        `/api/peers/${encodeURIComponent(peerId)}/relationship`,
+        {
+          method: 'POST',
+          body: { relationType },
+        }
+      );
       await refreshWorkspace();
+      if (relationType === 'connect') {
+        if (result.status === 'pending') {
+          showToast('Connection request sent. It will connect once they accept in Matching peers.');
+        } else if (result.status === 'connected') {
+          showToast('You are now connected.');
+        } else if (result.status === 'none') {
+          showToast('Connection updated.');
+        }
+      }
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : 'Unable to update peer connection.'
+      );
+    }
+  };
+
+  const handleRespondConnectRequest = async (
+    peerId: string,
+    action: 'accept' | 'decline'
+  ) => {
+    try {
+      await apiRequest(`/api/peers/${encodeURIComponent(peerId)}/connect-respond`, {
+        method: 'POST',
+        body: { action },
+      });
+      await refreshWorkspace();
+      showToast(
+        action === 'accept'
+          ? 'Connection request accepted!'
+          : 'Connection request declined.'
+      );
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Unable to respond to connection request.'
       );
     }
   };
@@ -1639,6 +1682,7 @@ export default function App() {
             activeTab={workspaceTab}
             unreadNotificationsCount={unreadNotificationsCount}
             unreadMessagesCount={unreadMessagesCount}
+            incomingConnectRequestsCount={workspace.incomingConnectRequestIds.length}
             onSelectTab={(tab) => {
               if (tab === 'admin' && user.role !== 'admin') return;
               setWorkspaceTab(tab);
@@ -1712,6 +1756,8 @@ export default function App() {
                 requestedSessionIds={workspace.requestedSessionIds}
                 followedPeerIds={workspace.followedPeerIds}
                 connectedPeerIds={workspace.connectedPeerIds}
+                outgoingConnectRequestIds={workspace.outgoingConnectRequestIds}
+                incomingConnectRequestIds={workspace.incomingConnectRequestIds}
                 onNavigate={(target) => {
                   if (target === 'profile-edit') {
                     setView('profile-edit');
@@ -1740,6 +1786,7 @@ export default function App() {
                 onToggleConnectPeer={(peerId) =>
                   handleToggleRelationship(peerId, 'connect')
                 }
+                onRespondConnectRequest={handleRespondConnectRequest}
                 onStartChat={handleOpenMessagesWithPeer}
                 onReplyMessage={(msgId) => {
                   const found = workspace.directMessages.find(
@@ -1769,11 +1816,14 @@ export default function App() {
                   currentUser={user}
                   peers={workspace.peers}
                   connectedPeerIds={workspace.connectedPeerIds}
+                  outgoingConnectRequestIds={workspace.outgoingConnectRequestIds}
+                  incomingConnectRequestIds={workspace.incomingConnectRequestIds}
                   followedPeerIds={workspace.followedPeerIds}
                   reducedMotion={reducedMotion}
                   onToggleConnectPeer={(peerId) =>
                     handleToggleRelationship(peerId, 'connect')
                   }
+                  onRespondConnectRequest={handleRespondConnectRequest}
                   onToggleFollowPeer={(peerId) =>
                     handleToggleRelationship(peerId, 'follow')
                   }
@@ -2104,6 +2154,12 @@ export default function App() {
                   isConnected={workspace.connectedPeerIds.includes(
                     selectedPeer.id
                   )}
+                  isPendingConnect={workspace.outgoingConnectRequestIds.includes(
+                    selectedPeer.id
+                  )}
+                  hasIncomingConnectRequest={workspace.incomingConnectRequestIds.includes(
+                    selectedPeer.id
+                  )}
                   isBlocked={workspace.blockedPeerIds.includes(selectedPeer.id)}
                   isMuted={workspace.mutedPeerIds.includes(selectedPeer.id)}
                   joinedSessionIds={workspace.joinedSessionIds}
@@ -2117,6 +2173,7 @@ export default function App() {
                   onToggleConnect={(id) =>
                     handleToggleRelationship(id, 'connect')
                   }
+                  onRespondConnectRequest={handleRespondConnectRequest}
                   onJoinOrRequestSession={handleJoinOrRequestSession}
                   onEnterLiveRoom={handleEnterLiveRoom}
                   onReportPeer={(peer) =>

@@ -74,6 +74,31 @@ test('rankMatchingPeers filters by minimum score and search query', () => {
   assert.ok(filtered.every((m) => m.score >= 80));
 });
 
+test('computePeerMatchScore uses real compatibility without an assumed baseline floor', () => {
+  const completelyDifferentPeer: PeerUserProfile = {
+    ...SAMPLE_CURRENT_USER,
+    id: 'peer-zero',
+    name: 'Devansh Sharma',
+    college: 'IIT Delhi',
+    skillsToLearn: ['Rust'],
+    skillsToShare: ['C++'],
+    languages: ['Hindi'],
+    availability: 'Sundays midnight',
+    modePreference: 'In-person',
+    locationTimezone: 'Tokyo · JST',
+    interests: ['Robotics'],
+    projectInterests: ['Firmware'],
+  };
+  const zeroMatch = computePeerMatchScore(SAMPLE_CURRENT_USER, completelyDifferentPeer);
+  assert.equal(zeroMatch.score, 0);
+
+  const userSearch = rankMatchingPeers(SAMPLE_CURRENT_USER, [completelyDifferentPeer], {
+    query: 'devansh iit',
+  });
+  assert.equal(userSearch.length, 1);
+  assert.equal(userSearch[0].peer.name, 'Devansh Sharma');
+});
+
 test('validateProjectForm enforces required project fields', () => {
   const invalid = validateProjectForm({
     title: 'Hi',

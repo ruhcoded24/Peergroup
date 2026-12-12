@@ -118,6 +118,8 @@ export interface HydratedWorkspacePayload {
   requestedSessionIds: string[];
   followedPeerIds: string[];
   connectedPeerIds: string[];
+  outgoingConnectRequestIds: string[];
+  incomingConnectRequestIds: string[];
   blockedPeerIds: string[];
   mutedPeerIds: string[];
   planTier: PlanTierId;
@@ -221,7 +223,12 @@ export async function buildWorkspaceBootstrap(
     db
       .select()
       .from(peerRelationships)
-      .where(eq(peerRelationships.actorUserId, currentUserId)),
+      .where(
+        or(
+          eq(peerRelationships.actorUserId, currentUserId),
+          eq(peerRelationships.targetUserId, currentUserId)
+        )
+      ),
     db
       .select()
       .from(messages)
@@ -264,10 +271,18 @@ export async function buildWorkspaceBootstrap(
   const profileMap = new Map(allProfiles.map((p) => [p.userId, p]));
 
   const skillsByUser = new Map<string, { learn: string[]; share: string[] }>();
+  const skillKeysByUser = new Map<string, Set<string>>();
   for (const s of allSkills) {
+    const clean = s.name.trim();
+    if (!clean) continue;
     const entry = skillsByUser.get(s.userId) ?? { learn: [], share: [] };
-    if (s.kind === 'learn') entry.learn.push(s.name);
-    else entry.share.push(s.name);
+    const keySet = skillKeysByUser.get(s.userId) ?? new Set<string>();
+    const dedupKey = `${s.kind}:${clean.toLowerCase()}`;
+    if (keySet.has(dedupKey)) continue;
+    keySet.add(dedupKey);
+    skillKeysByUser.set(s.userId, keySet);
+    if (s.kind === 'learn') entry.learn.push(clean);
+    else entry.share.push(clean);
     skillsByUser.set(s.userId, entry);
   }
 
@@ -804,16 +819,34 @@ export async function buildWorkspaceBootstrap(
     joinedSessionIds,
     requestedSessionIds,
     followedPeerIds: myRelationships
-      .filter((r) => r.relationType === 'follow')
+      .filter((r) => r.actorUserId === currentUserId && r.relationType === 'follow')
       .map((r) => r.targetUserId),
-    connectedPeerIds: myRelationships
-      .filter((r) => r.relationType === 'connect')
-      .map((r) => r.targetUserId),
+    connectedPeerIds: Array.from(
+      new Set(
+        myRelationships
+          .filter((r) => r.relationType === 'connect')
+          .map((r) => (r.actorUserId === currentUserId ? r.targetUserId : r.actorUserId))
+      )
+    ),
+    outgoingConnectRequestIds: Array.from(
+      new Set(
+        myRelationships
+          .filter((r) => r.actorUserId === currentUserId && r.relationType === 'connect_pending')
+          .map((r) => r.targetUserId)
+      )
+    ),
+    incomingConnectRequestIds: Array.from(
+      new Set(
+        myRelationships
+          .filter((r) => r.targetUserId === currentUserId && r.relationType === 'connect_pending')
+          .map((r) => r.actorUserId)
+      )
+    ),
     blockedPeerIds: myRelationships
-      .filter((r) => r.relationType === 'block')
+      .filter((r) => r.actorUserId === currentUserId && r.relationType === 'block')
       .map((r) => r.targetUserId),
     mutedPeerIds: myRelationships
-      .filter((r) => r.relationType === 'mute')
+      .filter((r) => r.actorUserId === currentUserId && r.relationType === 'mute')
       .map((r) => r.targetUserId),
     planTier: (currentUserRow.planTier as PlanTierId) || 'Free',
     masterclasses: hydratedMasterclasses,

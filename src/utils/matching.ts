@@ -1,4 +1,4 @@
-import type { PeerUserProfile, SkillLevel } from './phase2';
+import type { PeerUserProfile } from './phase2';
 
 export const ASSET_RIYA_AVATAR =
   '/src/assets/images/peer_riya_kapoor_1796954431255.jpg';
@@ -37,9 +37,17 @@ export interface PeerMatchFilters {
 
 function normalizeList(items?: readonly string[]): string[] {
   if (!items) return [];
-  return items
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const raw of items) {
+    const clean = raw.trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(clean);
+  }
+  return result;
 }
 
 function findOverlaps(a: readonly string[], b: readonly string[]): string[] {
@@ -93,12 +101,6 @@ function checkTimezoneOverlap(a?: string, b?: string): boolean {
   return keys.some((k) => cleanA.includes(k) && cleanB.includes(k));
 }
 
-const LEVEL_RANK: Record<SkillLevel, number> = {
-  Beginner: 0,
-  Intermediate: 1,
-  Advanced: 2,
-};
-
 export function computePeerMatchScore(
   currentUser: PeerUserProfile,
   candidate: PeerUserProfile
@@ -141,29 +143,46 @@ export function computePeerMatchScore(
     candidate.locationTimezone
   );
 
-  let score = 46; // Baseline compatibility for active community peers
+  let score = 0;
   const reasons: string[] = [];
 
+  if (myLearn.length > 0 && theirShare.length > 0 && youLearnTheyShare.length > 0) {
+    const learnRatio = Math.min(
+      1,
+      youLearnTheyShare.length / Math.max(1, Math.min(myLearn.length, 3))
+    );
+    score += Math.round(learnRatio * 35);
+  }
+
+  if (theirLearn.length > 0 && myShare.length > 0 && theyLearnYouShare.length > 0) {
+    const teachRatio = Math.min(
+      1,
+      theyLearnYouShare.length / Math.max(1, Math.min(theirLearn.length, 3))
+    );
+    score += Math.round(teachRatio * 30);
+  }
+
   if (youLearnTheyShare.length > 0 && theyLearnYouShare.length > 0) {
-    score += Math.min(34, 24 + (youLearnTheyShare.length + theyLearnYouShare.length) * 4);
     reasons.push(
       `Mutual skill swap: ${youLearnTheyShare[0]} ↔ ${theyLearnYouShare[0]}`
     );
   } else if (youLearnTheyShare.length > 0) {
-    score += Math.min(22, 14 + youLearnTheyShare.length * 4);
     reasons.push(`Shares ${youLearnTheyShare.join(', ')} you want to learn`);
   } else if (theyLearnYouShare.length > 0) {
-    score += Math.min(18, 12 + theyLearnYouShare.length * 3);
     reasons.push(`Wants to learn ${theyLearnYouShare.join(', ')} that you share`);
   }
 
-  if (sharedInterests.length > 0) {
-    score += Math.min(10, sharedInterests.length * 4);
+  if (myInterests.length > 0 && theirInterests.length > 0 && sharedInterests.length > 0) {
+    const interestRatio = Math.min(
+      1,
+      sharedInterests.length / Math.max(1, Math.min(myInterests.length, 3))
+    );
+    score += Math.round(interestRatio * 15);
     reasons.push(`Shared interests: ${sharedInterests.slice(0, 2).join(', ')}`);
   }
 
   if (sharedLanguages.length > 0) {
-    score += 5;
+    score += 8;
     reasons.push(`Speaks ${sharedLanguages[0]}`);
   }
 
@@ -177,33 +196,16 @@ export function computePeerMatchScore(
   }
 
   if (timezoneAligned) {
-    score += 3;
+    score += 4;
   }
 
-  const levelDiff = Math.abs(
-    (LEVEL_RANK[currentUser.skillLevel] ?? 1) - (LEVEL_RANK[candidate.skillLevel] ?? 1)
-  );
-  if (levelDiff <= 1) {
-    score += 2;
-  }
-
-  // Keep blank/newly registered accounts ranked below peers with populated skills & sessions
-  if (theirShare.length === 0 && theirLearn.length === 0) {
-    score -= 10;
-  } else if (theirShare.length === 0 || theirLearn.length === 0) {
-    score -= 4;
-  }
-
-  if (candidate.sessionsHosted === 0) {
-    score -= 3;
-  }
-
-  // Clamp cleanly into 42..98
-  const clampedScore = Math.max(42, Math.min(98, Math.round(score)));
+  const clampedScore = Math.max(0, Math.min(100, Math.round(score)));
 
   if (reasons.length === 0) {
     reasons.push(
-      `Active ${candidate.skillLevel.toLowerCase()} peer sharing ${theirShare[0] || 'peer sessions'}`
+      theirShare[0]
+        ? `Shares ${theirShare[0]} · explore profile to connect`
+        : 'No overlapping skills listed yet'
     );
   }
 
@@ -251,18 +253,24 @@ export function rankMatchingPeers(
         return false;
       }
       if (query) {
+        const tokens = query.split(/\s+/).filter(Boolean);
         const haystack = [
           m.peer.name,
+          m.peer.email,
+          m.peer.college ?? '',
           m.peer.bio,
+          m.peer.experience,
+          m.peer.learningPreferences,
           ...m.peer.skillsToLearn,
           ...m.peer.skillsToShare,
           ...(m.peer.interests ?? []),
           ...(m.peer.projectInterests ?? []),
+          ...m.peer.languages,
           m.peer.locationTimezone ?? '',
         ]
           .join(' ')
           .toLowerCase();
-        if (!haystack.includes(query)) return false;
+        if (!tokens.every((tok) => haystack.includes(tok))) return false;
       }
       return true;
     })
