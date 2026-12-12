@@ -609,6 +609,8 @@ export default function App() {
     reviewComment?: string;
     personalNotes?: string;
     endSession?: boolean;
+    recordingSaved?: boolean;
+    recordingError?: string;
   }) => {
     const room = activeLiveRoom;
     setActiveLiveRoom(null);
@@ -641,19 +643,37 @@ export default function App() {
           },
         });
         await refreshWorkspace();
-        showToast(
-          completionSummary.endSession
-            ? `"${room.title}" ended and logged to your progress.`
-            : `"${room.title}" logged to your learning progress.`
-        );
+        if (completionSummary.recordingError) {
+          showToast(
+            `"${room.title}" ended, but recording could not be saved: ${completionSummary.recordingError}`
+          );
+        } else {
+          showToast(
+            completionSummary.endSession
+              ? `"${room.title}" ended${completionSummary.recordingSaved ? ' & recording saved' : ''}.`
+              : `"${room.title}" logged to your learning progress.`
+          );
+        }
       } catch (err) {
         showToast(
           err instanceof Error ? err.message : 'Could not save session completion.'
         );
       }
-    } else if (room && completionSummary?.endSession) {
+    } else if (room && (completionSummary?.endSession || completionSummary?.recordingSaved)) {
       await refreshWorkspace();
-      showToast(`"${room.title}" ended for all participants.`);
+      if (completionSummary?.recordingError) {
+        showToast(
+          `"${room.title}" ended, but recording could not be saved: ${completionSummary.recordingError}`
+        );
+      } else if (completionSummary?.endSession) {
+        showToast(
+          `"${room.title}" ended for all participants${completionSummary.recordingSaved ? ' & recording saved' : ''}.`
+        );
+      } else {
+        showToast(`Recording for "${room.title}" saved to Session Recordings.`);
+      }
+    } else if (completionSummary?.recordingError) {
+      showToast(`Recording could not be saved: ${completionSummary.recordingError}`);
     }
   };
 

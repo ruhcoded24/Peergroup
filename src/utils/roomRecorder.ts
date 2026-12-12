@@ -11,7 +11,11 @@ export interface RecordedSessionResult {
   durationSeconds: number;
 }
 
-const SOFT_MAX_BYTES = 45 * 1024 * 1024;
+const SOFT_MAX_BYTES = 20 * 1024 * 1024;
+const RECORDING_WIDTH = 960;
+const RECORDING_HEIGHT = 540;
+const RECORDING_FPS = 15;
+const RECORDING_VIDEO_BPS = 420_000;
 
 function pickSupportedMimeType(): string {
   if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
@@ -44,6 +48,7 @@ export class RoomRecorder {
   private readonly topic: string;
   private readonly hostName: string;
   private readonly onStatusChange?: (recording: boolean) => void;
+  private readonly onAutoStop?: (result: RecordedSessionResult) => void;
 
   private canvas: HTMLCanvasElement | null = null;
   private ctx: CanvasRenderingContext2D | null = null;
@@ -65,17 +70,20 @@ export class RoomRecorder {
   private participantNames: string[] = [];
   private isRecordingFlag = false;
   private stopPromise: Promise<RecordedSessionResult | null> | null = null;
+  private autoStopTriggered = false;
 
   constructor(opts: {
     title: string;
     topic?: string;
     hostName: string;
     onStatusChange?: (recording: boolean) => void;
+    onAutoStop?: (result: RecordedSessionResult) => void;
   }) {
     this.title = opts.title || 'Live Study Session';
     this.topic = opts.topic || 'PeerGroup Live';
     this.hostName = opts.hostName || 'Session Host';
     this.onStatusChange = opts.onStatusChange;
+    this.onAutoStop = opts.onAutoStop;
   }
 
   static isSupported(): boolean {
@@ -98,8 +106,8 @@ export class RoomRecorder {
 
     try {
       const canvas = document.createElement('canvas');
-      canvas.width = 1280;
-      canvas.height = 720;
+      canvas.width = RECORDING_WIDTH;
+      canvas.height = RECORDING_HEIGHT;
       const ctx = canvas.getContext('2d');
       if (!ctx) return false;
 
@@ -115,6 +123,7 @@ export class RoomRecorder {
       this.totalBytes = 0;
       this.startedAt = Date.now();
       this.stopPromise = null;
+      this.autoStopTriggered = false;
 
       const AudioContextCtor =
         window.AudioContext ||
@@ -126,9 +135,12 @@ export class RoomRecorder {
       }
 
       this.drawFrame();
-      this.drawTimer = window.setInterval(() => this.drawFrame(), Math.round(1000 / 24));
+      this.drawTimer = window.setInterval(
+        () => this.drawFrame(),
+        Math.round(1000 / RECORDING_FPS)
+      );
 
-      const canvasStream = canvas.captureStream(24);
+      const canvasStream = canvas.captureStream(RECORDING_FPS);
       this.canvasStream = canvasStream;
 
       const tracks: MediaStreamTrack[] = [...canvasStream.getVideoTracks()];
@@ -143,7 +155,8 @@ export class RoomRecorder {
       const recorder = chosenMime
         ? new MediaRecorder(combinedStream, {
             mimeType: chosenMime,
-            videoBitsPerSecond: 1_200_000,
+            videoBitsPerSecond: RECORDING_VIDEO_BPS,
+            audioBitsPerSecond: 64_000,
           })
         : new MediaRecorder(combinedStream);
 
@@ -151,12 +164,17 @@ export class RoomRecorder {
         if (event.data && event.data.size > 0) {
           this.chunks.push(event.data);
           this.totalBytes += event.data.size;
-          if (this.totalBytes >= SOFT_MAX_BYTES && this.recorder?.state === 'recording') {
-            try {
-              this.recorder.stop();
-            } catch {
-              // Ignore stop error near cap
-            }
+          if (
+            this.totalBytes >= SOFT_MAX_BYTES &&
+            !this.autoStopTriggered &&
+            this.recorder?.state === 'recording'
+          ) {
+            this.autoStopTriggered = true;
+            void this.stop().then((result) => {
+              if (result && this.onAutoStop) {
+                this.onAutoStop(result);
+              }
+            });
           }
         }
       };

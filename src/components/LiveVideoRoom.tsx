@@ -36,7 +36,7 @@ import {
 import { PeerAvatar } from './PeerAvatar';
 import { StudyAvatar3D } from './StudyAvatar3D';
 import { apiRequest, uploadMediaFile } from '../services/apiClient';
-import { RoomRecorder } from '../utils/roomRecorder';
+import { RoomRecorder, type RecordedSessionResult } from '../utils/roomRecorder';
 import { ZegoExpressEngine } from 'zego-express-engine-webrtc';
 import {
   buildZegoMainStreamId,
@@ -60,6 +60,8 @@ interface LiveVideoRoomProps {
     reviewComment?: string;
     personalNotes?: string;
     endSession?: boolean;
+    recordingSaved?: boolean;
+    recordingError?: string;
   }) => void;
 }
 
@@ -171,6 +173,7 @@ export function LiveVideoRoom({
   const [isRecording, setIsRecording] = useState(false);
   const [endingSession, setEndingSession] = useState(false);
   const roomRecorderRef = useRef<RoomRecorder | null>(null);
+  const recordingSavedRef = useRef(false);
   const [roomLocked, setRoomLocked] = useState(false);
   const [waitingRoomEnabled, setWaitingRoomEnabled] = useState(true);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -276,23 +279,90 @@ export function LiveVideoRoom({
     return () => window.clearInterval(id);
   }, []);
 
-  useEffect(() => {
-    if (!isRoomHost || !RoomRecorder.isSupported()) return;
+  const uploadAndSaveRecording = useCallback(
+    async (
+      result: RecordedSessionResult | null
+    ): Promise<{ saved: boolean; error?: string }> => {
+      if (!result || result.blob.size < 1024) {
+        return { saved: false };
+      }
+      try {
+        const safeSlug =
+          config.title
+            .toLowerCase()
+            .replace(/[^a-z0-9-_]+/g, '-')
+            .replace(/^-|-$/g, '') || 'session';
+        const file = new File([result.blob], `${safeSlug}-${Date.now()}.webm`, {
+          type: result.mimeType || 'video/webm',
+        });
+        const uploaded = await uploadMediaFile(file, 'recording');
+        await apiRequest('/api/recordings', {
+          method: 'POST',
+          body: {
+            roomId: config.roomId,
+            sessionTitle: config.title,
+            topic: config.topic,
+            fileUrl: uploaded.url,
+            mimeType: uploaded.mimeType || result.mimeType || 'video/webm',
+            durationSeconds: result.durationSeconds,
+            sizeBytes: uploaded.sizeBytes || file.size,
+          },
+        });
+        recordingSavedRef.current = true;
+        return { saved: true };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Recording upload failed.';
+        return { saved: false, error: msg };
+      }
+    },
+    [config.roomId, config.title, config.topic]
+  );
+
+  const startHostRecorder = useCallback(() => {
+    if (!RoomRecorder.isSupported()) return false;
     const recorder = new RoomRecorder({
       title: config.title,
       topic: config.topic,
       hostName: currentUser.name,
       onStatusChange: setIsRecording,
+      onAutoStop: (segment) => {
+        if (roomRecorderRef.current === recorder) {
+          roomRecorderRef.current = null;
+        }
+        void uploadAndSaveRecording(segment).then((res) => {
+          if (res.saved) {
+            setHostNotice('Saved recording segment and continuing recording…');
+            startHostRecorder();
+          } else if (res.error) {
+            setHostNotice(`Recording segment save failed: ${res.error}`);
+          }
+        });
+      },
     });
     roomRecorderRef.current = recorder;
-    recorder.start();
+    const started = recorder.start();
+    if (started) {
+      recorder.updateSources({
+        cameraStream: cameraOnRef.current ? localStreamRef.current : null,
+        screenStream: screenSharingRef.current ? screenStreamRef.current : null,
+        audioStreams: [localStreamRef.current, screenStreamRef.current],
+        participantNames: participantsRef.current.map((p) => p.name),
+      });
+    }
+    return started;
+  }, [config.title, config.topic, currentUser.name, uploadAndSaveRecording]);
+
+  useEffect(() => {
+    if (!isRoomHost || !RoomRecorder.isSupported()) return;
+    startHostRecorder();
     return () => {
-      void recorder.stop();
-      if (roomRecorderRef.current === recorder) {
-        roomRecorderRef.current = null;
+      const current = roomRecorderRef.current;
+      roomRecorderRef.current = null;
+      if (current) {
+        void current.stop();
       }
     };
-  }, [isRoomHost, config.roomId, config.title, config.topic, currentUser.name]);
+  }, [isRoomHost, config.roomId, startHostRecorder]);
 
   useEffect(() => {
     roomRecorderRef.current?.updateSources({
@@ -305,68 +375,46 @@ export function LiveVideoRoom({
 
   const handleToggleRecording = async () => {
     if (isRecording && roomRecorderRef.current) {
-      await roomRecorderRef.current.stop();
-      setHostNotice('Session recording stopped.');
+      const activeRecorder = roomRecorderRef.current;
+      roomRecorderRef.current = null;
+      setHostNotice('Saving recording clip…');
+      const result = await activeRecorder.stop();
+      const res = await uploadAndSaveRecording(result);
+      if (res.saved) {
+        setHostNotice('Recording stopped and saved to Session Recordings.');
+      } else if (res.error) {
+        setHostNotice(`Could not save recording: ${res.error}`);
+      } else {
+        setHostNotice('Session recording stopped.');
+      }
       return;
     }
     if (!RoomRecorder.isSupported()) {
       setHostNotice('Recording is not supported in this browser.');
       return;
     }
-    const recorder =
-      roomRecorderRef.current ??
-      new RoomRecorder({
-        title: config.title,
-        topic: config.topic,
-        hostName: currentUser.name,
-        onStatusChange: setIsRecording,
-      });
-    roomRecorderRef.current = recorder;
-    if (recorder.start()) {
-      recorder.updateSources({
-        cameraStream: cameraOn ? localStream : null,
-        screenStream: screenSharing ? screenStream : null,
-        audioStreams: [localStream, screenStream, ...Object.values(remoteStreams)],
-        participantNames: participants.map((p) => p.name),
-      });
+    if (startHostRecorder()) {
       setHostNotice('Session recording started.');
     }
   };
 
-  const handleEndSessionForAll = async () => {
+  const handleHostLeaveOrEnd = async (shouldEndSession: boolean) => {
     if (endingSession) return;
     setEndingSession(true);
+    let saveResult: { saved: boolean; error?: string } = {
+      saved: recordingSavedRef.current,
+    };
     try {
       const recorder = roomRecorderRef.current;
       if (recorder) {
-        const result = await recorder.stop();
         roomRecorderRef.current = null;
-        if (result && result.blob.size >= 1024) {
-          const safeSlug =
-            config.title
-              .toLowerCase()
-              .replace(/[^a-z0-9-_]+/g, '-')
-              .replace(/^-|-$/g, '') || 'session';
-          const file = new File([result.blob], `${safeSlug}-${Date.now()}.webm`, {
-            type: result.mimeType || 'video/webm',
-          });
-          const uploaded = await uploadMediaFile(file, 'recording');
-          await apiRequest('/api/recordings', {
-            method: 'POST',
-            body: {
-              roomId: config.roomId,
-              sessionTitle: config.title,
-              topic: config.topic,
-              fileUrl: uploaded.url,
-              mimeType: uploaded.mimeType || result.mimeType || 'video/webm',
-              durationSeconds: result.durationSeconds,
-              sizeBytes: uploaded.sizeBytes || file.size,
-            },
-          });
-        }
+        const result = await recorder.stop();
+        const uploadedRes = await uploadAndSaveRecording(result);
+        saveResult = {
+          saved: recordingSavedRef.current || uploadedRes.saved,
+          error: uploadedRes.error,
+        };
       }
-    } catch {
-      // Ending the session always succeeds even if upload fails
     } finally {
       setEndingSession(false);
     }
@@ -376,7 +424,9 @@ export function LiveVideoRoom({
       rating: !isRoomHost ? rating : undefined,
       reviewComment: reviewComment.trim() || undefined,
       personalNotes: personalNotes.trim() || undefined,
-      endSession: true,
+      endSession: shouldEndSession,
+      recordingSaved: saveResult.saved,
+      recordingError: saveResult.error,
     });
   };
 
@@ -2704,16 +2754,10 @@ export function LiveVideoRoom({
                 <button
                   type="button"
                   disabled={endingSession}
-                  onClick={() =>
-                    onLeave({
-                      markCompleted,
-                      personalNotes: personalNotes.trim() || undefined,
-                      endSession: false,
-                    })
-                  }
+                  onClick={() => void handleHostLeaveOrEnd(false)}
                   className="min-h-[40px] rounded-xl border border-white/20 bg-white/[0.05] px-4 text-xs font-semibold text-white hover:border-[#00D9FF]/60 disabled:opacity-50 cursor-pointer"
                 >
-                  Leave only
+                  {endingSession ? 'Saving recording…' : 'Leave only'}
                 </button>
               )}
               <button
@@ -2721,7 +2765,7 @@ export function LiveVideoRoom({
                 disabled={endingSession}
                 onClick={() => {
                   if (isRoomHost) {
-                    void handleEndSessionForAll();
+                    void handleHostLeaveOrEnd(true);
                     return;
                   }
                   onLeave({
