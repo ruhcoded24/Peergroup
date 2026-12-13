@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   CheckCircle2,
   Loader2,
@@ -15,6 +15,9 @@ interface PrivacySettings {
   allowDirectMessages: boolean;
   emailReminders: boolean;
   showOnlineStatus: boolean;
+  readReceipts?: boolean;
+  browserNotifications?: boolean;
+  muteMessageNotifications?: boolean;
 }
 
 interface AccountSettingsModalProps {
@@ -38,8 +41,21 @@ export function AccountSettingsModal({
   onEmailVerified,
   onDeleteAccount,
 }: AccountSettingsModalProps) {
-  const [settings, setSettings] = useState<PrivacySettings>(privacySettings);
+  const normalizePrivacy = (raw: PrivacySettings): PrivacySettings => ({
+    ...raw,
+    readReceipts: raw.readReceipts ?? true,
+    browserNotifications: raw.browserNotifications ?? true,
+    muteMessageNotifications: raw.muteMessageNotifications ?? false,
+  });
+
+  const [settings, setSettings] = useState<PrivacySettings>(() =>
+    normalizePrivacy(privacySettings)
+  );
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setSettings(normalizePrivacy(privacySettings));
+  }, [privacySettings]);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -55,13 +71,27 @@ export function AccountSettingsModal({
   if (!isOpen) return null;
 
   const handleToggle = async (key: keyof PrivacySettings) => {
-    const next = { ...settings, [key]: !settings[key] };
+    const nextValue = !Boolean(settings[key]);
+    if (
+      key === 'browserNotifications' &&
+      nextValue &&
+      typeof window !== 'undefined' &&
+      'Notification' in window &&
+      Notification.permission === 'default'
+    ) {
+      try {
+        await Notification.requestPermission();
+      } catch {
+        // Ignore browser permission rejection
+      }
+    }
+    const next = { ...settings, [key]: nextValue };
     setSettings(next);
     setSaving(true);
     setError(null);
     try {
       await onUpdatePrivacy(next);
-      setStatusMessage('Privacy preferences saved.');
+      setStatusMessage('Privacy & notification preferences saved.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save settings.');
     } finally {
@@ -265,6 +295,21 @@ export function AccountSettingsModal({
                 label: 'Show active presence in live rooms',
                 desc: 'Display your name in live session and study room participant lists.',
               },
+              {
+                key: 'readReceipts',
+                label: 'Send blue tick read receipts',
+                desc: 'Let peers see two blue ticks when you open their direct messages (disabling hides both ways).',
+              },
+              {
+                key: 'browserNotifications',
+                label: 'Browser desktop notifications',
+                desc: 'Show native browser alerts for new messages, replies, mentions, and invites.',
+              },
+              {
+                key: 'muteMessageNotifications',
+                label: 'Mute direct message alerts',
+                desc: 'Silence new direct-message notification popups while keeping your inbox updated.',
+              },
             ] as const
           ).map((item) => (
             <label
@@ -277,7 +322,7 @@ export function AccountSettingsModal({
               </div>
               <input
                 type="checkbox"
-                checked={settings[item.key]}
+                checked={Boolean(settings[item.key])}
                 onChange={() => handleToggle(item.key)}
                 className="mt-1 h-4 w-4 accent-[#00D9FF]"
               />

@@ -35,6 +35,9 @@ export const users = pgTable('users', {
       allowDirectMessages: boolean;
       emailReminders: boolean;
       showOnlineStatus: boolean;
+      readReceipts?: boolean;
+      browserNotifications?: boolean;
+      muteMessageNotifications?: boolean;
     }>()
     .notNull()
     .default({
@@ -42,6 +45,9 @@ export const users = pgTable('users', {
       allowDirectMessages: true,
       emailReminders: true,
       showOnlineStatus: true,
+      readReceipts: true,
+      browserNotifications: true,
+      muteMessageNotifications: false,
     }),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
@@ -255,7 +261,7 @@ export const payments = pgTable('payments', {
 // 9. Messages (Direct 1-on-1 messages, session chat, study room chat)
 export const messages = pgTable('messages', {
   id: text('id').primaryKey(),
-  channelType: text('channel_type').notNull(), // 'dm' | 'session' | 'study-room'
+  channelType: text('channel_type').notNull(), // 'dm' | 'session' | 'study-room' | 'group'
   channelId: text('channel_id').notNull(),
   senderUserId: text('sender_user_id')
     .notNull()
@@ -267,7 +273,14 @@ export const messages = pgTable('messages', {
   senderPhotoUrl: text('sender_photo_url').notNull().default(''),
   body: text('body').notNull(),
   attachmentUrl: text('attachment_url'),
+  attachmentType: text('attachment_type'),
+  replyToMessageId: text('reply_to_message_id'),
+  status: text('status').notNull().default('sent'), // 'sent' | 'delivered' | 'read'
+  deliveredAt: timestamp('delivered_at'),
   readAt: timestamp('read_at'),
+  deletedAt: timestamp('deleted_at'),
+  deletedForEveryone: boolean('deleted_for_everyone').notNull().default(false),
+  deletedForUserIds: jsonb('deleted_for_user_ids').$type<string[]>().notNull().default([]),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 });
 
@@ -277,8 +290,12 @@ export const notifications = pgTable('notifications', {
   userId: text('user_id')
     .notNull()
     .references(() => users.id, { onDelete: 'cascade' }),
+  type: text('type').notNull().default('message'), // 'message' | 'reply' | 'mention' | 'session' | 'connection'
   category: text('category').notNull(),
+  conversationId: text('conversation_id'),
+  messageId: text('message_id'),
   title: text('title').notNull(),
+  preview: text('preview'),
   text: text('text').notNull(),
   emailDispatched: boolean('email_dispatched').notNull().default(false),
   read: boolean('read').notNull().default(false),

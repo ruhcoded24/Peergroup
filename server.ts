@@ -35,6 +35,7 @@ import {
   skills,
   studyRoomMembers,
   studyRooms,
+  uploadedFiles,
   users,
 } from './src/db/schema.ts';
 import {
@@ -50,14 +51,17 @@ import {
 } from './src/middleware/auth.ts';
 import {
   canAccessGroupAction,
+  canDeleteMessage,
   canUpdatePrivateBookingStatus,
   createRateLimiter,
+  detectMessageAttachmentType,
   EMAIL_VERIFY_TTL_MS,
   generateOpaqueToken,
   hashOneTimeCode,
   hashPassword,
   isInitialAdminEmail,
   isSafeMediaUrl,
+  mapNotificationCategoryToType,
   MAX_RECORDING_BYTES,
   MAX_UPLOAD_BYTES,
   normalizeExternalProfileUrl,
@@ -165,29 +169,50 @@ async function createAndPushNotification(
   realtime: ReturnType<typeof attachRealtimeServer>,
   params: {
     userId: string;
+    type?: 'message' | 'reply' | 'mention' | 'session' | 'connection';
     category: string;
+    conversationId?: string;
+    messageId?: string;
     title: string;
+    preview?: string;
     text: string;
     emailDispatched?: boolean;
   }
 ) {
   const id = `notif-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+  const now = new Date();
+  const notifType = mapNotificationCategoryToType(params.category, params.type);
+  const cleanTitle = sanitizeText(params.title, 120);
+  const cleanText = sanitizeText(params.text, 500);
+  const cleanPreview = sanitizeText(params.preview ?? params.text, 200);
+
   await db.insert(notifications).values({
     id,
     userId: params.userId,
+    type: notifType,
     category: params.category,
-    title: sanitizeText(params.title, 120),
-    text: sanitizeText(params.text, 500),
+    conversationId: params.conversationId ?? null,
+    messageId: params.messageId ?? null,
+    title: cleanTitle,
+    preview: cleanPreview,
+    text: cleanText,
     emailDispatched: Boolean(params.emailDispatched),
     read: false,
   });
   realtime.pushNotificationToUser(params.userId, {
     id,
+    recipientId: params.userId,
+    type: notifType,
     category: params.category,
-    title: params.title,
-    text: params.text,
+    conversationId: params.conversationId ?? null,
+    messageId: params.messageId ?? null,
+    title: cleanTitle,
+    preview: cleanPreview,
+    text: cleanText,
     timestamp: 'Just now',
     read: false,
+    isRead: false,
+    createdAt: now.toISOString(),
   });
 }
 
@@ -217,7 +242,39 @@ async function startServer() {
   app.set('trust proxy', 1);
 
   const httpServer = http.createServer(app);
-  const realtime = attachRealtimeServer(httpServer);
+  const realtime = attachRealtimeServer(httpServer, {
+    onUserOnline: async (onlineUid) => {
+      try {
+        const now = new Date();
+        const deliveredRows = await db
+          .update(messages)
+          .set({ status: 'delivered', deliveredAt: now })
+          .where(
+            and(
+              eq(messages.channelType, 'dm'),
+              eq(messages.recipientUserId, onlineUid),
+              eq(messages.status, 'sent'),
+              isNull(messages.deliveredAt)
+            )
+          )
+          .returning({
+            id: messages.id,
+            channelId: messages.channelId,
+            senderUserId: messages.senderUserId,
+          });
+        for (const row of deliveredRows) {
+          realtime.pushMessageStatus(row.senderUserId, {
+            messageId: row.id,
+            conversationId: row.channelId,
+            status: 'delivered',
+            deliveredAt: now.toISOString(),
+          });
+        }
+      } catch {
+        // Ignore transient startup/offline delivery catch-up errors
+      }
+    },
+  });
 
   // Basic security headers (iFrame-compatible for AI Studio preview)
   app.use((_req, res, next) => {
@@ -821,6 +878,9 @@ async function startServer() {
         allowDirectMessages: z.boolean(),
         emailReminders: z.boolean(),
         showOnlineStatus: z.boolean(),
+        readReceipts: z.boolean().optional().default(true),
+        browserNotifications: z.boolean().optional().default(true),
+        muteMessageNotifications: z.boolean().optional().default(false),
       })
       .optional(),
   });
@@ -2560,15 +2620,63 @@ async function startServer() {
       return;
     }
 
-    const [senderProf] = await db
-      .select()
-      .from(peerProfiles)
-      .where(eq(peerProfiles.userId, uid))
-      .limit(1);
-
     const channelId = [uid, recipientUserId].sort().join('__');
+    const replyToMessageIdRaw =
+      typeof req.body?.replyToMessageId === 'string'
+        ? req.body.replyToMessageId.trim()
+        : undefined;
+    let verifiedReplyId: string | null = null;
+    if (replyToMessageIdRaw) {
+      const [parentMsg] = await db
+        .select({ id: messages.id })
+        .from(messages)
+        .where(
+          and(
+            eq(messages.id, replyToMessageIdRaw),
+            eq(messages.channelType, 'dm'),
+            eq(messages.channelId, channelId)
+          )
+        )
+        .limit(1);
+      if (parentMsg) {
+        verifiedReplyId = parentMsg.id;
+      }
+    }
+
+    const [senderProf, recipientProf, muteRow] = await Promise.all([
+      db
+        .select()
+        .from(peerProfiles)
+        .where(eq(peerProfiles.userId, uid))
+        .limit(1)
+        .then((r) => r[0]),
+      db
+        .select({ name: peerProfiles.name })
+        .from(peerProfiles)
+        .where(eq(peerProfiles.userId, recipientUserId))
+        .limit(1)
+        .then((r) => r[0]),
+      db
+        .select({ id: peerRelationships.id })
+        .from(peerRelationships)
+        .where(
+          and(
+            eq(peerRelationships.relationType, 'mute'),
+            eq(peerRelationships.actorUserId, recipientUserId),
+            eq(peerRelationships.targetUserId, uid)
+          )
+        )
+        .limit(1)
+        .then((r) => r[0]),
+    ]);
+
     const id = `dm-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
     const now = new Date();
+    const messageBody = body || 'Shared an attachment';
+    const attachmentType = detectMessageAttachmentType(attachmentUrl, messageBody);
+    const recipientOnline = realtime.isUserOnline(recipientUserId);
+    const deliveryStatus = recipientOnline ? 'delivered' : 'sent';
+    const deliveredAt = recipientOnline ? now : null;
 
     await db.insert(messages).values({
       id,
@@ -2578,31 +2686,72 @@ async function startServer() {
       recipientUserId,
       senderName: senderProf?.name || 'Peer',
       senderPhotoUrl: senderProf?.photoUrl || '',
-      body: body || 'Shared an attachment',
+      body: messageBody,
       attachmentUrl: attachmentUrl || null,
+      attachmentType: attachmentType ?? null,
+      replyToMessageId: verifiedReplyId,
+      status: deliveryStatus,
+      deliveredAt,
     });
 
     const payload = {
       id,
+      conversationId: channelId,
       channelId,
       senderId: uid,
       recipientId: recipientUserId,
       senderName: senderProf?.name || 'Peer',
       senderPhotoUrl: senderProf?.photoUrl || '',
-      body: body || 'Shared an attachment',
+      content: messageBody,
+      body: messageBody,
       attachmentUrl,
-      readAt: null,
+      attachmentType,
+      replyToMessageId: verifiedReplyId ?? undefined,
+      status: deliveryStatus as 'sent' | 'delivered',
       createdAt: now.toISOString(),
+      deliveredAt: deliveredAt ? deliveredAt.toISOString() : null,
+      readAt: null,
+      deletedAt: null,
+      deletedForEveryone: false,
       timeLabel: 'Just now',
     };
 
     realtime.pushDirectMessage(recipientUserId, uid, payload);
-    await createAndPushNotification(realtime, {
-      userId: recipientUserId,
-      category: 'new-message',
-      title: `Message from ${senderProf?.name || 'Peer'}`,
-      text: body.slice(0, 120) || 'Sent an attachment',
-    });
+
+    const recipientMuted =
+      Boolean(muteRow) ||
+      recipient.privacySettings?.muteMessageNotifications === true;
+    if (recipientUserId !== uid && !recipientMuted) {
+      const lowerBody = messageBody.toLowerCase();
+      const recipientFirst = (recipientProf?.name || '').split(' ')[0]?.toLowerCase() || '';
+      const isMention =
+        Boolean(recipientFirst && lowerBody.includes(`@${recipientFirst}`)) ||
+        /@everyone|@peer/i.test(messageBody);
+      const notifType = verifiedReplyId
+        ? 'reply'
+        : isMention
+        ? 'mention'
+        : 'message';
+      const notifTitle = verifiedReplyId
+        ? `Reply from ${senderProf?.name || 'Peer'}`
+        : isMention
+        ? `Mention from ${senderProf?.name || 'Peer'}`
+        : attachmentUrl
+        ? `${senderProf?.name || 'Peer'} sent ${attachmentType === 'image' ? 'an image' : 'a file'}`
+        : `Message from ${senderProf?.name || 'Peer'}`;
+      const previewText = messageBody.slice(0, 140) || 'Sent an attachment';
+
+      await createAndPushNotification(realtime, {
+        userId: recipientUserId,
+        type: notifType,
+        category: verifiedReplyId ? 'discussion-reply' : 'new-message',
+        conversationId: channelId,
+        messageId: id,
+        title: notifTitle,
+        preview: previewText,
+        text: previewText,
+      });
+    }
 
     res.status(201).json({ ok: true, message: payload });
   });
@@ -2615,9 +2764,31 @@ async function startServer() {
       return;
     }
 
+    const channelId = [uid, peerId].sort().join('__');
+    const now = new Date();
+
+    const [readerRow, senderRow] = await Promise.all([
+      db
+        .select({ privacySettings: users.privacySettings })
+        .from(users)
+        .where(eq(users.id, uid))
+        .limit(1)
+        .then((r) => r[0]),
+      db
+        .select({ privacySettings: users.privacySettings })
+        .from(users)
+        .where(eq(users.id, peerId))
+        .limit(1)
+        .then((r) => r[0]),
+    ]);
+
     await db
       .update(messages)
-      .set({ readAt: new Date() })
+      .set({
+        status: 'read',
+        deliveredAt: sql`COALESCE(${messages.deliveredAt}, ${now})`,
+        readAt: now,
+      })
       .where(
         and(
           eq(messages.channelType, 'dm'),
@@ -2627,18 +2798,147 @@ async function startServer() {
         )
       );
 
-    realtime.pushMessagesRead(peerId, uid);
-    res.json({ ok: true });
+    await db
+      .update(notifications)
+      .set({ read: true })
+      .where(
+        and(
+          eq(notifications.userId, uid),
+          eq(notifications.conversationId, channelId),
+          eq(notifications.read, false)
+        )
+      );
+
+    realtime.pushNotificationsSync(uid, { conversationId: channelId });
+
+    const exposeReceipt =
+      readerRow?.privacySettings?.readReceipts !== false &&
+      senderRow?.privacySettings?.readReceipts !== false;
+    if (exposeReceipt) {
+      realtime.pushMessagesRead(peerId, uid, channelId);
+    }
+    res.json({ ok: true, receiptSent: exposeReceipt });
+  });
+
+  app.delete('/api/messages/:id', requireAuth, async (req, res) => {
+    const uid = req.authUser!.id;
+    const messageId = req.params.id;
+    const scopeRaw = req.body?.scope ?? req.query?.scope ?? 'everyone';
+    const scope = scopeRaw === 'me' ? 'me' : 'everyone';
+
+    const [msg] = await db
+      .select()
+      .from(messages)
+      .where(eq(messages.id, messageId))
+      .limit(1);
+
+    if (!msg) {
+      res.status(404).json({ error: 'Message not found.' });
+      return;
+    }
+
+    let isGroupModerator = false;
+    if (msg.channelType === 'group') {
+      isGroupModerator = await isCommunityAdmin(msg.channelId, uid, req.authUser!.role);
+    } else if (msg.channelType === 'session') {
+      const [sRow] = await db
+        .select({ hostUserId: sessions.hostUserId })
+        .from(sessions)
+        .where(eq(sessions.id, msg.channelId))
+        .limit(1);
+      isGroupModerator = sRow?.hostUserId === uid || req.authUser!.role === 'admin';
+    } else if (msg.channelType === 'study-room') {
+      const [rRow] = await db
+        .select({ hostUserId: studyRooms.hostUserId })
+        .from(studyRooms)
+        .where(eq(studyRooms.id, msg.channelId))
+        .limit(1);
+      isGroupModerator = rRow?.hostUserId === uid || req.authUser!.role === 'admin';
+    }
+
+    const perm = canDeleteMessage({
+      actorUserId: uid,
+      actorRole: req.authUser!.role,
+      senderUserId: msg.senderUserId,
+      channelType: msg.channelType,
+      scope,
+      createdAtMs: msg.createdAt.getTime(),
+      isGroupModerator,
+    });
+
+    if (!perm.allowed) {
+      res.status(perm.statusCode || 403).json({ error: perm.error });
+      return;
+    }
+
+    if (scope === 'me') {
+      const nextHidden = Array.from(new Set([...(msg.deletedForUserIds ?? []), uid]));
+      await db
+        .update(messages)
+        .set({ deletedForUserIds: nextHidden })
+        .where(eq(messages.id, msg.id));
+
+      if (msg.channelType === 'dm') {
+        realtime.pushMessagesDeleted([uid], {
+          messageId: msg.id,
+          conversationId: msg.channelId,
+          channelType: msg.channelType,
+          scope: 'me',
+        });
+      }
+      res.json({ ok: true, scope: 'me' });
+      return;
+    }
+
+    const now = new Date();
+    await db
+      .update(messages)
+      .set({
+        deletedForEveryone: true,
+        deletedAt: now,
+      })
+      .where(eq(messages.id, msg.id));
+
+    if (msg.channelType === 'dm') {
+      realtime.pushMessagesDeleted([msg.senderUserId, msg.recipientUserId || ''], {
+        messageId: msg.id,
+        conversationId: msg.channelId,
+        channelType: msg.channelType,
+        scope: 'everyone',
+        deletedAt: now.toISOString(),
+      });
+    } else {
+      realtime.broadcastRoomEvent(msg.channelId, {
+        type: 'room:message-deleted',
+        roomId: msg.channelId,
+        messageId: msg.id,
+        deletedAt: now.toISOString(),
+      });
+    }
+
+    res.json({ ok: true, scope: 'everyone', deletedAt: now.toISOString() });
   });
 
   // -------------------------------------------------------------------------
   // 10. Notifications, Goals, Reviews & Relationships
   // -------------------------------------------------------------------------
-  app.post('/api/notifications/read-all', requireAuth, async (req, res) => {
+  app.post('/api/notifications/:id/read', requireAuth, async (req, res) => {
+    const uid = req.authUser!.id;
     await db
       .update(notifications)
       .set({ read: true })
-      .where(eq(notifications.userId, req.authUser!.id));
+      .where(and(eq(notifications.id, req.params.id), eq(notifications.userId, uid)));
+    realtime.pushNotificationsSync(uid, { notificationId: req.params.id });
+    res.json({ ok: true });
+  });
+
+  app.post('/api/notifications/read-all', requireAuth, async (req, res) => {
+    const uid = req.authUser!.id;
+    await db
+      .update(notifications)
+      .set({ read: true })
+      .where(eq(notifications.userId, uid));
+    realtime.pushNotificationsSync(uid, { allRead: true });
     res.json({ ok: true });
   });
 
@@ -4165,11 +4465,24 @@ async function startServer() {
       }
 
       const kindRaw = String(req.body?.kind || 'attachment');
-      const kind = (['avatar', 'cover', 'resource', 'attachment', 'certificate', 'recording'].includes(
-        kindRaw
-      )
+      const kind = ([
+        'avatar',
+        'cover',
+        'resource',
+        'attachment',
+        'dm-attachment',
+        'certificate',
+        'recording',
+      ].includes(kindRaw)
         ? kindRaw
-        : 'attachment') as 'avatar' | 'cover' | 'resource' | 'attachment' | 'certificate' | 'recording';
+        : 'attachment') as
+        | 'avatar'
+        | 'cover'
+        | 'resource'
+        | 'attachment'
+        | 'dm-attachment'
+        | 'certificate'
+        | 'recording';
 
       const check = validateUploadFile({
         kind,
@@ -4214,12 +4527,60 @@ async function startServer() {
     }
   );
 
-  app.get('/uploads/:filename', async (req, res) => {
+  app.get('/uploads/:filename', optionalAuth, async (req, res) => {
     const safePath = resolveConfinedPath(UPLOADS_DIR, req.params.filename);
     if (!safePath) {
       res.status(400).json({ error: 'Invalid file path.' });
       return;
     }
+
+    const isDmAttachment = req.params.filename.startsWith('dm-attachment-');
+    if (isDmAttachment) {
+      if (!req.authUser) {
+        res.status(401).json({ error: 'Authentication required to view DM attachments.' });
+        return;
+      }
+      const uploadUrl = `/uploads/${req.params.filename}`;
+      const [dmRef] = await db
+        .select({
+          senderUserId: messages.senderUserId,
+          recipientUserId: messages.recipientUserId,
+          deletedForEveryone: messages.deletedForEveryone,
+        })
+        .from(messages)
+        .where(and(eq(messages.channelType, 'dm'), eq(messages.attachmentUrl, uploadUrl)))
+        .limit(1);
+
+      if (dmRef) {
+        if (dmRef.deletedForEveryone) {
+          res.status(404).json({ error: 'Attachment was deleted.' });
+          return;
+        }
+        if (
+          req.authUser.id !== dmRef.senderUserId &&
+          req.authUser.id !== dmRef.recipientUserId &&
+          req.authUser.role !== 'admin'
+        ) {
+          res.status(403).json({ error: 'Not authorized to access this DM attachment.' });
+          return;
+        }
+      } else {
+        const [meta] = await db
+          .select({ uploaderUserId: uploadedFiles.uploaderUserId })
+          .from(uploadedFiles)
+          .where(eq(uploadedFiles.filename, req.params.filename))
+          .limit(1);
+        if (
+          meta &&
+          meta.uploaderUserId !== req.authUser.id &&
+          req.authUser.role !== 'admin'
+        ) {
+          res.status(403).json({ error: 'Not authorized to access this attachment.' });
+          return;
+        }
+      }
+    }
+
     try {
       const found = await loadUploadedFile({
         uploadsDir: UPLOADS_DIR,
@@ -4230,7 +4591,10 @@ async function startServer() {
         return;
       }
       res.setHeader('X-Content-Type-Options', 'nosniff');
-      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      res.setHeader(
+        'Cache-Control',
+        isDmAttachment ? 'private, no-store' : 'public, max-age=31536000, immutable'
+      );
       const ext = path.extname(req.params.filename).toLowerCase();
       if (ext === '.txt' || ext === '.md') {
         res.setHeader('Content-Disposition', 'attachment');

@@ -188,7 +188,14 @@ export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
 export const MAX_RECORDING_BYTES = 50 * 1024 * 1024; // 50 MB
 
 export function validateUploadFile(params: {
-  kind: 'avatar' | 'cover' | 'resource' | 'attachment' | 'certificate' | 'recording';
+  kind:
+    | 'avatar'
+    | 'cover'
+    | 'resource'
+    | 'attachment'
+    | 'dm-attachment'
+    | 'certificate'
+    | 'recording';
   mimeType: string;
   sizeBytes: number;
   originalName: string;
@@ -503,4 +510,108 @@ export function verifyOneTimeCode(
   } catch {
     return false;
   }
+}
+
+export const DELETE_FOR_EVERYONE_WINDOW_MS = Math.max(
+  60_000,
+  (Number(process.env.MESSAGE_DELETE_WINDOW_MINUTES) || 15) * 60_000
+);
+
+export function canDeleteMessage(params: {
+  actorUserId: string;
+  actorRole: 'peer' | 'admin';
+  senderUserId: string;
+  channelType: string;
+  scope: 'me' | 'everyone';
+  createdAtMs: number;
+  nowMs?: number;
+  windowMs?: number;
+  isGroupModerator?: boolean;
+}): { allowed: boolean; statusCode?: number; error?: string } {
+  const now = params.nowMs ?? Date.now();
+  const windowMs = params.windowMs ?? DELETE_FOR_EVERYONE_WINDOW_MS;
+  const isSender = params.actorUserId === params.senderUserId;
+  const isGroupChannel =
+    params.channelType === 'group' ||
+    params.channelType === 'study-room' ||
+    params.channelType === 'session';
+  const canModerate =
+    isGroupChannel && (Boolean(params.isGroupModerator) || params.actorRole === 'admin');
+
+  if (params.scope === 'me') {
+    if (!isSender) {
+      return {
+        allowed: false,
+        statusCode: 403,
+        error: 'You can only delete your own messages.',
+      };
+    }
+    return { allowed: true };
+  }
+
+  // scope === 'everyone'
+  if (!isSender && !canModerate) {
+    return {
+      allowed: false,
+      statusCode: 403,
+      error: isGroupChannel
+        ? 'Only the message sender or authorized community moderators can delete this message for everyone.'
+        : 'You cannot delete another peer’s message.',
+    };
+  }
+
+  if (isSender && !canModerate && now - params.createdAtMs > windowMs) {
+    const minutes = Math.max(1, Math.round(windowMs / 60_000));
+    return {
+      allowed: false,
+      statusCode: 400,
+      error: `Delete for everyone is only available within ${minutes} minutes of sending.`,
+    };
+  }
+
+  return { allowed: true };
+}
+
+export function detectMessageAttachmentType(
+  attachmentUrl?: string | null,
+  body?: string | null
+): 'image' | 'file' | 'link' | undefined {
+  if (attachmentUrl) {
+    const clean = attachmentUrl.split('?')[0].toLowerCase();
+    if (
+      clean.endsWith('.jpg') ||
+      clean.endsWith('.jpeg') ||
+      clean.endsWith('.png') ||
+      clean.endsWith('.webp') ||
+      clean.endsWith('.gif')
+    ) {
+      return 'image';
+    }
+    return 'file';
+  }
+  if (body && /https?:\/\/\S+/i.test(body)) {
+    return 'link';
+  }
+  return undefined;
+}
+
+export function mapNotificationCategoryToType(
+  category: string,
+  explicitType?: string | null
+): 'message' | 'reply' | 'mention' | 'session' | 'connection' {
+  if (
+    explicitType === 'message' ||
+    explicitType === 'reply' ||
+    explicitType === 'mention' ||
+    explicitType === 'session' ||
+    explicitType === 'connection'
+  ) {
+    return explicitType;
+  }
+  if (category === 'discussion-reply') return 'reply';
+  if (category === 'new-message') return 'message';
+  if (category === 'join-request' || category === 'new-follower' || category === 'new-match') {
+    return 'connection';
+  }
+  return 'session';
 }

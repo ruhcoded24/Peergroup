@@ -1,20 +1,38 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from 'react';
+import {
+  AlertCircle,
   Ban,
   Check,
   CheckCheck,
+  Clock,
+  Copy,
   Flag,
   Loader2,
   MessageSquare,
+  MoreVertical,
   Paperclip,
+  Reply,
+  RotateCcw,
   Send,
+  Trash2,
   VolumeX,
+  WifiOff,
+  X,
 } from 'lucide-react';
 import type { PeerUserProfile } from '../utils/phase2';
 import type { DirectMessageItem } from '../server/bootstrap';
 import { uploadMediaFile } from '../services/apiClient';
 import { realtimeClient } from '../services/realtimeClient';
 import { PeerAvatar } from './PeerAvatar';
+
+const DELETE_FOR_EVERYONE_WINDOW_MS = 15 * 60 * 1000;
 
 interface MessagesViewProps {
   currentUser: PeerUserProfile;
@@ -25,16 +43,27 @@ interface MessagesViewProps {
   onlinePeerIds?: readonly string[];
   blockedPeerIds?: readonly string[];
   mutedPeerIds?: readonly string[];
+  readReceiptsEnabled?: boolean;
   onSendMessage: (payload: {
     recipientUserId: string;
     body: string;
     attachmentUrl?: string;
+    replyToMessageId?: string;
+    retryTempId?: string;
   }) => Promise<void>;
+  onDeleteMessage?: (messageId: string, scope: 'me' | 'everyone') => Promise<void>;
   onMarkThreadRead: (peerId: string) => void;
   onSelectPeerProfile: (peerId: string) => void;
   onMutePeer?: (peer: PeerUserProfile) => void;
   onBlockPeer?: (peer: PeerUserProfile) => void;
   onReportPeer?: (peer: PeerUserProfile) => void;
+}
+
+function summarizeMessagePreview(msg: DirectMessageItem): string {
+  if (msg.deletedForEveryone) return 'This message was deleted';
+  if (msg.body) return msg.body.slice(0, 120);
+  if (msg.attachmentUrl) return 'Shared an attachment';
+  return 'Message';
 }
 
 export function MessagesView({
@@ -46,7 +75,9 @@ export function MessagesView({
   onlinePeerIds = [],
   blockedPeerIds = [],
   mutedPeerIds = [],
+  readReceiptsEnabled = true,
   onSendMessage,
+  onDeleteMessage,
   onMarkThreadRead,
   onSelectPeerProfile,
   onMutePeer,
@@ -63,9 +94,40 @@ export function MessagesView({
     url: string;
     name: string;
   } | null>(null);
+  const [replyTarget, setReplyTarget] = useState<DirectMessageItem | null>(null);
+  const [openMenuMessageId, setOpenMenuMessageId] = useState<string | null>(null);
+  const [deleteDialog, setDeleteDialog] = useState<{
+    message: DirectMessageItem;
+    scope: 'me' | 'everyone';
+  } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
+  const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null);
+  const [firstUnreadIdForThread, setFirstUnreadIdForThread] = useState<string | null>(
+    null
+  );
+  const [isOffline, setIsOffline] = useState<boolean>(
+    typeof navigator !== 'undefined' ? !navigator.onLine : false
+  );
   const [error, setError] = useState<string | null>(null);
+
   const endRef = useRef<HTMLDivElement | null>(null);
+  const composerInputRef = useRef<HTMLInputElement | null>(null);
   const typingTimerRef = useRef<number | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+  const messageNodeMapRef = useRef<Map<string, HTMLDivElement>>(new Map());
+  const prevThreadPeerRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const onOnline = () => setIsOffline(false);
+    const onOffline = () => setIsOffline(true);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
 
   useEffect(() => {
     if (initialPeerId) {
@@ -78,6 +140,22 @@ export function MessagesView({
       setActivePeerId(peers[0].id);
     }
   }, [peers, activePeerId]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (deleteDialog) {
+          setDeleteDialog(null);
+        } else if (openMenuMessageId) {
+          setOpenMenuMessageId(null);
+        } else if (replyTarget) {
+          setReplyTarget(null);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [deleteDialog, openMenuMessageId, replyTarget]);
 
   const orderedPeers = useMemo(() => {
     return [...peers].sort((a, b) => {
@@ -116,14 +194,40 @@ export function MessagesView({
     return messages.filter((m) => m.channelId === expectedChannel);
   }, [messages, currentUser.id, activePeer]);
 
+  const threadMessageById = useMemo(
+    () => new Map(threadMessages.map((m) => [m.id, m])),
+    [threadMessages]
+  );
+
+  // Snapshot the first unread boundary on thread switch so the "New messages" divider remains visible
   useEffect(() => {
     if (!activePeer) return;
-    const hasUnread = threadMessages.some(
-      (m) => m.senderId === activePeer.id && !m.readAt
-    );
-    if (hasUnread) {
-      onMarkThreadRead(activePeer.id);
+    if (prevThreadPeerRef.current !== activePeer.id) {
+      prevThreadPeerRef.current = activePeer.id;
+      const firstUnread = threadMessages.find(
+        (m) => m.senderId === activePeer.id && !m.readAt && !m.deletedForEveryone
+      );
+      setFirstUnreadIdForThread(firstUnread?.id ?? null);
+      setReplyTarget(null);
+      setOpenMenuMessageId(null);
     }
+  }, [activePeer, threadMessages]);
+
+  // Mark messages read ONLY when conversation is actively viewed in a visible tab
+  useEffect(() => {
+    if (!activePeer) return;
+    const markIfVisible = () => {
+      if (document.visibilityState === 'hidden') return;
+      const hasUnread = threadMessages.some(
+        (m) => m.senderId === activePeer.id && !m.readAt
+      );
+      if (hasUnread) {
+        onMarkThreadRead(activePeer.id);
+      }
+    };
+    markIfVisible();
+    document.addEventListener('visibilitychange', markIfVisible);
+    return () => document.removeEventListener('visibilitychange', markIfVisible);
   }, [activePeer, threadMessages, onMarkThreadRead]);
 
   useEffect(() => {
@@ -156,7 +260,7 @@ export function MessagesView({
     setError(null);
     setUploading(true);
     try {
-      const uploaded = await uploadMediaFile(file, 'attachment');
+      const uploaded = await uploadMediaFile(file, 'dm-attachment');
       setPendingAttachment({ url: uploaded.url, name: uploaded.name });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not upload file.');
@@ -172,59 +276,196 @@ export function MessagesView({
     const trimmed = draft.trim();
     if (!trimmed && !pendingAttachment) return;
 
+    const sendBody = trimmed || `Shared file: ${pendingAttachment?.name}`;
+    const sendAttachmentUrl = pendingAttachment?.url;
+    const sendReplyId = replyTarget?.id;
+
     setError(null);
     setSending(true);
+    setDraft('');
+    setPendingAttachment(null);
+    setReplyTarget(null);
+    setFirstUnreadIdForThread(null);
+
     try {
       await onSendMessage({
         recipientUserId: activePeer.id,
-        body: trimmed || `Shared file: ${pendingAttachment?.name}`,
-        attachmentUrl: pendingAttachment?.url,
+        body: sendBody,
+        attachmentUrl: sendAttachmentUrl,
+        replyToMessageId: sendReplyId,
       });
-      setDraft('');
-      setPendingAttachment(null);
       realtimeClient.send({
         type: 'dm:typing',
         targetUserId: activePeer.id,
         isTyping: false,
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to send message.');
+      setError(
+        err instanceof Error
+          ? `${err.message} Use Retry on the message bubble to resend.`
+          : 'Failed to send message. Use Retry to resend.'
+      );
     } finally {
       setSending(false);
     }
   };
 
+  const handleRetryFailedMessage = async (failedMsg: DirectMessageItem) => {
+    if (!activePeer) return;
+    setError(null);
+    try {
+      await onSendMessage({
+        recipientUserId: failedMsg.recipientId || activePeer.id,
+        body: failedMsg.body,
+        attachmentUrl: failedMsg.attachmentUrl,
+        replyToMessageId: failedMsg.replyToMessageId,
+        retryTempId: failedMsg.id,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Retry failed.');
+    }
+  };
+
+  const handleCopyMessage = async (msg: DirectMessageItem) => {
+    const text = msg.deletedForEveryone
+      ? 'This message was deleted'
+      : msg.body || msg.attachmentUrl || '';
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedMessageId(msg.id);
+      window.setTimeout(() => setCopiedMessageId(null), 1600);
+    } catch {
+      // Clipboard blocked
+    } finally {
+      setOpenMenuMessageId(null);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteDialog || !onDeleteMessage) return;
+    setDeleting(true);
+    setError(null);
+    try {
+      await onDeleteMessage(deleteDialog.message.id, deleteDialog.scope);
+      setDeleteDialog(null);
+      setOpenMenuMessageId(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not delete message.');
+      setDeleteDialog(null);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const scrollToMessage = (messageId: string) => {
+    const el = messageNodeMapRef.current.get(messageId);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setHighlightedMessageId(messageId);
+    window.setTimeout(() => {
+      setHighlightedMessageId((curr) => (curr === messageId ? null : curr));
+    }, 1800);
+  };
+
+  const renderDeliveryTicks = (msg: DirectMessageItem) => {
+    const status =
+      msg.status || (msg.readAt ? 'read' : msg.deliveredAt ? 'delivered' : 'sent');
+
+    if (status === 'sending') {
+      return (
+        <span title="Sending" aria-label="Sending" className="inline-flex items-center">
+          <Clock className="h-3 w-3 text-[#64748B]" aria-hidden="true" />
+        </span>
+      );
+    }
+    if (status === 'failed') {
+      return (
+        <button
+          type="button"
+          onClick={() => void handleRetryFailedMessage(msg)}
+          aria-label="Failed to send. Retry"
+          title="Failed to send. Click to retry"
+          className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-[10px] font-semibold text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+        >
+          <AlertCircle className="h-3 w-3 text-rose-400" aria-hidden="true" />
+          <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />
+          <span>Retry</span>
+        </button>
+      );
+    }
+    if (status === 'read') {
+      return (
+        <span title="Read" aria-label="Read" className="inline-flex items-center">
+          <CheckCheck className="h-3.5 w-3.5 text-[#00D9FF]" aria-hidden="true" />
+        </span>
+      );
+    }
+    if (status === 'delivered') {
+      return (
+        <span title="Delivered" aria-label="Delivered" className="inline-flex items-center">
+          <CheckCheck className="h-3.5 w-3.5 text-[#94A3B8]" aria-hidden="true" />
+        </span>
+      );
+    }
+    return (
+      <span title="Sent" aria-label="Sent" className="inline-flex items-center">
+        <Check className="h-3.5 w-3.5 text-[#94A3B8]" aria-hidden="true" />
+      </span>
+    );
+  };
+
   return (
     <div className="space-y-5">
-      <div>
-        <p className="font-mono-num text-[11px] uppercase tracking-[0.18em] text-[#7DD3FC]">
-          Real-time peer inbox
-        </p>
-        <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
-          Direct messages
-        </h1>
-        <p className="mt-1 text-sm text-[#94A3B8]">
-          Coordinate study sessions, follow up on masterclasses, and share notes directly with peers.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <p className="font-mono-num text-[11px] uppercase tracking-[0.18em] text-[#7DD3FC]">
+            Real-time peer inbox
+          </p>
+          <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
+            Direct messages
+          </h1>
+          <p className="mt-1 text-sm text-[#94A3B8]">
+            Coordinate study sessions, follow up on masterclasses, and share notes directly with peers.
+          </p>
+        </div>
+
+        {!readReceiptsEnabled && (
+          <span className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-[11px] text-[#94A3B8]">
+            Read receipts off
+          </span>
+        )}
       </div>
 
-      <div className="grid grid-cols-1 overflow-hidden rounded-2xl border border-white/10 bg-[#071022]/85 lg:grid-cols-12 min-h-[540px]">
+      {isOffline && (
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-xl border border-amber-400/35 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-100"
+        >
+          <WifiOff className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
+          <span>You appear offline. Sent messages can be retried once reconnected.</span>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 overflow-hidden rounded-2xl border border-white/10 bg-[#071022]/85 lg:grid-cols-12 min-h-[560px]">
         {/* Peer Conversation List */}
         <aside className="border-b border-white/10 lg:col-span-4 lg:border-b-0 lg:border-r">
           <div className="border-b border-white/8 px-4 py-3 text-xs font-semibold uppercase tracking-[0.14em] text-[#7DD3FC]">
-            Peers ({peers.length})
+            Peers ({orderedPeers.length})
           </div>
-          <div className="max-h-[240px] divide-y divide-white/6 overflow-y-auto lg:max-h-[500px]">
+          <div className="max-h-[240px] divide-y divide-white/6 overflow-y-auto lg:max-h-[520px]">
             {orderedPeers.map((peer) => {
               const ch = [currentUser.id, peer.id].sort().join('__');
               const peerMsgs = messages.filter((m) => m.channelId === ch);
               const lastMsg = peerMsgs[peerMsgs.length - 1];
               const unreadCount = peerMsgs.filter(
-                (m) => m.senderId === peer.id && !m.readAt
+                (m) =>
+                  m.senderId === peer.id && !m.readAt && !m.deletedForEveryone
               ).length;
               const isSelected = activePeer?.id === peer.id;
               const online = isPeerOnline(peer.id);
               const peerBlocked = blockedPeerIds.includes(peer.id);
+              const peerMuted = mutedPeerIds.includes(peer.id);
 
               return (
                 <button
@@ -271,14 +512,25 @@ export function MessagesView({
                         : typingPeerIds.includes(peer.id)
                         ? 'Typing…'
                         : lastMsg
-                        ? lastMsg.body
+                        ? lastMsg.deletedForEveryone
+                          ? 'This message was deleted'
+                          : lastMsg.body
                         : peer.skillsToShare[0]
                         ? `Shares ${peer.skillsToShare[0]}`
                         : 'Start a conversation'}
                     </p>
                   </div>
+                  {peerMuted && unreadCount === 0 && (
+                    <VolumeX
+                      className="h-3.5 w-3.5 shrink-0 text-[#64748B]"
+                      aria-label="Muted conversation"
+                    />
+                  )}
                   {unreadCount > 0 && (
-                    <span className="font-mono-num flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#00D9FF] px-1.5 text-[10px] font-bold text-[#030712]">
+                    <span
+                      aria-label={`${unreadCount} unread messages`}
+                      className="font-mono-num flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#00D9FF] px-1.5 text-[10px] font-bold text-[#030712]"
+                    >
                       {unreadCount}
                     </span>
                   )}
@@ -341,7 +593,11 @@ export function MessagesView({
                     <button
                       type="button"
                       onClick={() => onMutePeer(activePeer)}
-                      aria-label={isActivePeerMuted ? `Unmute ${activePeer.name}` : `Mute ${activePeer.name}`}
+                      aria-label={
+                        isActivePeerMuted
+                          ? `Unmute ${activePeer.name}`
+                          : `Mute ${activePeer.name}`
+                      }
                       className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg border px-2.5 text-xs font-medium cursor-pointer ${
                         isActivePeerMuted
                           ? 'border-amber-400/40 bg-amber-500/15 text-amber-200'
@@ -358,7 +614,11 @@ export function MessagesView({
                     <button
                       type="button"
                       onClick={() => onBlockPeer(activePeer)}
-                      aria-label={isActivePeerBlocked ? `Unblock ${activePeer.name}` : `Block ${activePeer.name}`}
+                      aria-label={
+                        isActivePeerBlocked
+                          ? `Unblock ${activePeer.name}`
+                          : `Block ${activePeer.name}`
+                      }
                       className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg border px-2.5 text-xs font-medium cursor-pointer ${
                         isActivePeerBlocked
                           ? 'border-rose-400/40 bg-rose-500/15 text-rose-200'
@@ -394,7 +654,12 @@ export function MessagesView({
                 </div>
               )}
 
-              <div className="flex-1 space-y-3 overflow-y-auto p-5 max-h-[380px]">
+              <div
+                className="flex-1 space-y-3 overflow-y-auto p-5 max-h-[395px]"
+                onClick={() => {
+                  if (openMenuMessageId) setOpenMenuMessageId(null);
+                }}
+              >
                 {threadMessages.length === 0 ? (
                   <div className="flex h-full flex-col items-center justify-center py-12 text-center">
                     <MessageSquare
@@ -411,42 +676,287 @@ export function MessagesView({
                 ) : (
                   threadMessages.map((msg) => {
                     const isMine = msg.senderId === currentUser.id;
+                    const isDeleted = Boolean(msg.deletedForEveryone);
+                    const quotedParent = msg.replyToMessageId
+                      ? threadMessageById.get(msg.replyToMessageId)
+                      : undefined;
+                    const isHighlighted = highlightedMessageId === msg.id;
+                    const canDeleteForEveryone =
+                      isMine &&
+                      !isDeleted &&
+                      !msg.id.startsWith('local-') &&
+                      Date.now() - new Date(msg.createdAt).getTime() <=
+                        DELETE_FOR_EVERYONE_WINDOW_MS;
+                    const canDeleteForMe =
+                      isMine && !msg.id.startsWith('local-');
+                    const menuOpen = openMenuMessageId === msg.id;
+                    const showUnreadDivider = firstUnreadIdForThread === msg.id;
+
                     return (
-                      <div
-                        key={msg.id}
-                        className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}
-                      >
-                        <div
-                          className={`max-w-[82%] rounded-2xl px-4 py-2.5 text-xs leading-relaxed ${
-                            isMine
-                              ? 'bg-[#00D9FF]/18 border border-[#00D9FF]/35 text-white'
-                              : 'bg-[#030712]/80 border border-white/10 text-[#E2E8F0]'
-                          }`}
-                        >
-                          <p className="whitespace-pre-wrap break-words">{msg.body}</p>
-                          {msg.attachmentUrl && (
-                            <a
-                              href={msg.attachmentUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.05] px-2.5 py-1 text-[11px] font-medium text-[#7DD3FC] hover:text-white"
-                            >
-                              <Paperclip className="h-3 w-3" aria-hidden="true" />
-                              <span>View attachment</span>
-                            </a>
-                          )}
-                          <div className="mt-1 flex items-center justify-end gap-1 font-mono-num text-[10px] text-[#64748B]">
-                            <span>{msg.timeLabel}</span>
-                            {isMine &&
-                              (msg.readAt ? (
-                                <CheckCheck
-                                  className="h-3 w-3 text-[#00D9FF]"
-                                  aria-label="Read"
-                                />
-                              ) : (
-                                <Check className="h-3 w-3" aria-label="Sent" />
-                              ))}
+                      <div key={msg.id}>
+                        {showUnreadDivider && (
+                          <div
+                            role="separator"
+                            aria-label="New messages"
+                            className="my-3 flex items-center gap-3"
+                          >
+                            <div className="h-px flex-1 bg-[#00D9FF]/35" />
+                            <span className="rounded-full border border-[#00D9FF]/40 bg-[#00D9FF]/12 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#7DD3FC]">
+                              New messages
+                            </span>
+                            <div className="h-px flex-1 bg-[#00D9FF]/35" />
                           </div>
+                        )}
+
+                        <div
+                          ref={(node) => {
+                            if (node) messageNodeMapRef.current.set(msg.id, node);
+                            else messageNodeMapRef.current.delete(msg.id);
+                          }}
+                          className={`group relative flex items-end gap-1.5 ${
+                            isMine ? 'justify-end' : 'justify-start'
+                          }`}
+                          onTouchStart={() => {
+                            if (longPressTimerRef.current !== null) {
+                              window.clearTimeout(longPressTimerRef.current);
+                            }
+                            longPressTimerRef.current = window.setTimeout(() => {
+                              setOpenMenuMessageId(msg.id);
+                            }, 450);
+                          }}
+                          onTouchEnd={() => {
+                            if (longPressTimerRef.current !== null) {
+                              window.clearTimeout(longPressTimerRef.current);
+                              longPressTimerRef.current = null;
+                            }
+                          }}
+                          onTouchMove={() => {
+                            if (longPressTimerRef.current !== null) {
+                              window.clearTimeout(longPressTimerRef.current);
+                              longPressTimerRef.current = null;
+                            }
+                          }}
+                        >
+                          {/* Desktop Hover & Keyboard Action Trigger (left of own message) */}
+                          {isMine && !isDeleted && (
+                            <div className="relative flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setReplyTarget(msg);
+                                  setOpenMenuMessageId(null);
+                                  composerInputRef.current?.focus();
+                                }}
+                                aria-label="Reply to message"
+                                title="Reply"
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-[#050C1B] text-[#94A3B8] hover:border-[#00D9FF]/50 hover:text-white cursor-pointer"
+                              >
+                                <Reply className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setOpenMenuMessageId(menuOpen ? null : msg.id);
+                                }}
+                                aria-label="Message options"
+                                aria-expanded={menuOpen}
+                                title="Message options"
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-[#050C1B] text-[#94A3B8] hover:border-[#00D9FF]/50 hover:text-white cursor-pointer"
+                              >
+                                <MoreVertical className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                            </div>
+                          )}
+
+                          <div
+                            className={`relative max-w-[82%] rounded-2xl px-4 py-2.5 text-xs leading-relaxed transition-all ${
+                              isHighlighted
+                                ? 'ring-2 ring-[#00D9FF] shadow-[0_0_18px_rgba(0,217,255,0.28)]'
+                                : ''
+                            } ${
+                              isDeleted
+                                ? 'border border-white/10 bg-white/[0.03] text-[#94A3B8]'
+                                : isMine
+                                ? 'bg-[#00D9FF]/18 border border-[#00D9FF]/35 text-white'
+                                : 'bg-[#030712]/80 border border-white/10 text-[#E2E8F0]'
+                            }`}
+                          >
+                            {/* Quoted Parent Preview */}
+                            {!isDeleted && msg.replyToMessageId && (
+                              <button
+                                type="button"
+                                onClick={() => scrollToMessage(msg.replyToMessageId!)}
+                                className="mb-2 block w-full rounded-xl border-l-2 border-[#00D9FF] bg-[#030712]/70 px-3 py-1.5 text-left hover:bg-[#030712] cursor-pointer"
+                                title="Jump to original message"
+                              >
+                                <p className="text-[10px] font-semibold text-[#7DD3FC]">
+                                  {quotedParent
+                                    ? quotedParent.senderId === currentUser.id
+                                      ? 'You'
+                                      : quotedParent.senderName
+                                    : 'Original message'}
+                                </p>
+                                <p className="truncate text-[11px] text-[#94A3B8]">
+                                  {quotedParent
+                                    ? summarizeMessagePreview(quotedParent)
+                                    : 'Referenced message unavailable'}
+                                </p>
+                              </button>
+                            )}
+
+                            {isDeleted ? (
+                              <p className="flex items-center gap-1.5 italic text-[#94A3B8]">
+                                <Ban className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                <span>This message was deleted</span>
+                              </p>
+                            ) : (
+                              <>
+                                <p className="whitespace-pre-wrap break-words">
+                                  {msg.body}
+                                </p>
+                                {msg.attachmentUrl &&
+                                  (msg.attachmentType === 'image' ||
+                                  /\.(jpg|jpeg|png|webp|gif)(\?|$)/i.test(
+                                    msg.attachmentUrl
+                                  ) ? (
+                                    <a
+                                      href={msg.attachmentUrl}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="mt-2 block overflow-hidden rounded-xl border border-white/12"
+                                    >
+                                      <img
+                                        src={msg.attachmentUrl}
+                                        alt="Message attachment"
+                                        className="max-h-44 w-full object-cover"
+                                      />
+                                    </a>
+                                  ) : (
+                                    <a
+                                      href={msg.attachmentUrl}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.05] px-2.5 py-1 text-[11px] font-medium text-[#7DD3FC] hover:text-white"
+                                    >
+                                      <Paperclip
+                                        className="h-3 w-3"
+                                        aria-hidden="true"
+                                      />
+                                      <span>View attachment</span>
+                                    </a>
+                                  ))}
+                              </>
+                            )}
+
+                            <div className="mt-1 flex items-center justify-end gap-1.5 font-mono-num text-[10px] text-[#64748B]">
+                              {copiedMessageId === msg.id && (
+                                <span className="text-[#7DD3FC]">Copied</span>
+                              )}
+                              <span>{msg.timeLabel}</span>
+                              {isMine && !isDeleted && renderDeliveryTicks(msg)}
+                            </div>
+
+                            {/* Context Menu Popover */}
+                            {menuOpen && !isDeleted && (
+                              <div
+                                role="menu"
+                                aria-label="Message actions"
+                                onClick={(e) => e.stopPropagation()}
+                                className={`absolute bottom-full z-30 mb-1.5 w-48 rounded-xl border border-white/15 bg-[#050C1B] p-1.5 shadow-2xl ${
+                                  isMine ? 'right-0' : 'left-0'
+                                }`}
+                              >
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => {
+                                    setReplyTarget(msg);
+                                    setOpenMenuMessageId(null);
+                                    composerInputRef.current?.focus();
+                                  }}
+                                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-[#E2E8F0] hover:bg-white/[0.06] cursor-pointer"
+                                >
+                                  <Reply className="h-3.5 w-3.5 text-[#00D9FF]" />
+                                  <span>Reply</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => void handleCopyMessage(msg)}
+                                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-[#E2E8F0] hover:bg-white/[0.06] cursor-pointer"
+                                >
+                                  <Copy className="h-3.5 w-3.5 text-[#7DD3FC]" />
+                                  <span>Copy</span>
+                                </button>
+                                {canDeleteForMe && onDeleteMessage && (
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      setOpenMenuMessageId(null);
+                                      setDeleteDialog({ message: msg, scope: 'me' });
+                                    }}
+                                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-[#CBD5E1] hover:bg-white/[0.06] cursor-pointer"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5 text-[#94A3B8]" />
+                                    <span>Delete for me</span>
+                                  </button>
+                                )}
+                                {canDeleteForEveryone && onDeleteMessage && (
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      setOpenMenuMessageId(null);
+                                      setDeleteDialog({
+                                        message: msg,
+                                        scope: 'everyone',
+                                      });
+                                    }}
+                                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-rose-300 hover:bg-rose-500/15 cursor-pointer"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5 text-rose-400" />
+                                    <span>Delete for everyone</span>
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Desktop Hover & Keyboard Action Trigger (right of peer message) */}
+                          {!isMine && !isDeleted && (
+                            <div className="relative flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setReplyTarget(msg);
+                                  setOpenMenuMessageId(null);
+                                  composerInputRef.current?.focus();
+                                }}
+                                aria-label="Reply to message"
+                                title="Reply"
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-[#050C1B] text-[#94A3B8] hover:border-[#00D9FF]/50 hover:text-white cursor-pointer"
+                              >
+                                <Reply className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setOpenMenuMessageId(menuOpen ? null : msg.id);
+                                }}
+                                aria-label="Message options"
+                                aria-expanded={menuOpen}
+                                title="Message options"
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-[#050C1B] text-[#94A3B8] hover:border-[#00D9FF]/50 hover:text-white cursor-pointer"
+                              >
+                                <MoreVertical className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                            </div>
+                          )}
                         </div>
                       </div>
                     );
@@ -461,6 +971,32 @@ export function MessagesView({
                   className="mx-4 mb-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
                 >
                   {error}
+                </div>
+              )}
+
+              {replyTarget && (
+                <div className="mx-4 mb-2 flex items-center justify-between gap-3 rounded-xl border-l-2 border-[#00D9FF] bg-[#050C1B] px-3.5 py-2 text-xs">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold text-[#7DD3FC]">
+                      Replying to{' '}
+                      {replyTarget.senderId === currentUser.id
+                        ? 'yourself'
+                        : replyTarget.senderName}
+                      :
+                    </p>
+                    <p className="truncate text-[#CBD5E1]">
+                      “{summarizeMessagePreview(replyTarget)}”
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setReplyTarget(null)}
+                    aria-label="Cancel reply"
+                    title="Cancel reply"
+                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[#94A3B8] hover:bg-white/10 hover:text-white cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
                 </div>
               )}
 
@@ -483,6 +1019,7 @@ export function MessagesView({
               >
                 <label
                   aria-label="Attach a file"
+                  title="Attach a file"
                   className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-white/15 bg-white/[0.04] text-[#94A3B8] hover:border-[#00D9FF]/50 hover:text-white"
                 >
                   {uploading ? (
@@ -500,6 +1037,7 @@ export function MessagesView({
                 </label>
 
                 <input
+                  ref={composerInputRef}
                   type="text"
                   value={draft}
                   disabled={isActivePeerBlocked}
@@ -521,6 +1059,7 @@ export function MessagesView({
                     (!draft.trim() && !pendingAttachment)
                   }
                   aria-label="Send direct message"
+                  title="Send direct message"
                   className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-[#00D9FF] px-4 text-xs font-semibold text-[#030712] hover:bg-[#3CE3FF] cursor-pointer disabled:opacity-50"
                 >
                   {sending ? (
@@ -539,6 +1078,48 @@ export function MessagesView({
           )}
         </section>
       </div>
+
+      {/* Delete Confirmation Dialog */}
+      {deleteDialog && (
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="dm-delete-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#02050D]/80 p-4"
+        >
+          <div className="w-full max-w-sm rounded-2xl border border-white/15 bg-[#050C1B] p-5 shadow-2xl">
+            <h2 id="dm-delete-title" className="font-display text-base font-bold text-white">
+              {deleteDialog.scope === 'everyone'
+                ? 'Delete for everyone?'
+                : 'Delete for me?'}
+            </h2>
+            <p className="mt-2 text-xs leading-relaxed text-[#94A3B8]">
+              {deleteDialog.scope === 'everyone'
+                ? 'This message and any attached preview will be replaced with “This message was deleted” for all participants.'
+                : 'This message will be hidden from your inbox view while remaining visible to the other participant.'}
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteDialog(null)}
+                className="min-h-[36px] rounded-xl border border-white/15 px-3.5 text-xs font-medium text-[#CBD5E1] hover:bg-white/[0.05] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => void handleConfirmDelete()}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-rose-600 px-4 text-xs font-semibold text-white hover:bg-rose-500 cursor-pointer disabled:opacity-50"
+              >
+                {deleting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                <span>Delete</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

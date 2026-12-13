@@ -182,13 +182,27 @@ export type RichNotificationCategory =
   | 'session-cancellation'
   | 'refund-update';
 
+export type NotificationKind =
+  | 'message'
+  | 'reply'
+  | 'mention'
+  | 'session'
+  | 'connection';
+
 export interface RichNotification {
   id: string;
+  recipientId?: string;
+  type?: NotificationKind;
   category: RichNotificationCategory;
+  conversationId?: string | null;
+  messageId?: string | null;
   title: string;
+  preview?: string;
   text: string;
   timestamp: string;
   read: boolean;
+  isRead?: boolean;
+  createdAt?: string;
 }
 
 // ---------------------------------------------------------------------------

@@ -2,13 +2,16 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   canAccessGroupAction,
+  canDeleteMessage,
   canUpdatePrivateBookingStatus,
   constantTimeEqualText,
   createRateLimiter,
+  detectMessageAttachmentType,
   hashOneTimeCode,
   hashPassword,
   isInitialAdminEmail,
   isSafeMediaUrl,
+  mapNotificationCategoryToType,
   parseCookieHeader,
   resolveAuthoritativePrivateOffer,
   resolveConfinedPath,
@@ -393,5 +396,99 @@ describe('Phase 4 Security, Auth, Payments & Upload Logic', () => {
       } as NodeJS.ProcessEnv),
       false
     );
+  });
+
+  it('enforces DM deletion windows, moderator group deletion rules, attachment types, and notification categories', () => {
+    const baseTime = 1_700_000_000_000;
+    // Sender can always delete own DM for me
+    assert.equal(
+      canDeleteMessage({
+        actorUserId: 'peer-a',
+        actorRole: 'peer',
+        senderUserId: 'peer-a',
+        channelType: 'dm',
+        scope: 'me',
+        createdAtMs: baseTime,
+        nowMs: baseTime + 60 * 60_000,
+      }).allowed,
+      true
+    );
+    // Sender can delete own DM for everyone within 15 minutes, blocked after 15 minutes
+    assert.equal(
+      canDeleteMessage({
+        actorUserId: 'peer-a',
+        actorRole: 'peer',
+        senderUserId: 'peer-a',
+        channelType: 'dm',
+        scope: 'everyone',
+        createdAtMs: baseTime,
+        nowMs: baseTime + 5 * 60_000,
+        windowMs: 15 * 60_000,
+      }).allowed,
+      true
+    );
+    assert.equal(
+      canDeleteMessage({
+        actorUserId: 'peer-a',
+        actorRole: 'peer',
+        senderUserId: 'peer-a',
+        channelType: 'dm',
+        scope: 'everyone',
+        createdAtMs: baseTime,
+        nowMs: baseTime + 16 * 60_000,
+        windowMs: 15 * 60_000,
+      }).allowed,
+      false
+    );
+    // Cannot delete another peer's DM
+    assert.equal(
+      canDeleteMessage({
+        actorUserId: 'peer-b',
+        actorRole: 'peer',
+        senderUserId: 'peer-a',
+        channelType: 'dm',
+        scope: 'everyone',
+        createdAtMs: baseTime,
+        nowMs: baseTime + 1000,
+      }).allowed,
+      false
+    );
+    assert.equal(
+      canDeleteMessage({
+        actorUserId: 'peer-b',
+        actorRole: 'peer',
+        senderUserId: 'peer-a',
+        channelType: 'dm',
+        scope: 'me',
+        createdAtMs: baseTime,
+        nowMs: baseTime + 1000,
+      }).allowed,
+      false
+    );
+    // Group moderator can delete another user's group message for everyone
+    assert.equal(
+      canDeleteMessage({
+        actorUserId: 'mod-1',
+        actorRole: 'peer',
+        senderUserId: 'peer-a',
+        channelType: 'group',
+        scope: 'everyone',
+        createdAtMs: baseTime,
+        nowMs: baseTime + 60 * 60_000,
+        isGroupModerator: true,
+      }).allowed,
+      true
+    );
+
+    assert.equal(detectMessageAttachmentType('/uploads/dm-attachment-1.png', 'hi'), 'image');
+    assert.equal(detectMessageAttachmentType('/uploads/dm-attachment-2.pdf', 'hi'), 'file');
+    assert.equal(detectMessageAttachmentType(undefined, 'check https://example.com'), 'link');
+    assert.equal(detectMessageAttachmentType(undefined, 'plain text'), undefined);
+
+    assert.equal(mapNotificationCategoryToType('new-message'), 'message');
+    assert.equal(mapNotificationCategoryToType('discussion-reply'), 'reply');
+    assert.equal(mapNotificationCategoryToType('new-message', 'mention'), 'mention');
+    assert.equal(mapNotificationCategoryToType('join-request'), 'connection');
+    assert.equal(mapNotificationCategoryToType('session-booking'), 'session');
   });
 });

@@ -1,4 +1,4 @@
-import { Bell, CheckCheck, X } from 'lucide-react';
+import { ArrowUpRight, Bell, CheckCheck, Settings, X } from 'lucide-react';
 import type { RichNotification } from '../utils/phase3';
 
 interface NotificationsDrawerProps {
@@ -7,6 +7,8 @@ interface NotificationsDrawerProps {
   onClose: () => void;
   onMarkRead: (id: string) => void;
   onMarkAllRead: () => void;
+  onOpenNotification?: (notification: RichNotification) => void;
+  onOpenPreferences?: () => void;
 }
 
 const CATEGORY_LABEL: Record<RichNotification['category'], string> = {
@@ -32,6 +34,8 @@ export function NotificationsDrawer({
   onClose,
   onMarkRead,
   onMarkAllRead,
+  onOpenNotification,
+  onOpenPreferences,
 }: NotificationsDrawerProps) {
   if (!isOpen) return null;
   const unreadCount = notifications.filter((n) => !n.read).length;
@@ -65,6 +69,17 @@ export function NotificationsDrawer({
             )}
           </div>
           <div className="flex items-center gap-2">
+            {onOpenPreferences && (
+              <button
+                type="button"
+                onClick={onOpenPreferences}
+                aria-label="Notification preferences"
+                title="Notification preferences"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 text-[#94A3B8] hover:border-[#00D9FF]/40 hover:text-white cursor-pointer"
+              >
+                <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
             {unreadCount > 0 && (
               <button
                 type="button"
@@ -88,40 +103,76 @@ export function NotificationsDrawer({
 
         <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
           {notifications.length === 0 ? (
-            <p className="py-12 text-center text-xs text-[#94A3B8]">
-              No notifications right now.
-            </p>
+            <div className="flex flex-col items-center justify-center py-14 text-center">
+              <Bell className="h-8 w-8 text-[#00D9FF]/40" aria-hidden="true" />
+              <p className="mt-3 text-sm font-medium text-white">You’re all caught up</p>
+              <p className="mt-1 max-w-xs text-xs text-[#94A3B8]">
+                New direct messages, replies, mentions, session invitations, and connection requests will appear here.
+              </p>
+            </div>
           ) : (
-            notifications.map((n) => (
-              <div
-                key={n.id}
-                className={`rounded-xl border p-3.5 text-xs transition-colors ${
-                  n.read
-                    ? 'border-white/8 bg-[#030712]/50 text-[#94A3B8]'
-                    : 'border-[#00D9FF]/35 bg-[#071630] text-[#E2E8F0]'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-[#7DD3FC]">
-                    {CATEGORY_LABEL[n.category]}
-                  </span>
-                  <span className="font-mono-num text-[11px] text-[#64748B]">
-                    {n.timestamp}
-                  </span>
+            notifications.map((n) => {
+              const hasTarget = Boolean(
+                onOpenNotification &&
+                  (n.conversationId ||
+                    n.category === 'new-message' ||
+                    n.category === 'discussion-reply' ||
+                    n.category === 'join-request' ||
+                    n.category === 'session-booking')
+              );
+              return (
+                <div
+                  key={n.id}
+                  className={`rounded-xl border p-3.5 text-xs transition-colors ${
+                    n.read
+                      ? 'border-white/8 bg-[#030712]/50 text-[#94A3B8]'
+                      : 'border-[#00D9FF]/35 bg-[#071630] text-[#E2E8F0]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-[#7DD3FC]">
+                      {!n.read && (
+                        <span
+                          aria-label="Unread notification"
+                          className="h-2 w-2 rounded-full bg-[#00D9FF]"
+                        />
+                      )}
+                      {CATEGORY_LABEL[n.category]}
+                    </span>
+                    <span className="font-mono-num text-[11px] text-[#64748B]">
+                      {n.timestamp}
+                    </span>
+                  </div>
+                  <p className="mt-1 font-semibold text-white">{n.title}</p>
+                  <p className="mt-0.5 leading-relaxed">{n.preview || n.text}</p>
+                  <div className="mt-2.5 flex items-center gap-3">
+                    {hasTarget && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenNotification!(n)}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#00D9FF] hover:underline cursor-pointer"
+                      >
+                        <span>
+                          {n.conversationId || n.category === 'new-message'
+                            ? 'Open conversation'
+                            : 'View'}
+                        </span>
+                        <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                    )}
+                    {!n.read && (
+                      <button
+                        type="button"
+                        onClick={() => onMarkRead(n.id)}
+                        className="text-[11px] font-medium text-[#94A3B8] hover:text-white cursor-pointer"
+                      >
+                        Mark as read
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <p className="mt-1 font-semibold text-white">{n.title}</p>
-                <p className="mt-0.5 leading-relaxed">{n.text}</p>
-                {!n.read && (
-                  <button
-                    type="button"
-                    onClick={() => onMarkRead(n.id)}
-                    className="mt-2 text-[11px] font-semibold text-[#00D9FF] hover:underline cursor-pointer"
-                  >
-                    Mark as read
-                  </button>
-                )}
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       </aside>

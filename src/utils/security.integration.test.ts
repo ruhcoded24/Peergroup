@@ -12,7 +12,9 @@ import {
 import { attachRealtimeServer } from '../server/realtime.ts';
 import {
   canAccessGroupAction,
+  canDeleteMessage,
   canUpdatePrivateBookingStatus,
+  detectMessageAttachmentType,
   resolveAuthoritativePrivateOffer,
   signSessionToken,
   verifySessionToken,
@@ -81,6 +83,30 @@ describe('HTTP & WebSocket Security Integration Suite (Isolated In-Memory Store)
   ]);
 
   const bookingsStore = new Map<string, TestBooking>();
+  const messagesStore = new Map<
+    string,
+    {
+      id: string;
+      channelId: string;
+      senderId: string;
+      recipientId: string;
+      body: string;
+      attachmentUrl?: string;
+      attachmentType?: 'image' | 'file' | 'link';
+      replyToMessageId?: string;
+      status: 'sent' | 'delivered' | 'read';
+      createdAt: string;
+      deliveredAt: string | null;
+      readAt: string | null;
+      deletedAt: string | null;
+      deletedForEveryone: boolean;
+      deletedForUserIds: string[];
+    }
+  >();
+  const readReceiptsPref = new Map<string, boolean>([
+    ['host-1', true],
+    ['guest-1', true],
+  ]);
   const groupMembersStore = new Map<string, Map<string, string>>([
     [
       'grp-1',
@@ -189,28 +215,120 @@ describe('HTTP & WebSocket Security Integration Suite (Isolated In-Memory Store)
         res.status(403).json({ error: 'Direct messaging is unavailable between these peers.' });
         return;
       }
+      const channelId = [req.authUser!.id, recipientUserId].sort().join('__');
+      const online = realtimeBus.isUserOnline(recipientUserId);
+      const nowIso = new Date().toISOString();
+      const body = String(req.body?.body || '');
+      const attachmentUrl =
+        typeof req.body?.attachmentUrl === 'string' ? req.body.attachmentUrl : undefined;
+      const replyToMessageId =
+        typeof req.body?.replyToMessageId === 'string'
+          ? req.body.replyToMessageId
+          : undefined;
       const msg = {
-        id: `dm-test-${Date.now()}`,
-        channelId: [req.authUser!.id, recipientUserId].sort().join('__'),
+        id: `dm-test-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        conversationId: channelId,
+        channelId,
         senderId: req.authUser!.id,
         recipientId: recipientUserId,
         senderName: 'Test Peer',
         senderPhotoUrl: '',
-        body: String(req.body?.body || ''),
+        content: body,
+        body,
+        attachmentUrl,
+        attachmentType: detectMessageAttachmentType(attachmentUrl, body),
+        replyToMessageId,
+        status: (online ? 'delivered' : 'sent') as 'sent' | 'delivered',
+        createdAt: nowIso,
+        deliveredAt: online ? nowIso : null,
         readAt: null,
-        createdAt: new Date().toISOString(),
+        deletedAt: null,
+        deletedForEveryone: false,
         timeLabel: 'Just now',
       };
+      messagesStore.set(msg.id, { ...msg, deletedForUserIds: [] });
       realtimeBus.pushDirectMessage(recipientUserId, req.authUser!.id, msg);
       realtimeBus.pushNotificationToUser(recipientUserId, {
         id: `notif-test-${Date.now()}`,
-        category: 'new-message',
-        title: 'New DM',
+        recipientId: recipientUserId,
+        type: replyToMessageId ? 'reply' : 'message',
+        category: replyToMessageId ? 'discussion-reply' : 'new-message',
+        conversationId: channelId,
+        messageId: msg.id,
+        title: replyToMessageId ? 'New Reply' : 'New DM',
+        preview: msg.body,
         text: msg.body,
         timestamp: 'Just now',
         read: false,
+        isRead: false,
       });
       res.status(201).json({ ok: true, message: msg });
+    });
+
+    app.post('/api/messages/read', testRequireAuth, (req, res) => {
+      const uid = req.authUser!.id;
+      const peerId = String(req.body?.peerId || '');
+      const channelId = [uid, peerId].sort().join('__');
+      const nowIso = new Date().toISOString();
+      for (const m of messagesStore.values()) {
+        if (m.senderId === peerId && m.recipientId === uid && !m.readAt) {
+          m.status = 'read';
+          m.deliveredAt = m.deliveredAt ?? nowIso;
+          m.readAt = nowIso;
+        }
+      }
+      realtimeBus.pushNotificationsSync(uid, { conversationId: channelId });
+      const expose =
+        readReceiptsPref.get(uid) !== false && readReceiptsPref.get(peerId) !== false;
+      if (expose) {
+        realtimeBus.pushMessagesRead(peerId, uid, channelId);
+      }
+      res.json({ ok: true, receiptSent: expose });
+    });
+
+    app.delete('/api/messages/:id', testRequireAuth, (req, res) => {
+      const msg = messagesStore.get(req.params.id);
+      if (!msg) {
+        res.status(404).json({ error: 'Not found.' });
+        return;
+      }
+      const scope = (req.body?.scope ?? req.query?.scope ?? 'everyone') === 'me' ? 'me' : 'everyone';
+      const perm = canDeleteMessage({
+        actorUserId: req.authUser!.id,
+        actorRole: req.authUser!.role,
+        senderUserId: msg.senderId,
+        channelType: 'dm',
+        scope,
+        createdAtMs: new Date(msg.createdAt).getTime(),
+      });
+      if (!perm.allowed) {
+        res.status(perm.statusCode || 403).json({ error: perm.error });
+        return;
+      }
+      if (scope === 'me') {
+        msg.deletedForUserIds.push(req.authUser!.id);
+        realtimeBus.pushMessagesDeleted([req.authUser!.id], {
+          messageId: msg.id,
+          conversationId: msg.channelId,
+          channelType: 'dm',
+          scope: 'me',
+        });
+        res.json({ ok: true, scope: 'me' });
+        return;
+      }
+      const deletedAt = new Date().toISOString();
+      msg.deletedForEveryone = true;
+      msg.deletedAt = deletedAt;
+      msg.body = 'This message was deleted';
+      msg.attachmentUrl = undefined;
+      realtimeBus.pushMessagesDeleted([msg.senderId, msg.recipientId], {
+        messageId: msg.id,
+        conversationId: msg.channelId,
+        channelType: 'dm',
+        scope: 'everyone',
+        deletedAt,
+      });
+      res.json({ ok: true, scope: 'everyone', deletedAt });
     });
 
     app.post('/api/masterclasses/mc-1/book', testRequireAuth, (_req, res) => {
@@ -484,8 +602,15 @@ describe('HTTP & WebSocket Security Integration Suite (Isolated In-Memory Store)
     assert.ok(receivedMute);
     assert.equal(receivedMute?.fromPeerId, 'host-1');
 
-    hostWs.close();
-    guestWs.close();
+    const closeSocket = (sock: WebSocket) =>
+      new Promise<void>((resolve) => {
+        if (sock.readyState === WebSocket.CLOSED) return resolve();
+        sock.once('close', () => resolve());
+        sock.close();
+      });
+
+    await Promise.all([closeSocket(hostWs), closeSocket(guestWs)]);
+    await new Promise((r) => setTimeout(r, 50));
   });
 
   it('delivers real-time DM messages, notifications, read receipts, and presence over WebSocket', async () => {
@@ -546,7 +671,213 @@ describe('HTTP & WebSocket Security Integration Suite (Isolated In-Memory Store)
     const readEv = guestEvents.find((e) => e.type === 'dm:read');
     assert.equal(readEv?.readerId, 'host-1');
 
-    hostWs.close();
-    guestWs.close();
+    const closeSocket = (sock: WebSocket) =>
+      new Promise<void>((resolve) => {
+        if (sock.readyState === WebSocket.CLOSED) return resolve();
+        sock.once('close', () => resolve());
+        sock.close();
+      });
+
+    await Promise.all([closeSocket(hostWs), closeSocket(guestWs)]);
+    await new Promise((r) => setTimeout(r, 50));
+  });
+
+  it('supports two-account delivery/blue-tick receipts, replies, deletes, privacy receipt opt-out, and notification sync', async () => {
+    const accountAToken = signSessionToken({
+      sub: 'host-1',
+      email: 'host@peergroup.community',
+      role: 'peer',
+    });
+    const accountBToken = signSessionToken({
+      sub: 'guest-1',
+      email: 'guest@peergroup.community',
+      role: 'peer',
+    });
+
+    // 1. Account A sends while Account B is offline -> status === 'sent'
+    const offlineSend = await fetch(`${baseUrl}/api/messages/dm`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-PeerGroup-Client': 'web',
+        Authorization: `Bearer ${accountAToken}`,
+      },
+      body: JSON.stringify({ recipientUserId: 'guest-1', body: 'Msg while B offline' }),
+    });
+    assert.equal(offlineSend.status, 201);
+    const offlineJson = (await offlineSend.json()) as {
+      message: { id: string; status: string };
+    };
+    assert.equal(offlineJson.message.status, 'sent');
+
+    // 2. Both accounts connect online via WebSocket -> A sends to online B -> status === 'delivered' & B receives live
+    const wsA = new WebSocket(wsUrl);
+    const wsB = new WebSocket(wsUrl);
+    await Promise.all([
+      new Promise<void>((r) => wsA.once('open', () => r())),
+      new Promise<void>((r) => wsB.once('open', () => r())),
+    ]);
+    const eventsA: Array<Record<string, unknown>> = [];
+    const eventsB: Array<Record<string, unknown>> = [];
+    wsA.on('message', (d) => eventsA.push(JSON.parse(d.toString())));
+    wsB.on('message', (d) => eventsB.push(JSON.parse(d.toString())));
+
+    wsA.send(JSON.stringify({ type: 'auth:identify', token: accountAToken, userName: 'Account A' }));
+    wsB.send(JSON.stringify({ type: 'auth:identify', token: accountBToken, userName: 'Account B' }));
+    await new Promise((r) => setTimeout(r, 150));
+
+    const liveSend = await fetch(`${baseUrl}/api/messages/dm`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-PeerGroup-Client': 'web',
+        Authorization: `Bearer ${accountAToken}`,
+      },
+      body: JSON.stringify({ recipientUserId: 'guest-1', body: 'Second msg live' }),
+    });
+    assert.equal(liveSend.status, 201);
+    const liveJson = (await liveSend.json()) as {
+      message: { id: string; status: string };
+    };
+    assert.equal(liveJson.message.status, 'delivered');
+
+    await new Promise((r) => setTimeout(r, 150));
+    assert.ok(
+      eventsB.some(
+        (ev) =>
+          ev.type === 'dm:message' &&
+          (ev.message as Record<string, unknown>)?.id === liveJson.message.id
+      )
+    );
+
+    // 3. Account B opens conversation -> A gets dm:read (blue ticks) & B gets notifications:sync
+    const readRes = await fetch(`${baseUrl}/api/messages/read`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-PeerGroup-Client': 'web',
+        Authorization: `Bearer ${accountBToken}`,
+      },
+      body: JSON.stringify({ peerId: 'host-1' }),
+    });
+    assert.equal(readRes.status, 200);
+    await new Promise((r) => setTimeout(r, 120));
+    assert.ok(eventsA.some((ev) => ev.type === 'dm:read' && ev.readerId === 'guest-1'));
+    assert.ok(eventsB.some((ev) => ev.type === 'notifications:sync'));
+
+    // 4. Account B replies to A's message -> replyToMessageId stored and 'reply' notification sent
+    const replyRes = await fetch(`${baseUrl}/api/messages/dm`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-PeerGroup-Client': 'web',
+        Authorization: `Bearer ${accountBToken}`,
+      },
+      body: JSON.stringify({
+        recipientUserId: 'host-1',
+        body: 'Reply back!',
+        replyToMessageId: liveJson.message.id,
+      }),
+    });
+    assert.equal(replyRes.status, 201);
+    const replyJson = (await replyRes.json()) as {
+      message: { id: string; replyToMessageId?: string };
+    };
+    assert.equal(replyJson.message.replyToMessageId, liveJson.message.id);
+    await new Promise((r) => setTimeout(r, 120));
+    assert.ok(
+      eventsA.some(
+        (ev) =>
+          ev.type === 'notification:new' &&
+          (ev.notification as Record<string, unknown>)?.type === 'reply'
+      )
+    );
+
+    // 5. Privacy opt-out: when Account A disables readReceipts, opening thread does NOT emit dm:read
+    readReceiptsPref.set('host-1', false);
+    const hiddenReadRes = await fetch(`${baseUrl}/api/messages/read`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-PeerGroup-Client': 'web',
+        Authorization: `Bearer ${accountAToken}`,
+      },
+      body: JSON.stringify({ peerId: 'guest-1' }),
+    });
+    assert.equal(hiddenReadRes.status, 200);
+    const hiddenReadJson = (await hiddenReadRes.json()) as { receiptSent: boolean };
+    assert.equal(hiddenReadJson.receiptSent, false);
+    assert.equal(eventsB.some((ev) => ev.type === 'dm:read'), false);
+
+    // 6. Account B cannot delete Account A's message (403)
+    const forbiddenDel = await fetch(`${baseUrl}/api/messages/${liveJson.message.id}`, {
+      method: 'DELETE',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-PeerGroup-Client': 'web',
+        Authorization: `Bearer ${accountBToken}`,
+      },
+      body: JSON.stringify({ scope: 'everyone' }),
+    });
+    assert.equal(forbiddenDel.status, 403);
+
+    // 7. Account A deletes own message for me -> only Account A gets dm:deleted scope 'me'
+    const delMe = await fetch(`${baseUrl}/api/messages/${offlineJson.message.id}`, {
+      method: 'DELETE',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-PeerGroup-Client': 'web',
+        Authorization: `Bearer ${accountAToken}`,
+      },
+      body: JSON.stringify({ scope: 'me' }),
+    });
+    assert.equal(delMe.status, 200);
+    await new Promise((r) => setTimeout(r, 120));
+    assert.ok(
+      eventsA.some(
+        (ev) =>
+          ev.type === 'dm:deleted' &&
+          ev.messageId === offlineJson.message.id &&
+          ev.scope === 'me'
+      )
+    );
+    assert.equal(
+      eventsB.some(
+        (ev) => ev.type === 'dm:deleted' && ev.messageId === offlineJson.message.id
+      ),
+      false
+    );
+
+    // 8. Account A deletes own message for everyone -> both A and B get dm:deleted scope 'everyone'
+    const delAll = await fetch(`${baseUrl}/api/messages/${liveJson.message.id}`, {
+      method: 'DELETE',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-PeerGroup-Client': 'web',
+        Authorization: `Bearer ${accountAToken}`,
+      },
+      body: JSON.stringify({ scope: 'everyone' }),
+    });
+    assert.equal(delAll.status, 200);
+    await new Promise((r) => setTimeout(r, 120));
+    assert.ok(
+      eventsA.some(
+        (ev) =>
+          ev.type === 'dm:deleted' &&
+          ev.messageId === liveJson.message.id &&
+          ev.scope === 'everyone'
+      )
+    );
+    assert.ok(
+      eventsB.some(
+        (ev) =>
+          ev.type === 'dm:deleted' &&
+          ev.messageId === liveJson.message.id &&
+          ev.scope === 'everyone'
+      )
+    );
+
+    wsA.close();
+    wsB.close();
   });
 });

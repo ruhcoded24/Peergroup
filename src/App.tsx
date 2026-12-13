@@ -235,6 +235,14 @@ export default function App() {
   const [typingPeerIds, setTypingPeerIds] = useState<string[]>([]);
   const [onlinePeerIds, setOnlinePeerIds] = useState<string[]>([]);
   const [authInitialized, setAuthInitialized] = useState(false);
+  const workspaceTabRef = useRef<WorkspaceTab>(workspaceTab);
+  workspaceTabRef.current = workspaceTab;
+  const browserNotifPrefRef = useRef<boolean>(true);
+  browserNotifPrefRef.current =
+    workspace?.user.privacySettings?.browserNotifications ?? true;
+  const muteMessageNotifRef = useRef<boolean>(false);
+  muteMessageNotifRef.current =
+    workspace?.user.privacySettings?.muteMessageNotifications ?? false;
 
   const showToast = useCallback((message: string) => {
     setToastBanner(message);
@@ -415,9 +423,78 @@ export default function App() {
           if (prev.directMessages.some((m) => m.id === incoming.id)) {
             return prev;
           }
+          const matchingTemp = prev.directMessages.find(
+            (m) =>
+              m.id.startsWith('local-') &&
+              m.status === 'sending' &&
+              m.channelId === incoming.channelId &&
+              m.senderId === incoming.senderId &&
+              m.body === incoming.body
+          );
+          if (matchingTemp) {
+            return {
+              ...prev,
+              directMessages: prev.directMessages.map((m) =>
+                m.id === matchingTemp.id ? incoming : m
+              ),
+            };
+          }
           return {
             ...prev,
             directMessages: [...prev.directMessages, incoming],
+          };
+        });
+      } else if (ev.type === 'dm:status' && typeof ev.messageId === 'string') {
+        const messageId = ev.messageId;
+        const nextStatus =
+          ev.status === 'read' ? 'read' : ev.status === 'delivered' ? 'delivered' : 'sent';
+        const deliveredAt =
+          typeof ev.deliveredAt === 'string' ? ev.deliveredAt : undefined;
+        const readAt = typeof ev.readAt === 'string' ? ev.readAt : undefined;
+        setWorkspace((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            directMessages: prev.directMessages.map((m) =>
+              m.id === messageId
+                ? {
+                    ...m,
+                    status: m.status === 'read' ? 'read' : nextStatus,
+                    deliveredAt: deliveredAt ?? m.deliveredAt,
+                    readAt: readAt ?? m.readAt,
+                  }
+                : m
+            ),
+          };
+        });
+      } else if (ev.type === 'dm:deleted' && typeof ev.messageId === 'string') {
+        const messageId = ev.messageId;
+        const scope = ev.scope === 'me' ? 'me' : 'everyone';
+        const deletedAt =
+          typeof ev.deletedAt === 'string' ? ev.deletedAt : new Date().toISOString();
+        setWorkspace((prev) => {
+          if (!prev) return prev;
+          if (scope === 'me') {
+            return {
+              ...prev,
+              directMessages: prev.directMessages.filter((m) => m.id !== messageId),
+            };
+          }
+          return {
+            ...prev,
+            directMessages: prev.directMessages.map((m) =>
+              m.id === messageId
+                ? {
+                    ...m,
+                    content: 'This message was deleted',
+                    body: 'This message was deleted',
+                    attachmentUrl: undefined,
+                    attachmentType: undefined,
+                    deletedAt,
+                    deletedForEveryone: true,
+                  }
+                : m
+            ),
           };
         });
       } else if (ev.type === 'dm:read' && typeof ev.readerId === 'string') {
@@ -428,8 +505,35 @@ export default function App() {
           return {
             ...prev,
             directMessages: prev.directMessages.map((m) =>
-              m.recipientId === readerId && !m.readAt ? { ...m, readAt } : m
+              m.recipientId === readerId && !m.readAt
+                ? {
+                    ...m,
+                    status: 'read',
+                    deliveredAt: m.deliveredAt ?? readAt,
+                    readAt,
+                  }
+                : m
             ),
+          };
+        });
+      } else if (ev.type === 'notifications:sync') {
+        const convId = typeof ev.conversationId === 'string' ? ev.conversationId : null;
+        const notifId = typeof ev.notificationId === 'string' ? ev.notificationId : null;
+        const allRead = Boolean(ev.allRead);
+        setWorkspace((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            richNotifications: prev.richNotifications.map((n) => {
+              if (
+                allRead ||
+                (notifId && n.id === notifId) ||
+                (convId && n.conversationId === convId)
+              ) {
+                return { ...n, read: true, isRead: true };
+              }
+              return n;
+            }),
           };
         });
       } else if (ev.type === 'presence:online' && Array.isArray(ev.userIds)) {
@@ -463,6 +567,44 @@ export default function App() {
             richNotifications: [notif, ...prev.richNotifications],
           };
         });
+
+        const isMessageNotif =
+          notif.type === 'message' ||
+          notif.type === 'reply' ||
+          notif.type === 'mention' ||
+          notif.category === 'new-message';
+        if (
+          browserNotifPrefRef.current &&
+          !(isMessageNotif && muteMessageNotifRef.current) &&
+          typeof window !== 'undefined' &&
+          'Notification' in window &&
+          Notification.permission === 'granted' &&
+          (document.hidden || (isMessageNotif && workspaceTabRef.current !== 'messages'))
+        ) {
+          try {
+            const browserNotif = new Notification(notif.title, {
+              body: notif.preview || notif.text,
+              tag: notif.conversationId || notif.id,
+            });
+            browserNotif.onclick = () => {
+              window.focus();
+              if (notif.conversationId) {
+                const peerId = notif.conversationId
+                  .split('__')
+                  .find((part) => part !== currentUserId);
+                if (peerId) {
+                  setActiveMessagePeerId(peerId);
+                }
+                setWorkspaceTab('messages');
+              } else {
+                setNotificationsOpen(true);
+              }
+              browserNotif.close();
+            };
+          } catch {
+            // Ignore browser Notification API runtime restrictions
+          }
+        }
       } else if (
         ev.type === 'peer:connection-request' ||
         ev.type === 'peer:connection-accepted' ||
@@ -1196,22 +1338,132 @@ export default function App() {
     recipientUserId: string;
     body: string;
     attachmentUrl?: string;
+    replyToMessageId?: string;
+    retryTempId?: string;
   }) => {
-    const res = await apiRequest<{ ok: boolean; message: DirectMessageItem }>(
-      '/api/messages/dm',
-      {
-        method: 'POST',
-        body: payload,
-      }
-    );
+    const sender = workspace?.user;
+    if (!sender) return;
+    const tempId =
+      payload.retryTempId ||
+      `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const channelId = [sender.id, payload.recipientUserId].sort().join('__');
+    const cleanBody = payload.body || 'Shared an attachment';
+
+    const optimistic: DirectMessageItem = {
+      id: tempId,
+      conversationId: channelId,
+      channelId,
+      senderId: sender.id,
+      recipientId: payload.recipientUserId,
+      senderName: sender.name,
+      senderPhotoUrl: sender.photoUrl,
+      content: cleanBody,
+      body: cleanBody,
+      attachmentUrl: payload.attachmentUrl,
+      replyToMessageId: payload.replyToMessageId,
+      status: 'sending',
+      createdAt: new Date().toISOString(),
+      deliveredAt: null,
+      readAt: null,
+      deletedAt: null,
+      deletedForEveryone: false,
+      timeLabel: 'Sending…',
+    };
+
     setWorkspace((prev) => {
       if (!prev) return prev;
-      if (prev.directMessages.some((m) => m.id === res.message.id)) {
-        return prev;
-      }
+      const exists = prev.directMessages.some((m) => m.id === tempId);
       return {
         ...prev,
-        directMessages: [...prev.directMessages, res.message],
+        directMessages: exists
+          ? prev.directMessages.map((m) => (m.id === tempId ? optimistic : m))
+          : [...prev.directMessages, optimistic],
+      };
+    });
+
+    try {
+      const res = await apiRequest<{ ok: boolean; message: DirectMessageItem }>(
+        '/api/messages/dm',
+        {
+          method: 'POST',
+          body: {
+            recipientUserId: payload.recipientUserId,
+            body: payload.body,
+            attachmentUrl: payload.attachmentUrl,
+            replyToMessageId: payload.replyToMessageId,
+          },
+        }
+      );
+      setWorkspace((prev) => {
+        if (!prev) return prev;
+        const alreadySynced = prev.directMessages.some(
+          (m) => m.id === res.message.id
+        );
+        if (alreadySynced) {
+          return {
+            ...prev,
+            directMessages: prev.directMessages.filter((m) => m.id !== tempId),
+          };
+        }
+        return {
+          ...prev,
+          directMessages: prev.directMessages.map((m) =>
+            m.id === tempId ? res.message : m
+          ),
+        };
+      });
+    } catch (err) {
+      setWorkspace((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          directMessages: prev.directMessages.map((m) =>
+            m.id === tempId
+              ? { ...m, status: 'failed', timeLabel: 'Failed' }
+              : m
+          ),
+        };
+      });
+      throw err;
+    }
+  };
+
+  const handleDeleteDirectMessage = async (
+    messageId: string,
+    scope: 'me' | 'everyone'
+  ) => {
+    const res = await apiRequest<{
+      ok: boolean;
+      scope: 'me' | 'everyone';
+      deletedAt?: string;
+    }>(`/api/messages/${encodeURIComponent(messageId)}`, {
+      method: 'DELETE',
+      body: { scope },
+    });
+    setWorkspace((prev) => {
+      if (!prev) return prev;
+      if (scope === 'me') {
+        return {
+          ...prev,
+          directMessages: prev.directMessages.filter((m) => m.id !== messageId),
+        };
+      }
+      const deletedAt = res.deletedAt || new Date().toISOString();
+      return {
+        ...prev,
+        directMessages: prev.directMessages.map((m) =>
+          m.id === messageId
+            ? {
+                ...m,
+                content: 'This message was deleted',
+                body: 'This message was deleted',
+                attachmentUrl: undefined,
+                attachmentType: undefined,
+                deletedAt,
+                deletedForEveryone: true,
+              }
+            : m
+        ),
       };
     });
   };
@@ -1225,10 +1477,23 @@ export default function App() {
         setWorkspace((prev) => {
           if (!prev) return prev;
           const nowIso = new Date().toISOString();
+          const channelId = [prev.user.id, peerId].sort().join('__');
           return {
             ...prev,
             directMessages: prev.directMessages.map((m) =>
-              m.senderId === peerId && !m.readAt ? { ...m, readAt: nowIso } : m
+              m.senderId === peerId && !m.readAt
+                ? {
+                    ...m,
+                    status: 'read',
+                    deliveredAt: m.deliveredAt ?? nowIso,
+                    readAt: nowIso,
+                  }
+                : m
+            ),
+            richNotifications: prev.richNotifications.map((n) =>
+              n.conversationId === channelId
+                ? { ...n, read: true, isRead: true }
+                : n
             ),
           };
         });
@@ -1237,6 +1502,48 @@ export default function App() {
         // Non-blocking
       });
   }, []);
+
+  const handleMarkSingleNotificationRead = useCallback((notifId: string) => {
+    apiRequest(`/api/notifications/${encodeURIComponent(notifId)}/read`, {
+      method: 'POST',
+    }).catch(() => undefined);
+    setWorkspace((prev) =>
+      prev
+        ? {
+            ...prev,
+            richNotifications: prev.richNotifications.map((n) =>
+              n.id === notifId ? { ...n, read: true, isRead: true } : n
+            ),
+          }
+        : prev
+    );
+  }, []);
+
+  const handleOpenNotification = useCallback(
+    (notif: RichNotification) => {
+      handleMarkSingleNotificationRead(notif.id);
+      setNotificationsOpen(false);
+      if (notif.conversationId && workspace?.user) {
+        const peerId = notif.conversationId
+          .split('__')
+          .find((part) => part !== workspace.user.id);
+        if (peerId) {
+          setActiveMessagePeerId(peerId);
+        }
+        setWorkspaceTab('messages');
+      } else if (notif.category === 'new-message') {
+        setWorkspaceTab('messages');
+      } else if (notif.category === 'join-request' || notif.category === 'new-match') {
+        setWorkspaceTab('matching');
+      } else if (notif.category === 'discussion-reply') {
+        setWorkspaceTab('community');
+      } else {
+        setWorkspaceTab('explore');
+      }
+      window.scrollTo({ top: 0 });
+    },
+    [handleMarkSingleNotificationRead, workspace?.user]
+  );
 
   // Notifications, Goals & Completed Notes
   const handleMarkAllNotificationsRead = async () => {
@@ -1576,7 +1883,10 @@ export default function App() {
   const unreadMessagesCount = useMemo(() => {
     if (!workspace?.user) return 0;
     return workspace.directMessages.filter(
-      (m) => m.recipientId === workspace.user.id && !m.readAt
+      (m) =>
+        m.recipientId === workspace.user.id &&
+        !m.readAt &&
+        !m.deletedForEveryone
     ).length;
   }, [workspace]);
 
@@ -2183,7 +2493,9 @@ export default function App() {
                   onlinePeerIds={onlinePeerIds}
                   blockedPeerIds={workspace.blockedPeerIds}
                   mutedPeerIds={workspace.mutedPeerIds}
+                  readReceiptsEnabled={user.privacySettings.readReceipts !== false}
                   onSendMessage={handleSendDirectMessage}
+                  onDeleteMessage={handleDeleteDirectMessage}
                   onMarkThreadRead={handleMarkThreadRead}
                   onSelectPeerProfile={handleSelectPeer}
                   onMutePeer={(peer) =>
@@ -2437,19 +2749,13 @@ export default function App() {
             isOpen={notificationsOpen}
             notifications={workspace.richNotifications}
             onClose={() => setNotificationsOpen(false)}
-            onMarkRead={(id) => {
-              setWorkspace((prev) =>
-                prev
-                  ? {
-                      ...prev,
-                      richNotifications: prev.richNotifications.map((n) =>
-                        n.id === id ? { ...n, read: true } : n
-                      ),
-                    }
-                  : prev
-              );
-            }}
+            onMarkRead={handleMarkSingleNotificationRead}
             onMarkAllRead={handleMarkAllNotificationsRead}
+            onOpenNotification={handleOpenNotification}
+            onOpenPreferences={() => {
+              setNotificationsOpen(false);
+              setAccountSettingsOpen(true);
+            }}
           />
 
           <AccountSettingsModal

@@ -15,23 +15,53 @@ interface PeerSocket extends WebSocket {
 interface RealtimeBus {
   pushEventToUser: (userId: string, payload: Record<string, unknown>) => void;
   pushNotificationToUser: (userId: string, payload: Record<string, unknown>) => void;
+  pushNotificationsSync: (
+    userId: string,
+    payload: { notificationId?: string; conversationId?: string; allRead?: boolean }
+  ) => void;
   pushDirectMessage: (
     recipientUserId: string,
     senderUserId: string,
     payload: Record<string, unknown>
   ) => void;
-  pushMessagesRead: (senderUserId: string, readerUserId: string) => void;
+  pushMessageStatus: (
+    userId: string,
+    payload: {
+      messageId: string;
+      conversationId: string;
+      status: 'delivered' | 'read';
+      deliveredAt?: string | null;
+      readAt?: string | null;
+    }
+  ) => void;
+  pushMessagesDeleted: (
+    userIds: string[],
+    payload: {
+      messageId: string;
+      conversationId: string;
+      channelType: string;
+      scope: 'me' | 'everyone';
+      deletedAt?: string;
+    }
+  ) => void;
+  pushMessagesRead: (
+    senderUserId: string,
+    readerUserId: string,
+    conversationId?: string
+  ) => void;
   broadcastRoomEvent: (
     roomId: string,
     payload: Record<string, unknown>,
     excludeSocket?: PeerSocket
   ) => void;
   markRoomEnded: (roomId: string) => void;
+  isUserOnline: (userId: string) => boolean;
   getOnlineUserIds: () => string[];
 }
 
 export interface RealtimeServerOptions {
   isRoomHost?: (roomId: string, userId?: string) => Promise<boolean>;
+  onUserOnline?: (userId: string) => void | Promise<void>;
 }
 
 export function attachRealtimeServer(
@@ -176,6 +206,13 @@ export function attachRealtimeServer(
     pushEventToUser(userId, { type: 'notification:new', notification: payload });
   }
 
+  function pushNotificationsSync(
+    userId: string,
+    payload: { notificationId?: string; conversationId?: string; allRead?: boolean }
+  ) {
+    pushEventToUser(userId, { type: 'notifications:sync', ...payload });
+  }
+
   function pushDirectMessage(
     recipientUserId: string,
     senderUserId: string,
@@ -190,10 +227,43 @@ export function attachRealtimeServer(
     }
   }
 
-  function pushMessagesRead(senderUserId: string, readerUserId: string) {
+  function pushMessageStatus(
+    userId: string,
+    payload: {
+      messageId: string;
+      conversationId: string;
+      status: 'delivered' | 'read';
+      deliveredAt?: string | null;
+      readAt?: string | null;
+    }
+  ) {
+    pushEventToUser(userId, { type: 'dm:status', ...payload });
+  }
+
+  function pushMessagesDeleted(
+    userIds: string[],
+    payload: {
+      messageId: string;
+      conversationId: string;
+      channelType: string;
+      scope: 'me' | 'everyone';
+      deletedAt?: string;
+    }
+  ) {
+    for (const uid of new Set(userIds.filter(Boolean))) {
+      pushEventToUser(uid, { type: 'dm:deleted', ...payload });
+    }
+  }
+
+  function pushMessagesRead(
+    senderUserId: string,
+    readerUserId: string,
+    conversationId?: string
+  ) {
     pushEventToUser(senderUserId, {
       type: 'dm:read',
       readerId: readerUserId,
+      conversationId: conversationId ?? null,
       readAt: new Date().toISOString(),
     });
   }
@@ -210,6 +280,7 @@ export function attachRealtimeServer(
       }
       userSockets.get(cookieVerified.sub)!.add(ws);
       broadcastPresence();
+      void options.onUserOnline?.(cookieVerified.sub);
     }
 
     ws.on('message', async (raw) => {
@@ -244,6 +315,7 @@ export function attachRealtimeServer(
         userSockets.get(userId)!.add(ws);
         safeSend(ws, { type: 'auth:ready', userId });
         broadcastPresence();
+        void options.onUserOnline?.(userId);
         return;
       }
 
@@ -468,10 +540,14 @@ export function attachRealtimeServer(
   return {
     pushEventToUser,
     pushNotificationToUser,
+    pushNotificationsSync,
     pushDirectMessage,
+    pushMessageStatus,
+    pushMessagesDeleted,
     pushMessagesRead,
     broadcastRoomEvent,
     markRoomEnded,
+    isUserOnline: (userId: string) => Boolean(userSockets.get(userId)?.size),
     getOnlineUserIds: () => Array.from(userSockets.keys()),
   };
 }

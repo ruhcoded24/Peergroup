@@ -31,6 +31,7 @@ import {
   studyRooms,
   users,
 } from '../db/schema.ts';
+import { mapNotificationCategoryToType } from './security.ts';
 import type { PeerSession, PeerUserProfile, SessionRecordingRecord } from '../utils/phase2.ts';
 import type {
   AdminPeerRecord,
@@ -76,17 +77,27 @@ function formatClock(date: Date): string {
   ).padStart(2, '0')}`;
 }
 
+export type DirectMessageStatus = 'sending' | 'sent' | 'delivered' | 'read' | 'failed';
+
 export interface DirectMessageItem {
   id: string;
+  conversationId: string;
   channelId: string;
   senderId: string;
   recipientId: string;
   senderName: string;
   senderPhotoUrl: string;
+  content: string;
   body: string;
   attachmentUrl?: string;
-  readAt?: string | null;
+  attachmentType?: 'image' | 'file' | 'link';
+  replyToMessageId?: string;
+  status: DirectMessageStatus;
   createdAt: string;
+  deliveredAt?: string | null;
+  readAt?: string | null;
+  deletedAt?: string | null;
+  deletedForEveryone?: boolean;
   timeLabel: string;
 }
 
@@ -118,6 +129,9 @@ export interface HydratedWorkspacePayload {
       allowDirectMessages: boolean;
       emailReminders: boolean;
       showOnlineStatus: boolean;
+      readReceipts: boolean;
+      browserNotifications: boolean;
+      muteMessageNotifications: boolean;
     };
   };
   peers: PeerUserProfile[];
@@ -697,29 +711,74 @@ export async function buildWorkspaceBootstrap(
     };
   });
 
+  const readReceiptEnabledByUser = new Map<string, boolean>(
+    allUsers.map((u) => [u.id, u.privacySettings?.readReceipts !== false])
+  );
+  const viewerReadReceiptsEnabled = readReceiptEnabledByUser.get(currentUserId) ?? true;
+
   const directMessages: DirectMessageItem[] = myDms
-    .filter((m) => m.channelType === 'dm')
-    .map((m) => ({
-      id: m.id,
-      channelId: m.channelId,
-      senderId: m.senderUserId,
-      recipientId: m.recipientUserId ?? '',
-      senderName: m.senderName,
-      senderPhotoUrl: m.senderPhotoUrl,
-      body: m.body,
-      attachmentUrl: m.attachmentUrl ?? undefined,
-      readAt: m.readAt ? m.readAt.toISOString() : null,
-      createdAt: m.createdAt.toISOString(),
-      timeLabel: formatRelativeTime(m.createdAt),
-    }));
+    .filter(
+      (m) =>
+        m.channelType === 'dm' &&
+        !(m.deletedForUserIds ?? []).includes(currentUserId)
+    )
+    .map((m) => {
+      const isDeletedAll = Boolean(m.deletedForEveryone);
+      const peerId =
+        m.senderUserId === currentUserId ? (m.recipientUserId ?? '') : m.senderUserId;
+      const peerReadReceiptsEnabled = readReceiptEnabledByUser.get(peerId) ?? true;
+      const exposeReadReceipt =
+        m.senderUserId !== currentUserId ||
+        (viewerReadReceiptsEnabled && peerReadReceiptsEnabled);
+
+      const rawStatus = (m.status || (m.readAt ? 'read' : m.deliveredAt ? 'delivered' : 'sent')) as DirectMessageStatus;
+      const effectiveReadAt = exposeReadReceipt && m.readAt ? m.readAt.toISOString() : null;
+      const effectiveStatus: DirectMessageStatus =
+        rawStatus === 'read' && !exposeReadReceipt
+          ? m.deliveredAt
+            ? 'delivered'
+            : 'sent'
+          : rawStatus;
+
+      return {
+        id: m.id,
+        conversationId: m.channelId,
+        channelId: m.channelId,
+        senderId: m.senderUserId,
+        recipientId: m.recipientUserId ?? '',
+        senderName: m.senderName,
+        senderPhotoUrl: m.senderPhotoUrl,
+        content: isDeletedAll ? 'This message was deleted' : m.body,
+        body: isDeletedAll ? 'This message was deleted' : m.body,
+        attachmentUrl: isDeletedAll ? undefined : m.attachmentUrl ?? undefined,
+        attachmentType: isDeletedAll
+          ? undefined
+          : (m.attachmentType as 'image' | 'file' | 'link' | undefined) ?? undefined,
+        replyToMessageId: m.replyToMessageId ?? undefined,
+        status: effectiveStatus,
+        createdAt: m.createdAt.toISOString(),
+        deliveredAt: m.deliveredAt ? m.deliveredAt.toISOString() : null,
+        readAt: effectiveReadAt,
+        deletedAt: m.deletedAt ? m.deletedAt.toISOString() : null,
+        deletedForEveryone: isDeletedAll,
+        timeLabel: formatRelativeTime(m.createdAt),
+      };
+    });
 
   const richNotifications: RichNotification[] = myNotifications.map((n) => ({
     id: n.id,
+    recipientId: n.userId,
+    type: mapNotificationCategoryToType(n.category, n.type),
     category: n.category as RichNotificationCategory,
+    conversationId: n.conversationId ?? null,
+    messageId: n.messageId ?? null,
     title: n.title,
+    preview: n.preview ?? n.text,
     text: n.text,
     timestamp: formatRelativeTime(n.createdAt),
     read: n.read,
+    isRead: n.read,
+    createdAt: n.createdAt.toISOString(),
   }));
 
   const hydratedReviews: PeerReview[] = allReviews.map((r) => ({
@@ -916,12 +975,17 @@ export async function buildWorkspaceBootstrap(
         createdAt: formatRelativeTime(p.createdAt),
       }));
     const chat = groupChatMessages
-      .filter((m) => m.channelId === grp.id)
+      .filter(
+        (m) =>
+          m.channelId === grp.id &&
+          !(m.deletedForUserIds ?? []).includes(currentUserId)
+      )
       .map((m) => ({
         id: m.id,
         senderPeerId: m.senderUserId,
         senderName: m.senderName,
-        body: m.body,
+        body: m.deletedForEveryone ? 'This message was deleted' : m.body,
+        deletedForEveryone: Boolean(m.deletedForEveryone),
         timestamp: formatClock(m.createdAt),
       }));
 
@@ -1021,7 +1085,16 @@ export async function buildWorkspaceBootstrap(
       ...meBase,
       role: isAdmin ? 'admin' : 'peer',
       emailVerified: currentUserRow.emailVerified,
-      privacySettings: currentUserRow.privacySettings,
+      privacySettings: {
+        publicProfile: currentUserRow.privacySettings?.publicProfile ?? true,
+        allowDirectMessages: currentUserRow.privacySettings?.allowDirectMessages ?? true,
+        emailReminders: currentUserRow.privacySettings?.emailReminders ?? true,
+        showOnlineStatus: currentUserRow.privacySettings?.showOnlineStatus ?? true,
+        readReceipts: currentUserRow.privacySettings?.readReceipts ?? true,
+        browserNotifications: currentUserRow.privacySettings?.browserNotifications ?? true,
+        muteMessageNotifications:
+          currentUserRow.privacySettings?.muteMessageNotifications ?? false,
+      },
     },
     peers,
     sessions: hydratedSessions,
