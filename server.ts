@@ -3524,7 +3524,7 @@ async function startServer() {
     const id = `proj-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
     const safeCover =
       d.coverImage?.trim() ||
-      '/src/assets/images/project_design_system_1796954431270.jpg';
+      '/assets/images/project_design_system_1796954431270.jpg';
     const report =
       d.aiVerificationReport && typeof d.aiVerificationReport === 'object'
         ? d.aiVerificationReport
@@ -5390,6 +5390,16 @@ ${urls.map((u) => `  <url><loc>${u}</loc></url>`).join('\n')}
         `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${APP_BASE_URL}/</loc></url></urlset>`
       );
     }
+  });
+
+  // Legacy compatibility: rows saved before images moved to public/ still
+  // reference /src/assets/... — serve those from /assets/... so existing
+  // avatars, covers, and gallery images never 404 in dev or production.
+  app.use((req, _res, next) => {
+    if (req.url.startsWith('/src/assets/')) {
+      req.url = req.url.replace('/src/assets/', '/assets/');
+    }
+    next();
   });
 
   // -------------------------------------------------------------------------

@@ -31,8 +31,10 @@ test('isSafeMediaUrl allows local assets and http(s) URLs but blocks traversal a
   assert.equal(isSafeMediaUrl(''), true);
   assert.equal(isSafeMediaUrl('   '), true);
   assert.equal(isSafeMediaUrl('/uploads/avatar-123.png'), true);
+  assert.equal(isSafeMediaUrl('/assets/images/peer_riya.jpg'), true);
   assert.equal(isSafeMediaUrl('/src/assets/images/peer_riya.jpg'), true);
   assert.equal(isSafeMediaUrl('/uploads/../../etc/passwd'), false);
+  assert.equal(isSafeMediaUrl('/assets/../secrets.png'), false);
   assert.equal(isSafeMediaUrl('/src/assets/../secrets.png'), false);
   assert.equal(isSafeMediaUrl('https://cdn.example.com/photo.png'), true);
   assert.equal(isSafeMediaUrl('http://cdn.example.com/photo.png'), true);

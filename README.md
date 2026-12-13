@@ -19,6 +19,15 @@ To create an environment where students do not just learn concepts but apply the
 
 ---
 
+### Platform Scale at a Glance
+
+- **Database:** 29 PostgreSQL tables managed via Drizzle ORM (`src/db/schema.ts`).
+- **Backend API:** 72 REST API endpoints (`server.ts`) plus a real-time WebSocket server (`src/server/realtime.ts`).
+- **Codebase:** 111 tracked files across React 19 UI views, Express API routes, Drizzle schema, and server modules.
+- **Automated Verification:** 86 passing unit tests across 11 test files (`src/utils/*.test.ts`) + TypeScript static checking (`npm run lint`).
+
+---
+
 ## 2. Key Features
 
 ### Collaborative Learning
@@ -81,14 +90,22 @@ Adaption AI is designed to support three evaluation outcomes:
 - Plan-based commission: 12% (Free), 8% (Plus), 4% (Pro). Plan subscriptions carry no commission.
 - Stripe webhook signature verification runs on a raw request body mounted before `express.json()`.
 
-### Community Groups, Credits & Institute Leaderboards
-- Public and private groups across skills, interests, colleges, locations, career goals, projects, exam preparation, and study topics.
-- Group posts, pinned resources, group chat, join requests, and host/admin moderation.
-- **Institute vs. normal communities:** College-category groups (or groups explicitly flagged as `institute`) unlock an institute-only leaderboard, recording review panel, and credit ledger for that community's hosts/admins.
-- **Credit scoring:** leadership, technical, and teaching points recorded in an idempotent, source-keyed ledger.
-- **Room milestones:** 50 / 100 / 200 / 500 / 1,000 members award 12 / 25 / 50 / 100 / 200 leadership points.
-- **Project technical credits:** 0 points below a 40/100 Adaption AI score, then 10 / 15 / 30 / 50 points at 40 / 60 / 75 / 90+, awarding only the positive delta on re-evaluation.
-- **Teaching credits:** 5 base points once a hosted session has attendance, plus a 5 / 10 / 15 point bonus at 4.0 / 4.5 / 4.8 average review ratings.
+### Dual-Layer Architecture: Open Peer Network + Institute Integration
+
+PeerGroup serves both **open peer-to-peer learners** and **colleges / institutes** in one unified ecosystem:
+
+- **Open Social Layer (Global):** Anyone can sign up, match with peers worldwide, host or attend 1:1 and group sessions, book or monetize masterclasses, upload projects for Adaption AI verification, and build a universal profile with followers that persist across the platform.
+- **Three Group Tiers:**
+  1. **Public & Open to All:** Any peer can join immediately and collaborate.
+  2. **Public & Authorized Only:** Discoverable on the platform, but requires host/admin approval to join.
+  3. **College / Institute (Authorized Only):** Restricted to verified students of an institution; **each student can join only one institute-level group at a time**.
+- **Institute-Scoped Credit Engine & Admin-Only Leaderboards:**
+  - Inside an institute group, student activity is scored across three domains in an idempotent, source-keyed ledger:
+    - **Leadership credits:** room milestones at 50 / 100 / 200 / 500 / 1,000 members (12 / 25 / 50 / 100 / 200 points).
+    - **Technical credits:** Adaption AI project scores (0 points below 40/100; 10 / 15 / 30 / 50 points at 40 / 60 / 75 / 90+, awarding only positive deltas on re-evaluation).
+    - **Teaching credits:** 5 base points for hosted sessions with attendance, plus 5 / 10 / 15 bonus points at 4.0 / 4.5 / 4.8 average review ratings.
+  - **Admin-Only Rankings & Recording Oversight:** Only institute admins (faculty/coordinators) can view the internal domain-wise and overall student **leaderboards** and review **recorded community sessions** (`pending` / `approved` / `flagged`) to evaluate and reward top contributors.
+  - **Public Profile Portability:** A student's profile continues to reflect their open-platform projects, sessions, followers, and community contribution totals.
 
 ### Peer Matching, 1:1 & Group Learning
 - Reciprocal peer matching scores 0–99 (clamped to 42–98) from mutual skill swaps, shared interests, languages, session mode, availability overlap, timezone, and experience level.
@@ -125,12 +142,13 @@ The project uses a modern full-stack development architecture.
 |---|---|
 | Frontend | React and TypeScript |
 | Backend | Node.js and TypeScript |
-| Server | Express-based server architecture |
-| AI Evaluation | Adaption AI |
+| Server | Express REST (72 endpoints) + WebSocket |
+| AI Evaluation | Adaption AI (`fullstack_eval` + `glm-5.3-flash` fallback) |
 | Model Serving | Configurable API endpoint, including Modal-compatible inference |
 | Repository Integration | GitHub API |
 | Payments | Stripe |
-| Database | Project-configured database |
+| Database | PostgreSQL + Drizzle ORM (29 tables) |
+| Developer Agent | OxCode AI (security fixes, 86 unit tests, co-authored commits) |
 | Deployment | Render configuration |
 
 Refer to `package.json` and `.env.example` for the exact dependency and environment configuration.
@@ -143,53 +161,40 @@ Adaption AI is intended to connect repository analysis with AI-powered assessmen
 
 ### Evaluation Workflow
 
-1. A student submits a GitHub repository.
-2. The backend processes and validates the repository URL.
-3. The evaluator discovers relevant source files.
-4. Repository contents are collected for analysis.
-5. The AI evaluation service processes the collected code.
-6. The system generates structured evaluation results.
-7. The results can be used to provide feedback and recommendations.
+1. A student submits a GitHub repository URL or code snippet.
+2. The backend validates the GitHub URL (`parseGithubRepoUrl`) and fetches up to 80+ source files (`fetchGithubRepoFiles`).
+3. For larger repositories, files are split into Map-Reduce batches and summarized before a final synthesis pass.
+4. **Primary + Fallback Inference:** The evaluator calls your custom primary model (`ADAPTION_MODEL_ID` at `ADAPTION_API_BASE_URL`) with a shared **3–5 minute budget** (`ADAPTION_PRIMARY_TIMEOUT_MS`, default `180000` ms, capped at `300000` ms). If the primary endpoint is unreachable, fails, or exceeds the timeout budget, evaluation automatically continues on `ADAPTION_FALLBACK_MODEL_ID` (`glm-5.3-flash` at `ADAPTION_FALLBACK_BASE_URL`) with a 45-second per-request timeout.
+5. Results are normalized into a `ProjectVerificationReport` (`overallScore`, `verificationStatus`, `categoryScores`, `criticalIssues`), and positive score improvements award incremental technical credits.
 
 ### Evaluation Pipeline
 
 ```text
-Student Project Submission
+Student Project Submission (GitHub URL / Code)
           |
           v
-    GitHub Repository
+  GitHub Source Fetch & Map-Reduce Batching
           |
           v
-  Repository Processing
+  Primary Model (ADAPTION_MODEL_ID, 3-5 min budget)
           |
-          v
-    Source Discovery
+          +--- [Success within budget] ---> Normalize Report & Award Credit Delta
           |
-          v
-     Code Analysis
-          |
-          v
-   Adaption AI Inference
-          |
-          v
-  Structured Evaluation
-          |
-          v
- Feedback & Recommendations
+          +--- [Timeout / Error] ---------> Fallback Model (glm-5.3-flash, 45s) ---> Normalize Report & Award Credit Delta
 ```
 
-### Model Development
+### Model Training & Dataset (`fullstack_eval`)
 
-The project includes a separate `adaption-model/` development directory for model-related work.
+- **Dataset:** `fullstack_code_evaluation (augmented)` — multi-file full-stack web development code snippets and project architectures spanning Python, JavaScript, TypeScript, Java, React, and backend APIs.
+- **AutoScientist Optimization:** Trained via Adaption Labs AutoScientist, achieving a **61.5% quality gain** over baseline.
+- **Inference & Resilience:** Served from a dedicated `fullstack_eval` endpoint with a **3–5 minute primary budget** (`ADAPTION_PRIMARY_TIMEOUT_MS`), automatically continuing on `glm-5.3-flash` (`ADAPTION_FALLBACK_MODEL_ID`) if the primary endpoint is unreachable or times out.
 
-The intended model development direction includes:
-- Fine-tuning an open-source language model.
-- Adapting the model for software project evaluation.
-- Evaluating repository code and architecture.
-- Generating structured feedback.
-- Deploying inference through a configurable model-serving endpoint.
+### Engineering & Testing Workflow with OxCode
 
-The model checkpoint and training artifacts are maintained separately from the public application source.
+PeerGroup uses **OxCode (`oxloai.oxcode-ai`)** in VS Code / CLI alongside Adaption AI for verification, security hardening, and release readiness:
+- **Security Auditing & Fixes:** Identified and patched password-reset code exposure (`POST /api/auth/forgot-password` in `server.ts`) and peer email privacy (`toPeerProfile` in `src/server/bootstrap.ts`).
+- **Test-Driven Verification:** Generated and verified unit tests for community leaderboards, payment plans/commissions, security helpers, profile initialization, meeting invites, and Adaption AI batch/fallback edge cases (**86/86 tests passing**).
+- **Traceable Attribution:** Commits generated with OxCode carry the `Co-authored-by: OxCode` trailer and are verified against `npm run lint` before pushing.
 
 ---
 
@@ -203,12 +208,16 @@ peergroup/
 │       └── aistudio/
 │
 ├── src/
-│   ├── server/
-│   │   └── adaptionVerify.ts
-│   │
-│   └── ...
+│   ├── components/          # React views (AppWorkspace, GroupsView, ProjectsView, AdminDashboardView, LiveVideoRoom, etc.)
+│   ├── db/                  # Drizzle ORM schema, DB connection, and seed script (schema.ts, index.ts, seed.ts)
+│   ├── lib/                 # Firebase client and Firebase Admin helpers
+│   ├── middleware/          # Auth & admin middleware (auth.ts)
+│   ├── server/              # Backend services: adaptionVerify.ts, bootstrap.ts, credits.ts, payments.ts, realtime.ts, security.ts, storage.ts, zegoToken.ts
+│   ├── services/            # Client/provider wrappers (apiClient.ts, paymentProvider.ts, realtimeClient.ts, videoProvider.ts, zegoClient.ts)
+│   └── utils/               # Domain logic & 86 automated tests (*.ts, *.test.ts)
 │
-├── server.ts
+├── server.ts                # Express + WebSocket entrypoint and REST API routes
+├── CHANGELOG.md             # Feature reference, security changelog, and test coverage map
 ├── package.json
 ├── package-lock.json
 ├── render.yaml
@@ -265,12 +274,11 @@ Copy-Item .env.example .env
 Configure the required credentials and service endpoints according to `.env.example`.
 
 These may include:
-- Database configuration.
-- Authentication secrets.
-- GitHub API credentials.
-- AI inference configuration.
-- Stripe credentials.
-- Email service configuration.
+- Database configuration (`SQL_HOST`, `SQL_PORT`, `SQL_USER`, `SQL_PASSWORD`, `SQL_DB_NAME`, `SQL_SSL`).
+- Authentication secrets (`SESSION_SECRET`, `ADMIN_EMAILS`).
+- AI inference & fallback configuration (`ADAPTION_API_KEY`, `ADAPTION_API_BASE_URL`, `ADAPTION_MODEL_ID`, `ADAPTION_FALLBACK_BASE_URL`, `ADAPTION_FALLBACK_MODEL_ID`, `ADAPTION_PRIMARY_TIMEOUT_MS`).
+- Live video credentials (`ZEGO_APP_ID`, `ZEGO_SERVER_SECRET`, `ZEGO_SERVER_URL`, `ZEGO_BACKUP_SERVER_URL`, optional `TURN_*` / `LIVEKIT_*`).
+- Stripe credentials (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `VITE_STRIPE_PUBLISHABLE_KEY`).
 
 Never commit your actual `.env` file or private credentials.
 

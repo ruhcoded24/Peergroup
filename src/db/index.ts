@@ -18,7 +18,7 @@ export function resolvePgSslConfig(
 
   if (!useSsl) return false;
 
-  const rawInlineCa = (env.SQL_CA_CERT || '').trim();
+  const rawInlineCa = (env.SQL_CA_CERT || env.SQL_SSL_CA || '').trim();
   let ca: string | undefined;
   if (rawInlineCa) {
     ca = rawInlineCa.replace(/\\n/g, '\n');

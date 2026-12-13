@@ -153,7 +153,11 @@ export function sanitizeText(value: string, maxLength = 2000): string {
 export function isSafeMediaUrl(url: string): boolean {
   const trimmed = url.trim();
   if (!trimmed) return true;
-  if (trimmed.startsWith('/uploads/') || trimmed.startsWith('/src/assets/')) {
+  if (
+    trimmed.startsWith('/uploads/') ||
+    trimmed.startsWith('/assets/') ||
+    trimmed.startsWith('/src/assets/')
+  ) {
     return !trimmed.includes('..');
   }
   try {
