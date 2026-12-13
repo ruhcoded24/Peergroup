@@ -1,7 +1,12 @@
 import crypto from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { db, getSchemaCapabilities } from '../db/index.ts';
-import { analyticsEvents, communityCreditEvents } from '../db/schema.ts';
+import {
+  analyticsEvents,
+  communityCreditEvents,
+  communityGroups,
+  groupMembers,
+} from '../db/schema.ts';
 
 export const ROOM_MILESTONE_TIERS = [
   { threshold: 50, points: 12, label: '50+ members' },
@@ -159,6 +164,83 @@ export async function awardProjectTechnicalCredits(params: {
   });
 }
 
+/**
+ * Resolves whether a group is 'institute' or 'normal' (checks community_meta, falling back to category === 'College').
+ */
+export async function resolveGroupKind(
+  groupId: string,
+  category?: string
+): Promise<'normal' | 'institute'> {
+  const metaRows = await db
+    .select()
+    .from(analyticsEvents)
+    .where(eq(analyticsEvents.eventName, 'group_kind'));
+  const match = metaRows.find(
+    (r) => (r.metadata as Record<string, unknown>).groupId === groupId
+  );
+  if (match) {
+    const k = (match.metadata as Record<string, unknown>).groupKind;
+    if (k === 'institute' || k === 'normal') return k;
+  }
+  return category === 'College' ? 'institute' : 'normal';
+}
+
+/**
+ * Returns the single active Institute-level group ID for a user, or null if none.
+ */
+export async function getUserInstituteGroupId(userId: string): Promise<string | null> {
+  const memberships = await db
+    .select()
+    .from(groupMembers)
+    .where(
+      and(eq(groupMembers.userId, userId), eq(groupMembers.status, 'member'))
+    );
+  if (memberships.length === 0) return null;
+
+  const allGroups = await db.select().from(communityGroups);
+  const groupById = new Map(allGroups.map((g) => [g.id, g]));
+  const metaRows = await db
+    .select()
+    .from(analyticsEvents)
+    .where(eq(analyticsEvents.eventName, 'group_kind'));
+  const kindMap = new Map<string, 'normal' | 'institute'>();
+  for (const r of metaRows) {
+    const m = r.metadata as Record<string, unknown>;
+    if (m.groupId && (m.groupKind === 'institute' || m.groupKind === 'normal')) {
+      kindMap.set(String(m.groupId), m.groupKind);
+    }
+  }
+
+  for (const m of memberships) {
+    const grp = groupById.get(m.groupId);
+    if (!grp) continue;
+    const kind = kindMap.get(grp.id) ?? (grp.category === 'College' ? 'institute' : 'normal');
+    if (kind === 'institute') return grp.id;
+  }
+  return null;
+}
+
+/**
+ * Awards +5 base teaching points as soon as a hosted session gets at least 1 viewer/attendee.
+ */
+export async function awardHostedSessionBaseCredits(params: {
+  groupId: string;
+  hostUserId: string;
+  sessionId: string;
+  sessionTitle: string;
+}): Promise<void> {
+  await insertCreditEventIdempotent({
+    groupId: params.groupId,
+    userId: params.hostUserId,
+    category: 'teaching',
+    sourceType: 'session_review',
+    sourceId: params.sessionId,
+    milestoneKey: 'hosted_with_viewer',
+    points: 5,
+    reason: `Hosted "${params.sessionTitle}" with active viewer attendance`,
+  });
+}
+
 export async function awardSessionTeachingCredits(params: {
   groupId: string;
   hostUserId: string;
@@ -167,16 +249,30 @@ export async function awardSessionTeachingCredits(params: {
   reviewCount: number;
   avgRating: number;
 }): Promise<void> {
-  const points = calculateSessionTeachingCredits(params.reviewCount, params.avgRating);
-  if (points <= 0) return;
+  if (!Number.isFinite(params.reviewCount) || params.reviewCount < 1) return;
+  await awardHostedSessionBaseCredits({
+    groupId: params.groupId,
+    hostUserId: params.hostUserId,
+    sessionId: params.sessionId,
+    sessionTitle: params.sessionTitle,
+  });
+  const bonus =
+    params.avgRating >= 4.8
+      ? 15
+      : params.avgRating >= 4.5
+        ? 10
+        : params.avgRating >= 4.0
+          ? 5
+          : 0;
+  if (bonus <= 0) return;
   await insertCreditEventIdempotent({
     groupId: params.groupId,
     userId: params.hostUserId,
     category: 'teaching',
     sourceType: 'session_review',
     sourceId: params.sessionId,
-    milestoneKey: `teaching:${points}`,
-    points,
-    reason: `Hosted "${params.sessionTitle}" (${params.reviewCount} review(s), avg ${params.avgRating.toFixed(1)}★)`,
+    milestoneKey: `rating_bonus:${bonus}`,
+    points: bonus,
+    reason: `Session "${params.sessionTitle}" rated ${params.avgRating.toFixed(1)}★ (${params.reviewCount} review(s))`,
   });
 }

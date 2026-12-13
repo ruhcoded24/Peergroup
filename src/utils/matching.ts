@@ -503,6 +503,7 @@ export interface CommunityGroup {
   creatorName: string;
   name: string;
   category: GroupCategory;
+  groupKind?: 'normal' | 'institute';
   description: string;
   accessType: 'Public' | 'Private';
   locationOrCollege: string;
@@ -518,6 +519,7 @@ export interface CommunityGroup {
 export interface GroupFormInput {
   name: string;
   category: GroupCategory;
+  groupKind?: 'normal' | 'institute';
   description: string;
   accessType: 'Public' | 'Private';
   locationOrCollege: string;

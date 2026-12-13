@@ -74,9 +74,12 @@ import { generateZegoToken04, getZegoServerConfig } from './src/server/zegoToken
 import { loadUploadedFile, persistUploadedFile } from './src/server/storage.ts';
 import { evaluateProjectWithAdaption } from './src/server/adaptionVerify.ts';
 import {
+  awardHostedSessionBaseCredits,
   awardProjectTechnicalCredits,
   awardRoomMilestoneCredits,
   awardSessionTeachingCredits,
+  getUserInstituteGroupId,
+  resolveGroupKind,
 } from './src/server/credits.ts';
 import { calculateRefundAmount } from './src/utils/phase3.ts';
 import type { PlanTierId } from './src/services/paymentProvider.ts';
@@ -1085,13 +1088,28 @@ async function startServer() {
       const sessionGroupId = metaEvs.find(
         (e) => (e.metadata as Record<string, unknown>).itemId === sessionId
       )?.metadata?.groupId;
-      if (typeof sessionGroupId === 'string' && sessionGroupId) {
+      const explicitKind =
+        typeof sessionGroupId === 'string' && sessionGroupId
+          ? await resolveGroupKind(sessionGroupId)
+          : null;
+      const creditGroupId =
+        explicitKind === 'institute'
+          ? (sessionGroupId as string)
+          : await getUserInstituteGroupId(sessionRow.hostUserId);
+      const nextCount = sessionRow.participantsCount + 1;
+      if (creditGroupId && nextCount >= 2) {
+        await awardHostedSessionBaseCredits({
+          groupId: creditGroupId,
+          hostUserId: sessionRow.hostUserId,
+          sessionId,
+          sessionTitle: sessionRow.title,
+        });
         await awardRoomMilestoneCredits({
-          groupId: sessionGroupId,
+          groupId: creditGroupId,
           hostUserId: sessionRow.hostUserId,
           sourceId: sessionId,
           title: sessionRow.title,
-          participantCount: sessionRow.participantsCount + 1,
+          participantCount: nextCount,
         });
       }
       await db
@@ -1256,7 +1274,15 @@ async function startServer() {
           const sessGroupId = metaEvs.find(
             (e) => (e.metadata as Record<string, unknown>).itemId === roomId
           )?.metadata?.groupId;
-          if (sessRow && typeof sessGroupId === 'string' && sessGroupId) {
+          const explicitKind =
+            typeof sessGroupId === 'string' && sessGroupId
+              ? await resolveGroupKind(sessGroupId)
+              : null;
+          const creditGroupId =
+            explicitKind === 'institute'
+              ? (sessGroupId as string)
+              : await getUserInstituteGroupId(hostPeerId);
+          if (sessRow && creditGroupId) {
             const hostReviews = await db
               .select()
               .from(reviews)
@@ -1270,7 +1296,7 @@ async function startServer() {
                 ? matching.reduce((acc, r) => acc + r.rating, 0) / matching.length
                 : Math.min(5, Math.max(1, Math.round(rating)));
             await awardSessionTeachingCredits({
-              groupId: sessGroupId,
+              groupId: creditGroupId,
               hostUserId: hostPeerId,
               sessionId: sessRow.id,
               sessionTitle: sessRow.title,
@@ -1965,7 +1991,15 @@ async function startServer() {
       const roomGroupId = metaEvs.find(
         (e) => (e.metadata as Record<string, unknown>).itemId === roomId
       )?.metadata?.groupId;
-      if (typeof roomGroupId === 'string' && roomGroupId) {
+      const explicitKind =
+        typeof roomGroupId === 'string' && roomGroupId
+          ? await resolveGroupKind(roomGroupId)
+          : null;
+      const creditGroupId =
+        explicitKind === 'institute'
+          ? (roomGroupId as string)
+          : await getUserInstituteGroupId(room.hostUserId);
+      if (creditGroupId) {
         const members = await db
           .select()
           .from(studyRoomMembers)
@@ -1976,7 +2010,7 @@ async function startServer() {
             )
           );
         await awardRoomMilestoneCredits({
-          groupId: roomGroupId,
+          groupId: creditGroupId,
           hostUserId: room.hostUserId,
           sourceId: roomId,
           title: room.title,
@@ -2513,14 +2547,21 @@ async function startServer() {
       });
     }
 
-    if (d.groupId && report && typeof report.overallScore === 'number') {
-      await awardProjectTechnicalCredits({
-        groupId: d.groupId,
-        creatorUserId: uid,
-        projectId: id,
-        projectTitle: sanitizeText(d.title, 140),
-        overallScore: report.overallScore,
-      });
+    if (report && typeof report.overallScore === 'number') {
+      const explicitKind = d.groupId ? await resolveGroupKind(d.groupId) : null;
+      const creditGroupId =
+        explicitKind === 'institute'
+          ? d.groupId!
+          : await getUserInstituteGroupId(uid);
+      if (creditGroupId) {
+        await awardProjectTechnicalCredits({
+          groupId: creditGroupId,
+          creatorUserId: uid,
+          projectId: id,
+          projectTitle: sanitizeText(d.title, 140),
+          overallScore: report.overallScore,
+        });
+      }
     }
 
     const workspace = await buildWorkspaceBootstrap(uid);
@@ -2584,9 +2625,17 @@ async function startServer() {
           const projGroupId = metaEvs.find(
             (e) => (e.metadata as Record<string, unknown>).itemId === proj.id
           )?.metadata?.groupId;
-          if (typeof projGroupId === 'string' && projGroupId) {
+          const explicitKind =
+            typeof projGroupId === 'string' && projGroupId
+              ? await resolveGroupKind(projGroupId)
+              : null;
+          const creditGroupId =
+            explicitKind === 'institute'
+              ? (projGroupId as string)
+              : await getUserInstituteGroupId(proj.creatorUserId);
+          if (creditGroupId) {
             await awardProjectTechnicalCredits({
-              groupId: projGroupId,
+              groupId: creditGroupId,
               creatorUserId: proj.creatorUserId,
               projectId: proj.id,
               projectTitle: proj.title,
@@ -2746,9 +2795,17 @@ async function startServer() {
           const projGroupId = metaEvs.find(
             (e) => (e.metadata as Record<string, unknown>).itemId === proj.id
           )?.metadata?.groupId;
-          if (typeof projGroupId === 'string' && projGroupId) {
+          const explicitKind =
+            typeof projGroupId === 'string' && projGroupId
+              ? await resolveGroupKind(projGroupId)
+              : null;
+          const creditGroupId =
+            explicitKind === 'institute'
+              ? (projGroupId as string)
+              : await getUserInstituteGroupId(proj.creatorUserId);
+          if (creditGroupId) {
             await awardProjectTechnicalCredits({
-              groupId: projGroupId,
+              groupId: creditGroupId,
               creatorUserId: proj.creatorUserId,
               projectId: proj.id,
               projectTitle: proj.title,
@@ -2782,6 +2839,7 @@ async function startServer() {
     ]),
     description: z.string().min(14).max(1000),
     accessType: z.enum(['Public', 'Private']),
+    groupKind: z.enum(['normal', 'institute']).optional(),
     locationOrCollege: z.string().max(120).optional(),
   });
 
@@ -2798,6 +2856,18 @@ async function startServer() {
     }
     const uid = req.authUser!.id;
     const d = parsed.data;
+    const groupKind: 'normal' | 'institute' =
+      d.groupKind ?? (d.category === 'College' ? 'institute' : 'normal');
+    if (groupKind === 'institute') {
+      const existingInst = await getUserInstituteGroupId(uid);
+      if (existingInst) {
+        res.status(400).json({
+          error:
+            'You can only belong to one Institute-level group at a time. Leave your current institute group first.',
+        });
+        return;
+      }
+    }
     const id = `grp-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
 
     await db.insert(communityGroups).values({
@@ -2806,9 +2876,16 @@ async function startServer() {
       name: sanitizeText(d.name, 120),
       category: d.category,
       description: sanitizeText(d.description, 1000),
-      accessType: d.accessType,
+      accessType: groupKind === 'institute' ? 'Private' : d.accessType,
       locationOrCollege: sanitizeText(d.locationOrCollege || 'Online · Global', 120),
       pinnedResources: [],
+    });
+
+    await db.insert(analyticsEvents).values({
+      id: `gkind-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+      eventName: 'group_kind',
+      category: 'community_meta',
+      metadata: { groupId: id, groupKind },
     });
 
     await db.insert(groupMembers).values({
@@ -2880,9 +2957,17 @@ async function startServer() {
           const projGroupId = metaEvs.find(
             (e) => (e.metadata as Record<string, unknown>).itemId === proj.id
           )?.metadata?.groupId;
-          if (typeof projGroupId === 'string' && projGroupId) {
+          const explicitKind =
+            typeof projGroupId === 'string' && projGroupId
+              ? await resolveGroupKind(projGroupId)
+              : null;
+          const creditGroupId =
+            explicitKind === 'institute'
+              ? (projGroupId as string)
+              : await getUserInstituteGroupId(proj.creatorUserId);
+          if (creditGroupId) {
             await awardProjectTechnicalCredits({
-              groupId: projGroupId,
+              groupId: creditGroupId,
               creatorUserId: proj.creatorUserId,
               projectId: proj.id,
               projectTitle: proj.title,
@@ -2918,7 +3003,21 @@ async function startServer() {
       .limit(1);
 
     if (!existing) {
-      const nextStatus = grp.accessType === 'Private' ? 'pending' : 'member';
+      const targetKind = await resolveGroupKind(grp.id, grp.category);
+      if (targetKind === 'institute') {
+        const existingInst = await getUserInstituteGroupId(uid);
+        if (existingInst && existingInst !== grp.id) {
+          res.status(400).json({
+            error:
+              'You can only belong to one Institute-level group at a time. Leave your current institute group first.',
+          });
+          return;
+        }
+      }
+      const nextStatus =
+        targetKind === 'institute' || grp.accessType === 'Private'
+          ? 'pending'
+          : 'member';
       await db.insert(groupMembers).values({
         id: `gm-${grp.id}-${uid}`,
         groupId: grp.id,
@@ -3012,6 +3111,17 @@ async function startServer() {
     const targetUserId = req.params.userId;
 
     if (decision === 'approve') {
+      const targetKind = await resolveGroupKind(grp.id, grp.category);
+      if (targetKind === 'institute') {
+        const existingInst = await getUserInstituteGroupId(targetUserId);
+        if (existingInst && existingInst !== grp.id) {
+          res.status(400).json({
+            error:
+              'This student is already a member of another Institute-level group.',
+          });
+          return;
+        }
+      }
       await db
         .update(groupMembers)
         .set({ status: 'member' })

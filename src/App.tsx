@@ -1278,26 +1278,36 @@ export default function App() {
   const handleCreateGroup = async (payload: {
     name: string;
     category: GroupCategory;
+    groupKind?: 'normal' | 'institute';
     description: string;
     accessType: 'Public' | 'Private';
     locationOrCollege: string;
   }) => {
-    const res = await apiRequest<{ ok: boolean; workspace: HydratedWorkspacePayload }>(
-      '/api/groups',
-      { method: 'POST', body: payload }
-    );
-    if (res.workspace) setWorkspace(res.workspace);
-    setGroupsInitialCreateOpen(false);
-    showToast(`Created community group: "${payload.name}"`);
+    try {
+      const res = await apiRequest<{ ok: boolean; workspace: HydratedWorkspacePayload }>(
+        '/api/groups',
+        { method: 'POST', body: payload }
+      );
+      if (res.workspace) setWorkspace(res.workspace);
+      setGroupsInitialCreateOpen(false);
+      showToast(`Created community group: "${payload.name}"`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to create community.');
+      throw err;
+    }
   };
 
   const handleJoinGroup = async (groupId: string) => {
-    const res = await apiRequest<{ ok: boolean; workspace: HydratedWorkspacePayload }>(
-      `/api/groups/${encodeURIComponent(groupId)}/join`,
-      { method: 'POST' }
-    );
-    if (res.workspace) setWorkspace(res.workspace);
-    showToast('Group membership updated.');
+    try {
+      const res = await apiRequest<{ ok: boolean; workspace: HydratedWorkspacePayload }>(
+        `/api/groups/${encodeURIComponent(groupId)}/join`,
+        { method: 'POST' }
+      );
+      if (res.workspace) setWorkspace(res.workspace);
+      showToast('Group membership updated.');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to join community.');
+    }
   };
 
   const handleLeaveGroup = async (groupId: string) => {

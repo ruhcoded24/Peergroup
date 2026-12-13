@@ -312,13 +312,21 @@ export async function buildWorkspaceBootstrap(
       .orderBy(desc(analyticsEvents.createdAt)),
   ]);
 
-  // Resolve community group links & AI verification reports from community_meta
+  // Resolve community group links, group kinds, & AI verification reports from community_meta
   const metaGroupMap = new Map<string, string>();
+  const metaGroupKindMap = new Map<string, 'normal' | 'institute'>();
   const metaReportMap = new Map<string, PeerProject['aiVerificationReport']>();
   for (const ev of communityMetaEvents) {
     const m = ev.metadata as Record<string, unknown>;
     if (ev.eventName === 'item_group' && m.itemId && m.groupId) {
       metaGroupMap.set(String(m.itemId), String(m.groupId));
+    }
+    if (
+      ev.eventName === 'group_kind' &&
+      m.groupId &&
+      (m.groupKind === 'institute' || m.groupKind === 'normal')
+    ) {
+      metaGroupKindMap.set(String(m.groupId), m.groupKind);
     }
     if (ev.eventName === 'project_ai_report' && m.projectId && m.report && !metaReportMap.has(String(m.projectId))) {
       metaReportMap.set(
@@ -894,6 +902,10 @@ export async function buildWorkspaceBootstrap(
         timestamp: formatClock(m.createdAt),
       }));
 
+    const groupKind: 'normal' | 'institute' =
+      metaGroupKindMap.get(grp.id) ??
+      (grp.category === 'College' ? 'institute' : 'normal');
+
     const isGroupAdmin =
       grp.creatorUserId === currentUserId ||
       members.some(
@@ -903,7 +915,7 @@ export async function buildWorkspaceBootstrap(
       );
 
     let adminInsights: CommunityAdminInsights | null = null;
-    if (isGroupAdmin) {
+    if (groupKind === 'institute' && isGroupAdmin) {
       const grpEvents = allCreditEvents.filter((e) => e.groupId === grp.id);
       const grpProjects = allProjects.filter((p) => metaGroupMap.get(p.id) === grp.id);
       const grpSessions = allSessions.filter((s) => metaGroupMap.get(s.id) === grp.id);
@@ -967,6 +979,7 @@ export async function buildWorkspaceBootstrap(
       creatorName: creator?.name ?? 'Peer Host',
       name: grp.name,
       category: (grp.category as GroupCategory) || 'Skills',
+      groupKind,
       description: grp.description,
       accessType: grp.accessType === 'Private' ? 'Private' : 'Public',
       locationOrCollege: grp.locationOrCollege,

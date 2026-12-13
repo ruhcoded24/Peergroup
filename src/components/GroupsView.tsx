@@ -44,6 +44,7 @@ interface GroupsViewProps {
   onCreateGroup: (payload: {
     name: string;
     category: GroupCategory;
+    groupKind?: 'normal' | 'institute';
     description: string;
     accessType: 'Public' | 'Private';
     locationOrCollege: string;
@@ -130,8 +131,8 @@ export function GroupsView({
     'feed' | 'chat' | 'resources' | 'sessions' | 'projects' | 'members' | 'admin-insights'
   >('feed');
   const [rankingSort, setRankingSort] = useState<
-    'totalPoints' | 'leadership' | 'technical' | 'teaching'
-  >('totalPoints');
+    'all' | 'totalPoints' | 'leadership' | 'technical' | 'teaching'
+  >('all');
 
   // Community-scoped session & project forms
   const [hostSessionOpen, setHostSessionOpen] = useState(false);
@@ -158,6 +159,7 @@ export function GroupsView({
   const [form, setForm] = useState<GroupFormInput>({
     name: '',
     category: 'Skills',
+    groupKind: 'normal',
     description: '',
     accessType: 'Public',
     locationOrCollege: '',
@@ -199,13 +201,15 @@ export function GroupsView({
       await onCreateGroup({
         name: form.name.trim(),
         category: form.category,
+        groupKind: form.groupKind ?? 'normal',
         description: form.description.trim(),
-        accessType: form.accessType,
+        accessType: form.groupKind === 'institute' ? 'Private' : form.accessType,
         locationOrCollege: form.locationOrCollege.trim() || 'Online · Global',
       });
       setForm({
         name: '',
         category: 'Skills',
+        groupKind: 'normal',
         description: '',
         accessType: 'Public',
         locationOrCollege: '',
@@ -309,9 +313,20 @@ export function GroupsView({
                 {activeGroup.description}
               </p>
               <p className="font-mono-num text-xs text-[#94A3B8]">
+                <span
+                  className={`mr-2 inline-block rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                    activeGroup.groupKind === 'institute'
+                      ? 'border-[#00D9FF]/45 bg-[#00D9FF]/15 text-[#7DD3FC]'
+                      : 'border-white/15 bg-white/5 text-[#CBD5E1]'
+                  }`}
+                >
+                  {activeGroup.groupKind === 'institute'
+                    ? 'Institute · Credits Enabled'
+                    : 'Normal Group'}
+                </span>
                 {activeGroup.members.length} members · hosted by {activeGroup.creatorName}
               </p>
-              {isMember && (
+              {isMember && activeGroup.groupKind === 'institute' && (
                 <div className="mt-2 inline-flex flex-wrap items-center gap-2 rounded-xl border border-[#00D9FF]/30 bg-[#00D9FF]/10 px-3 py-1.5 text-[11px] text-[#7DD3FC]">
                   {(() => {
                     const myCredit = currentUser.communityCredits?.find(
@@ -397,7 +412,9 @@ export function GroupsView({
                     : ''
                 }`,
               },
-              ...(canModerate && activeGroup.adminInsights
+              ...(canModerate &&
+              activeGroup.groupKind === 'institute' &&
+              activeGroup.adminInsights
                 ? ([
                     {
                       id: 'admin-insights',
@@ -1152,20 +1169,21 @@ export function GroupsView({
         {/* SUB-TAB: ADMIN INSIGHTS (Strictly visible ONLY to Community Admins) */}
         {groupSubTab === 'admin-insights' && canModerate && activeGroup.adminInsights && (
           <div className="space-y-6">
-            {/* Student Rankings (Admin-only) */}
-            <section className="rounded-2xl border border-[#00D9FF]/25 bg-[#071022]/85 p-5 space-y-4">
+            {/* Student Leaderboards (Admin-only) */}
+            <section className="rounded-2xl border border-[#00D9FF]/25 bg-[#071022]/85 p-5 space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h3 className="font-display text-sm font-bold text-white">
-                    Community Rankings (Admin Only)
+                    Institute Leaderboards (Admin Only)
                   </h3>
                   <p className="text-xs text-[#94A3B8]">
-                    Students see their own points on profiles; full rankings are restricted to community admins.
+                    Overall and per-category contribution rankings across all students in this institute.
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {(
                     [
+                      { id: 'all', label: 'All Leaderboards' },
                       { id: 'totalPoints', label: 'Overall' },
                       { id: 'leadership', label: 'Leadership' },
                       { id: 'technical', label: 'Technical' },
@@ -1188,51 +1206,188 @@ export function GroupsView({
                 </div>
               </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-white/10 text-[11px] text-[#94A3B8]">
-                      <th className="py-2 pr-3">#</th>
-                      <th className="py-2 pr-3">Member</th>
-                      <th className="py-2 pr-3">Total</th>
-                      <th className="py-2 pr-3">Leadership</th>
-                      <th className="py-2 pr-3">Technical</th>
-                      <th className="py-2 pr-3">Teaching</th>
-                      <th className="py-2">Projects / Sessions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/8">
-                    {[...activeGroup.adminInsights.rankings]
-                      .sort((a, b) => b[rankingSort] - a[rankingSort])
-                      .map((row, idx) => (
-                        <tr key={row.userId} className="text-[#E2E8F0]">
-                          <td className="py-2.5 pr-3 font-mono-num font-bold text-[#00D9FF]">
-                            #{idx + 1}
-                          </td>
-                          <td className="py-2.5 pr-3">
-                            <button
-                              type="button"
-                              onClick={() => onSelectPeer(row.userId)}
-                              className="flex items-center gap-2 font-semibold text-white hover:text-[#00D9FF] cursor-pointer"
-                            >
-                              <PeerAvatar src={row.photoUrl} name={row.name} size="sm" />
-                              <span>{row.name}</span>
-                            </button>
-                          </td>
-                          <td className="py-2.5 pr-3 font-mono-num font-bold text-white">
-                            {row.totalPoints} pts
-                          </td>
-                          <td className="py-2.5 pr-3 font-mono-num">{row.leadership}</td>
-                          <td className="py-2.5 pr-3 font-mono-num">{row.technical}</td>
-                          <td className="py-2.5 pr-3 font-mono-num">{row.teaching}</td>
-                          <td className="py-2.5 font-mono-num text-[#94A3B8]">
-                            {row.projectsCount} proj · {row.sessionsHostedCount} sess
-                          </td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
-              </div>
+              {/* #1 Leader Podium Cards for all 4 categories */}
+              {activeGroup.adminInsights.rankings.length > 0 && (
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  {(
+                    [
+                      { key: 'totalPoints', title: 'Overall #1', accent: 'border-[#00D9FF]/40 bg-[#00D9FF]/10 text-[#7DD3FC]' },
+                      { key: 'leadership', title: 'Leadership #1', accent: 'border-amber-400/35 bg-amber-500/10 text-amber-200' },
+                      { key: 'technical', title: 'Technical #1', accent: 'border-emerald-400/35 bg-emerald-500/10 text-emerald-200' },
+                      { key: 'teaching', title: 'Teaching #1', accent: 'border-violet-400/35 bg-violet-500/10 text-violet-200' },
+                    ] as const
+                  ).map((cat) => {
+                    const top = [...activeGroup.adminInsights!.rankings].sort(
+                      (a, b) => b[cat.key] - a[cat.key]
+                    )[0];
+                    return (
+                      <div
+                        key={cat.key}
+                        className={`rounded-xl border p-3.5 ${cat.accent}`}
+                      >
+                        <p className="text-[10px] font-semibold uppercase tracking-wider opacity-85">
+                          {cat.title}
+                        </p>
+                        <p className="mt-1 truncate text-xs font-bold text-white">
+                          {top ? top.name : '—'}
+                        </p>
+                        <p className="mt-0.5 font-mono-num text-sm font-bold">
+                          {top ? `${top[cat.key]} pts` : '0 pts'}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* All 4 Category Leaderboards Side-by-Side */}
+              {rankingSort === 'all' ? (
+                <div className="grid gap-4 md:grid-cols-2">
+                  {(
+                    [
+                      {
+                        key: 'totalPoints',
+                        title: 'Overall Points Leaderboard',
+                        subtitle: 'Combined Leadership + Technical + Teaching credits',
+                      },
+                      {
+                        key: 'leadership',
+                        title: 'Leadership Leaderboard',
+                        subtitle: 'Room & session attendance milestones (50–1,000+)',
+                      },
+                      {
+                        key: 'technical',
+                        title: 'Technical Projects Leaderboard',
+                        subtitle: 'Adaption AI-verified project scores',
+                      },
+                      {
+                        key: 'teaching',
+                        title: 'Teaching & Reviews Leaderboard',
+                        subtitle: 'Hosted sessions with viewers & peer review ratings',
+                      },
+                    ] as const
+                  ).map((board) => {
+                    const sorted = [...activeGroup.adminInsights!.rankings].sort(
+                      (a, b) => b[board.key] - a[board.key]
+                    );
+                    const maxVal = Math.max(1, sorted[0]?.[board.key] ?? 1);
+                    return (
+                      <div
+                        key={board.key}
+                        className="rounded-xl border border-white/10 bg-[#030712]/70 p-4 space-y-3"
+                      >
+                        <div>
+                          <h4 className="font-display text-xs font-bold text-white">
+                            {board.title}
+                          </h4>
+                          <p className="text-[11px] text-[#64748B]">{board.subtitle}</p>
+                        </div>
+                        <div className="space-y-2">
+                          {sorted.slice(0, 8).map((row, idx) => (
+                            <div key={row.userId} className="space-y-1">
+                              <div className="flex items-center justify-between text-xs">
+                                <button
+                                  type="button"
+                                  onClick={() => onSelectPeer(row.userId)}
+                                  className="flex items-center gap-2 font-medium text-white hover:text-[#00D9FF] cursor-pointer"
+                                >
+                                  <span className="w-5 font-mono-num text-[11px] font-bold text-[#00D9FF]">
+                                    #{idx + 1}
+                                  </span>
+                                  <PeerAvatar src={row.photoUrl} name={row.name} size="sm" />
+                                  <span className="truncate">{row.name}</span>
+                                </button>
+                                <span className="font-mono-num font-bold text-white">
+                                  {row[board.key]} pts
+                                </span>
+                              </div>
+                              <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/8">
+                                <div
+                                  className="h-full rounded-full bg-[#00D9FF]"
+                                  style={{
+                                    width: `${Math.round((row[board.key] / maxVal) * 100)}%`,
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-white/10 text-[11px] text-[#94A3B8]">
+                        <th className="py-2 pr-3">#</th>
+                        <th className="py-2 pr-3">Member</th>
+                        <th className="py-2 pr-3">Total</th>
+                        <th className="py-2 pr-3">Leadership</th>
+                        <th className="py-2 pr-3">Technical</th>
+                        <th className="py-2 pr-3">Teaching</th>
+                        <th className="py-2">Projects / Sessions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/8">
+                      {[...activeGroup.adminInsights.rankings]
+                        .sort((a, b) => b[rankingSort] - a[rankingSort])
+                        .map((row, idx) => (
+                          <tr key={row.userId} className="text-[#E2E8F0]">
+                            <td className="py-2.5 pr-3 font-mono-num font-bold text-[#00D9FF]">
+                              #{idx + 1}
+                            </td>
+                            <td className="py-2.5 pr-3">
+                              <button
+                                type="button"
+                                onClick={() => onSelectPeer(row.userId)}
+                                className="flex items-center gap-2 font-semibold text-white hover:text-[#00D9FF] cursor-pointer"
+                              >
+                                <PeerAvatar src={row.photoUrl} name={row.name} size="sm" />
+                                <span>{row.name}</span>
+                              </button>
+                            </td>
+                            <td className="py-2.5 pr-3 font-mono-num font-bold text-white">
+                              {row.totalPoints} pts
+                            </td>
+                            <td className="py-2.5 pr-3 font-mono-num">{row.leadership}</td>
+                            <td className="py-2.5 pr-3 font-mono-num">{row.technical}</td>
+                            <td className="py-2.5 pr-3 font-mono-num">{row.teaching}</td>
+                            <td className="py-2.5 font-mono-num text-[#94A3B8]">
+                              {row.projectsCount} proj · {row.sessionsHostedCount} sess
+                            </td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {/* Recent Credit Activity Log */}
+              {activeGroup.adminInsights.recentCreditEvents.length > 0 && (
+                <div className="border-t border-white/10 pt-4 space-y-2">
+                  <h4 className="text-xs font-semibold text-[#CBD5E1]">
+                    Recent Credit Awards
+                  </h4>
+                  <div className="divide-y divide-white/8 rounded-xl border border-white/8 bg-[#030712]/60">
+                    {activeGroup.adminInsights.recentCreditEvents.slice(0, 8).map((ev) => (
+                      <div
+                        key={ev.id}
+                        className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <span className="font-semibold text-white">{ev.userName}</span>{' '}
+                          <span className="text-[#94A3B8]">— {ev.reason}</span>
+                        </div>
+                        <span className="shrink-0 font-mono-num font-semibold text-[#00D9FF]">
+                          +{ev.points} pts ({ev.category})
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </section>
 
             {/* Session Recordings Audit */}
@@ -1559,6 +1714,28 @@ export function GroupsView({
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
+                  <label htmlFor="grp-kind" className="block text-xs font-medium text-[#CBD5E1]">
+                    Group type
+                  </label>
+                  <select
+                    id="grp-kind"
+                    value={form.groupKind ?? 'normal'}
+                    onChange={(e) => {
+                      const nextKind = e.target.value as 'normal' | 'institute';
+                      setForm((p) => ({
+                        ...p,
+                        groupKind: nextKind,
+                        accessType: nextKind === 'institute' ? 'Private' : p.accessType,
+                      }));
+                    }}
+                    className="mt-1.5 min-h-[42px] w-full rounded-xl border border-white/15 bg-[#030712] px-3 text-sm text-white focus:border-[#00D9FF] focus:outline-none"
+                  >
+                    <option value="normal">Normal Group — open social community</option>
+                    <option value="institute">Institute / College — 1 per student · credits</option>
+                  </select>
+                </div>
+
+                <div>
                   <label htmlFor="grp-cat" className="block text-xs font-medium text-[#CBD5E1]">
                     Category
                   </label>
@@ -1577,26 +1754,27 @@ export function GroupsView({
                     ))}
                   </select>
                 </div>
+              </div>
 
-                <div>
-                  <label htmlFor="grp-access" className="block text-xs font-medium text-[#CBD5E1]">
-                    Access level
-                  </label>
-                  <select
-                    id="grp-access"
-                    value={form.accessType}
-                    onChange={(e) =>
-                      setForm((p) => ({
-                        ...p,
-                        accessType: e.target.value as 'Public' | 'Private',
-                      }))
-                    }
-                    className="mt-1.5 min-h-[42px] w-full rounded-xl border border-white/15 bg-[#030712] px-3 text-sm text-white focus:border-[#00D9FF] focus:outline-none"
-                  >
-                    <option value="Public">Public — open to join</option>
-                    <option value="Private">Private — join requests</option>
-                  </select>
-                </div>
+              <div>
+                <label htmlFor="grp-access" className="block text-xs font-medium text-[#CBD5E1]">
+                  Access level
+                </label>
+                <select
+                  id="grp-access"
+                  value={form.groupKind === 'institute' ? 'Private' : form.accessType}
+                  disabled={form.groupKind === 'institute'}
+                  onChange={(e) =>
+                    setForm((p) => ({
+                      ...p,
+                      accessType: e.target.value as 'Public' | 'Private',
+                    }))
+                  }
+                  className="mt-1.5 min-h-[42px] w-full rounded-xl border border-white/15 bg-[#030712] px-3 text-sm text-white focus:border-[#00D9FF] focus:outline-none disabled:opacity-60"
+                >
+                  <option value="Public">Public — open to join</option>
+                  <option value="Private">Private — admin authorization required</option>
+                </select>
               </div>
 
               <div>
