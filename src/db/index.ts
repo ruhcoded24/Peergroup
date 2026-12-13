@@ -1,16 +1,52 @@
+import fs from 'node:fs';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 import * as schema from './schema.ts';
 
 const { Pool } = pg;
 
+export function resolvePgSslConfig(
+  env: NodeJS.ProcessEnv = process.env
+): false | { rejectUnauthorized: boolean; ca?: string } {
+  const host = env.SQL_HOST || '127.0.0.1';
+  const useSsl =
+    env.SQL_SSL === 'true' ||
+    (env.SQL_SSL !== 'false' &&
+      host !== '127.0.0.1' &&
+      host !== 'localhost' &&
+      !host.startsWith('/cloudsql/'));
+
+  if (!useSsl) return false;
+
+  const rawInlineCa = (env.SQL_CA_CERT || '').trim();
+  let ca: string | undefined;
+  if (rawInlineCa) {
+    ca = rawInlineCa.replace(/\\n/g, '\n');
+  } else if ((env.SQL_CA_CERT_PATH || '').trim()) {
+    ca = fs.readFileSync(env.SQL_CA_CERT_PATH!.trim(), 'utf8');
+  }
+
+  if (ca) {
+    return { rejectUnauthorized: true, ca };
+  }
+
+  if (
+    env.SQL_SSL_REJECT_UNAUTHORIZED === 'true' ||
+    Boolean((env.NODE_EXTRA_CA_CERTS || '').trim())
+  ) {
+    return { rejectUnauthorized: true };
+  }
+
+  return { rejectUnauthorized: false };
+}
+
 const host = process.env.SQL_HOST || '127.0.0.1';
-const useSsl =
-  process.env.SQL_SSL === 'true' ||
-  (process.env.SQL_SSL !== 'false' &&
-    host !== '127.0.0.1' &&
-    host !== 'localhost' &&
-    !host.startsWith('/cloudsql/'));
+const sslConfig = resolvePgSslConfig(process.env);
+if (sslConfig && !sslConfig.rejectUnauthorized) {
+  console.warn(
+    '[PostgreSQL SSL] SQL_CA_CERT / SQL_CA_CERT_PATH is not configured; falling back to rejectUnauthorized: false. Configure the Supabase root CA to enforce strict certificate verification.'
+  );
+}
 
 // Mandatory Object Method for Cloud SQL / PostgreSQL (lazy pool, zero startup probe)
 const pool = new Pool({
@@ -19,7 +55,7 @@ const pool = new Pool({
   user: process.env.SQL_USER || 'postgres',
   password: process.env.SQL_PASSWORD || '',
   database: process.env.SQL_DB_NAME || 'postgres',
-  ssl: useSsl ? { rejectUnauthorized: false } : false,
+  ssl: sslConfig,
   max: Number(process.env.SQL_POOL_MAX) || 4,
   idleTimeoutMillis: 15000,
   connectionTimeoutMillis: 10000,

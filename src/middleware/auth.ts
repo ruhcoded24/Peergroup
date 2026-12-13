@@ -186,29 +186,35 @@ export async function optionalAuth(
   next();
 }
 
-export async function requireAuth(
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> {
-  const token = extractToken(req);
-  if (!token) {
-    res.status(401).json({ error: 'Authentication required. Please sign in.' });
-    return;
-  }
-
-  try {
-    const user = await resolveUserFromToken(token);
-    if (!user) {
-      res.status(401).json({ error: 'Session expired or account unavailable.' });
+export function createRequireAuth(
+  resolver: (token: string) => Promise<AuthenticatedUser | null> = resolveUserFromToken
+) {
+  return async function requireAuthMiddleware(
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    const token = extractToken(req);
+    if (!token) {
+      res.status(401).json({ error: 'Authentication required. Please sign in.' });
       return;
     }
-    req.authUser = user;
-    next();
-  } catch {
-    res.status(401).json({ error: 'Invalid authentication credentials.' });
-  }
+
+    try {
+      const user = await resolver(token);
+      if (!user) {
+        res.status(401).json({ error: 'Session expired or account unavailable.' });
+        return;
+      }
+      req.authUser = user;
+      next();
+    } catch {
+      res.status(401).json({ error: 'Invalid authentication credentials.' });
+    }
+  };
 }
+
+export const requireAuth = createRequireAuth();
 
 export function requireAdmin(
   req: Request,

@@ -314,7 +314,7 @@ export async function buildWorkspaceBootstrap(
     const avg = getAvgRating(uid);
     return {
       id: u.id,
-      email: u.email,
+      email: uid === currentUserId ? u.email : '',
       name: p.name,
       photoUrl: p.photoUrl,
       bio: p.bio,

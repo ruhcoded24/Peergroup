@@ -1,17 +1,18 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
 
-// Initial admin emails (comma-separated env override + founding applet admin)
-const DEFAULT_ADMIN_EMAILS = ['yuvrajsinghsolankiq@gmail.com'];
-
-export function isInitialAdminEmail(email: string): boolean {
+// Initial admin emails (configured exclusively via comma-separated ADMIN_EMAILS)
+export function isInitialAdminEmail(
+  email: string,
+  adminEmailsEnv: string = process.env.ADMIN_EMAILS || ''
+): boolean {
   const normalized = email.trim().toLowerCase();
-  const envAdmins = (process.env.ADMIN_EMAILS || '')
+  if (!normalized) return false;
+  const envAdmins = adminEmailsEnv
     .split(',')
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean);
-  const all = new Set([...DEFAULT_ADMIN_EMAILS, ...envAdmins]);
-  return all.has(normalized);
+  return new Set(envAdmins).has(normalized);
 }
 
 // ---------------------------------------------------------------------------
@@ -41,14 +42,16 @@ export function verifyPassword(password: string, storedHash: string): boolean {
 // ---------------------------------------------------------------------------
 // Signed Session Tokens (HMAC-SHA256, stateless verification, httpOnly cookie + Bearer)
 // ---------------------------------------------------------------------------
-const SESSION_SECRET =
-  process.env.SESSION_SECRET ||
-  crypto
-    .createHash('sha256')
-    .update(
-      `${process.env.SQL_PASSWORD || 'peergroup'}:${process.env.APP_URL || 'local'}:pg-v4`
-    )
-    .digest('hex');
+const SESSION_SECRET = (() => {
+  const configured = (process.env.SESSION_SECRET || '').trim();
+  if (configured) return configured;
+  if (process.env.NODE_ENV === 'production') {
+    console.warn(
+      '[Security] SESSION_SECRET is not set; using ephemeral per-process CSPRNG secret.'
+    );
+  }
+  return crypto.randomBytes(32).toString('hex');
+})();
 
 export interface SessionTokenPayload {
   sub: string; // user.id
@@ -346,8 +349,111 @@ export function parseCookieHeader(cookieHeader: string | undefined): Record<stri
     const key = part.slice(0, idx).trim();
     const val = part.slice(idx + 1).trim();
     if (key) {
-      result[key] = decodeURIComponent(val);
+      try {
+        result[key] = decodeURIComponent(val);
+      } catch {
+        result[key] = val;
+      }
     }
   }
   return result;
+}
+
+export function constantTimeEqualText(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+export function verifyRealtimeAuthToken(
+  cookieHeader: string | undefined,
+  providedToken?: unknown
+): SessionTokenPayload | null {
+  if (typeof providedToken === 'string' && providedToken.trim()) {
+    const verified = verifySessionToken(providedToken.trim());
+    if (verified) return verified;
+  }
+  const cookies = parseCookieHeader(cookieHeader);
+  const cookieToken = cookies['pg_session'];
+  if (cookieToken) {
+    return verifySessionToken(cookieToken);
+  }
+  return null;
+}
+
+export function resolveAuthoritativePrivateOffer(
+  offerConfig?: {
+    enabled?: boolean;
+    durationMinutes?: number;
+    priceUsd?: number;
+  } | null
+): {
+  allowed: boolean;
+  priceUsd: number;
+  durationMinutes: number;
+  error?: string;
+} {
+  if (offerConfig && offerConfig.enabled === false) {
+    return {
+      allowed: false,
+      priceUsd: 0,
+      durationMinutes: 45,
+      error: 'This peer host is not currently accepting 1-on-1 bookings.',
+    };
+  }
+  const rawPrice = Number(offerConfig?.priceUsd ?? 35);
+  const rawDuration = Number(offerConfig?.durationMinutes ?? 45);
+  const priceUsd = Number.isFinite(rawPrice)
+    ? Math.max(5, Math.min(500, Math.round(rawPrice * 100) / 100))
+    : 35;
+  const durationMinutes = Number.isFinite(rawDuration)
+    ? Math.max(15, Math.min(180, Math.round(rawDuration)))
+    : 45;
+  return { allowed: true, priceUsd, durationMinutes };
+}
+
+export function canUpdatePrivateBookingStatus(params: {
+  currentStatus: string;
+  nextStatus: 'confirmed' | 'cancelled';
+  actorUserId: string;
+  actorRole: 'peer' | 'admin';
+  hostUserId: string;
+  guestUserId: string;
+}): { allowed: boolean; statusCode?: number; error?: string } {
+  const isHostOrAdmin =
+    params.actorUserId === params.hostUserId || params.actorRole === 'admin';
+  const isGuest = params.actorUserId === params.guestUserId;
+
+  if (!isHostOrAdmin && !isGuest) {
+    return {
+      allowed: false,
+      statusCode: 403,
+      error: 'Not authorized to update this booking.',
+    };
+  }
+  if (params.currentStatus === 'cancelled') {
+    return {
+      allowed: false,
+      statusCode: 400,
+      error: 'Booking is already cancelled.',
+    };
+  }
+  if (params.nextStatus === 'confirmed' && !isHostOrAdmin) {
+    return {
+      allowed: false,
+      statusCode: 403,
+      error: 'Only the host can confirm a 1-on-1 booking.',
+    };
+  }
+  return { allowed: true };
+}
+
+export function canAccessGroupAction(params: {
+  isCreator: boolean;
+  isAdmin: boolean;
+  membershipStatus?: string | null;
+}): boolean {
+  return params.isCreator || params.isAdmin || params.membershipStatus === 'member';
 }

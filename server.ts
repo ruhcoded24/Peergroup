@@ -6,7 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import multer from 'multer';
 import { z } from 'zod';
-import { and, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, lt, ne, sql } from 'drizzle-orm';
 import { db } from './src/db/index.ts';
 import {
   adminActions,
@@ -48,6 +48,9 @@ import {
   SESSION_COOKIE_NAME,
 } from './src/middleware/auth.ts';
 import {
+  canAccessGroupAction,
+  canUpdatePrivateBookingStatus,
+  constantTimeEqualText,
   createRateLimiter,
   generateOpaqueToken,
   hashPassword,
@@ -56,6 +59,7 @@ import {
   MAX_RECORDING_BYTES,
   MAX_UPLOAD_BYTES,
   normalizeExternalProfileUrl,
+  resolveAuthoritativePrivateOffer,
   resolveConfinedPath,
   sanitizeAnalyticsMetadata,
   sanitizeText,
@@ -420,6 +424,10 @@ async function startServer() {
     const token = signSessionToken({ sub: userId, email, role });
     setSessionCookie(req, res, token);
 
+    const exposePreviewCode =
+      process.env.NODE_ENV !== 'production' &&
+      process.env.ALLOW_PREVIEW_AUTH_CODES === 'true';
+
     res.status(201).json({
       token,
       user: {
@@ -429,7 +437,9 @@ async function startServer() {
         emailVerified: false,
         onboardingCompleted: false,
       },
-      verificationCode: verificationToken.slice(0, 8).toUpperCase(),
+      ...(exposePreviewCode
+        ? { verificationCode: verificationToken.slice(0, 8).toUpperCase() }
+        : {}),
     });
   });
 
@@ -554,6 +564,11 @@ async function startServer() {
   });
 
   app.post('/api/auth/verify-email', requireAuth, async (req, res) => {
+    const rate = authLimiter.check(clientKey(req));
+    if (!rate.allowed) {
+      res.status(429).json({ error: 'Too many verification attempts. Please wait a minute.' });
+      return;
+    }
     const code = sanitizeText(String(req.body?.code || ''), 64).toUpperCase();
     const [dbUser] = await db
       .select()
@@ -570,6 +585,10 @@ async function startServer() {
       return;
     }
 
+    const exposePreviewCode =
+      process.env.NODE_ENV !== 'production' &&
+      process.env.ALLOW_PREVIEW_AUTH_CODES === 'true';
+
     if (req.body?.resend) {
       const fresh = generateOpaqueToken(16);
       await db
@@ -578,13 +597,20 @@ async function startServer() {
         .where(eq(users.id, dbUser.id));
       res.json({
         resent: true,
-        verificationCode: fresh.slice(0, 8).toUpperCase(),
+        ...(exposePreviewCode
+          ? { verificationCode: fresh.slice(0, 8).toUpperCase() }
+          : {}),
       });
       return;
     }
 
     const expectedPrefix = (dbUser.verificationToken || '').slice(0, 8).toUpperCase();
-    if (!code || (code !== expectedPrefix && code !== dbUser.verificationToken?.toUpperCase())) {
+    const expectedFull = (dbUser.verificationToken || '').toUpperCase();
+    const validCode =
+      Boolean(code) &&
+      (constantTimeEqualText(code, expectedPrefix) ||
+        constantTimeEqualText(code, expectedFull));
+    if (!validCode) {
       res.status(400).json({ error: 'Invalid verification code. Please check and try again.' });
       return;
     }
@@ -635,16 +661,24 @@ async function startServer() {
         .where(eq(users.id, dbUser.id));
     }
 
+    const exposePreviewCode =
+      process.env.NODE_ENV !== 'production' &&
+      process.env.ALLOW_PREVIEW_AUTH_CODES === 'true';
+
     res.json({
       sent: true,
       message:
-        'If an account exists for that email, a password reset code has been generated.',
-      // Exposed in non-SMTP preview environments so the reset workflow can be completed end-to-end
-      ...(resetCode ? { resetCode } : {}),
+        'If an account exists for that email, password reset instructions have been sent.',
+      ...(exposePreviewCode && resetCode ? { resetCode } : {}),
     });
   });
 
   app.post('/api/auth/reset-password', async (req, res) => {
+    const rate = authLimiter.check(clientKey(req));
+    if (!rate.allowed) {
+      res.status(429).json({ error: 'Too many reset attempts. Please wait a minute.' });
+      return;
+    }
     const schema = z.object({
       email: z.string().email(),
       code: z.string().min(4).max(64),
@@ -664,12 +698,16 @@ async function startServer() {
       .where(eq(users.email, email))
       .limit(1);
 
-    if (
-      !dbUser ||
-      !dbUser.resetToken ||
-      dbUser.resetToken.toUpperCase() !== parsed.data.code.trim().toUpperCase() ||
-      (dbUser.resetTokenExpiresAt && dbUser.resetTokenExpiresAt < new Date())
-    ) {
+    const submittedCode = parsed.data.code.trim().toUpperCase();
+    const storedCode = (dbUser?.resetToken || '').toUpperCase();
+    const codeMatches = Boolean(
+      dbUser &&
+        dbUser.resetToken &&
+        constantTimeEqualText(storedCode, submittedCode) &&
+        (!dbUser.resetTokenExpiresAt || dbUser.resetTokenExpiresAt >= new Date())
+    );
+
+    if (!codeMatches || !dbUser) {
       res.status(400).json({ error: 'Reset code is invalid or expired.' });
       return;
     }
@@ -1020,16 +1058,82 @@ async function startServer() {
       .limit(1);
 
     if (sessionRow.accessType === 'Public') {
-      if (existing) {
-        await db
-          .delete(sessionParticipants)
-          .where(eq(sessionParticipants.id, existing.id));
-        await db
+      const outcome = await db.transaction(async (tx) => {
+        // Lock the parent session row to serialize concurrent join/leave updates
+        const [lockedSession] = await tx
+          .select()
+          .from(sessions)
+          .where(eq(sessions.id, sessionId))
+          .for('update');
+        if (!lockedSession) return 'not_found' as const;
+        if (lockedSession.status === 'ended') return 'ended' as const;
+
+        const [existingInTx] = await tx
+          .select()
+          .from(sessionParticipants)
+          .where(
+            and(
+              eq(sessionParticipants.sessionId, sessionId),
+              eq(sessionParticipants.userId, uid)
+            )
+          )
+          .limit(1);
+
+        if (existingInTx) {
+          await tx
+            .delete(sessionParticipants)
+            .where(eq(sessionParticipants.id, existingInTx.id));
+          await tx
+            .update(sessions)
+            .set({
+              participantsCount: sql`GREATEST(1, ${sessions.participantsCount} - 1)`,
+            })
+            .where(eq(sessions.id, sessionId));
+          return 'left' as const;
+        }
+
+        const [incremented] = await tx
           .update(sessions)
-          .set({
-            participantsCount: Math.max(1, sessionRow.participantsCount - 1),
-          })
-          .where(eq(sessions.id, sessionId));
+          .set({ participantsCount: sql`${sessions.participantsCount} + 1` })
+          .where(
+            and(
+              eq(sessions.id, sessionId),
+              ne(sessions.status, 'ended'),
+              lt(sessions.participantsCount, sessions.maxParticipants)
+            )
+          )
+          .returning();
+
+        if (!incremented) {
+          return 'full' as const;
+        }
+
+        await tx.insert(sessionParticipants).values({
+          id: `sp-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+          sessionId,
+          userId: uid,
+          status: 'joined',
+        });
+        await tx
+          .update(peerProfiles)
+          .set({ sessionsAttended: sql`${peerProfiles.sessionsAttended} + 1` })
+          .where(eq(peerProfiles.userId, uid));
+        return 'joined' as const;
+      });
+
+      if (outcome === 'not_found') {
+        res.status(404).json({ error: 'Session not found.' });
+        return;
+      }
+      if (outcome === 'ended') {
+        res.status(410).json({ error: 'This session has already ended.' });
+        return;
+      }
+      if (outcome === 'full') {
+        res.status(400).json({ error: 'This session is currently full.' });
+        return;
+      }
+      if (outcome === 'left') {
         await createAndPushNotification(realtime, {
           userId: uid,
           category: 'session-cancellation',
@@ -1039,26 +1143,6 @@ async function startServer() {
         res.json({ status: 'left' });
         return;
       }
-
-      if (sessionRow.participantsCount >= sessionRow.maxParticipants) {
-        res.status(400).json({ error: 'This session is currently full.' });
-        return;
-      }
-
-      await db.insert(sessionParticipants).values({
-        id: `sp-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
-        sessionId,
-        userId: uid,
-        status: 'joined',
-      });
-      await db
-        .update(sessions)
-        .set({ participantsCount: sessionRow.participantsCount + 1 })
-        .where(eq(sessions.id, sessionId));
-      await db
-        .update(peerProfiles)
-        .set({ sessionsAttended: sql`${peerProfiles.sessionsAttended} + 1` })
-        .where(eq(peerProfiles.userId, uid));
 
       await db.insert(analyticsEvents).values({
         id: `ev-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
@@ -1289,8 +1373,23 @@ async function startServer() {
       .from(sessions)
       .where(eq(sessions.id, roomId))
       .limit(1);
+    const [studyRoomRow] = !sessionRow
+      ? await db.select().from(studyRooms).where(eq(studyRooms.id, roomId)).limit(1)
+      : [undefined];
+    const [masterclassRow] = !sessionRow && !studyRoomRow
+      ? await db.select().from(masterclasses).where(eq(masterclasses.id, roomId)).limit(1)
+      : [undefined];
+    const [bookingRow] = !sessionRow && !studyRoomRow && !masterclassRow
+      ? await db.select().from(bookings).where(eq(bookings.id, roomId)).limit(1)
+      : [undefined];
 
-    if (sessionRow && sessionRow.hostUserId !== uid && req.authUser!.role !== 'admin') {
+    const roomHostId =
+      sessionRow?.hostUserId ??
+      studyRoomRow?.hostUserId ??
+      masterclassRow?.hostUserId ??
+      bookingRow?.hostUserId;
+
+    if (roomHostId && roomHostId !== uid && req.authUser!.role !== 'admin') {
       res.status(403).json({ error: 'Only the session host can save a recording for this session.' });
       return;
     }
@@ -1469,60 +1568,82 @@ async function startServer() {
       .where(eq(peerProfiles.userId, uid))
       .limit(1);
 
-    const checkout = await createServerCheckout({
-      itemType: 'Masterclass',
-      itemTitle: mc.title,
-      amountUsd: mc.priceUsd,
-      hostPlanTier: (hostUser?.planTier as PlanTierId) || 'Free',
-      payerEmail: req.authUser!.email,
-      metadata: { masterclassId: mc.id, payerUserId: uid },
-      successUrl: `${APP_BASE_URL}/?checkout=success&mc=${mc.id}`,
-      cancelUrl: `${APP_BASE_URL}/?checkout=cancelled&mc=${mc.id}`,
-    });
+    // Atomically reserve capacity before checkout to eliminate overselling races
+    const [reservedMc] = await db
+      .update(masterclasses)
+      .set({ seatsReserved: sql`${masterclasses.seatsReserved} + 1` })
+      .where(
+        and(
+          eq(masterclasses.id, mc.id),
+          lt(masterclasses.seatsReserved, masterclasses.maxSeats)
+        )
+      )
+      .returning();
+    if (!reservedMc) {
+      res.status(400).json({ error: 'This masterclass is sold out.' });
+      return;
+    }
 
     const bookingId = `mcb-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
     const paymentId = `pay-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
     const monthLabel = new Date().toLocaleString('en-US', { month: 'short' });
 
-    await db.insert(bookings).values({
-      id: bookingId,
-      kind: 'masterclass',
-      targetId: mc.id,
-      hostUserId: mc.hostUserId,
-      guestUserId: uid,
-      title: mc.title,
-      topic: mc.topic,
-      date: mc.date,
-      time: mc.time,
-      durationMinutes: mc.durationMinutes,
-      priceUsd: mc.priceUsd,
-      status: 'confirmed',
-      paymentRef: checkout.receiptNumber,
-    });
+    let checkout: Awaited<ReturnType<typeof createServerCheckout>>;
+    try {
+      checkout = await createServerCheckout({
+        itemType: 'Masterclass',
+        itemTitle: mc.title,
+        amountUsd: mc.priceUsd,
+        hostPlanTier: (hostUser?.planTier as PlanTierId) || 'Free',
+        payerEmail: req.authUser!.email,
+        metadata: { masterclassId: mc.id, payerUserId: uid },
+        successUrl: `${APP_BASE_URL}/?checkout=success&mc=${mc.id}`,
+        cancelUrl: `${APP_BASE_URL}/?checkout=cancelled&mc=${mc.id}`,
+      });
 
-    await db.insert(payments).values({
-      id: paymentId,
-      payerUserId: uid,
-      hostUserId: mc.hostUserId,
-      bookingId,
-      stripeSessionId: checkout.stripeSessionId,
-      stripePaymentIntentId: checkout.paymentIntentId,
-      itemType: 'Masterclass',
-      itemTitle: mc.title,
-      peerName: payerProfile?.name || req.authUser!.email,
-      grossUsd: checkout.grossUsd,
-      commissionUsd: checkout.commissionUsd,
-      netUsd: checkout.netUsd,
-      status: checkout.status,
-      receiptNumber: checkout.receiptNumber,
-      monthLabel,
-      date: new Date().toISOString().slice(0, 10),
-    });
+      await db.transaction(async (tx) => {
+        await tx.insert(bookings).values({
+          id: bookingId,
+          kind: 'masterclass',
+          targetId: mc.id,
+          hostUserId: mc.hostUserId,
+          guestUserId: uid,
+          title: mc.title,
+          topic: mc.topic,
+          date: mc.date,
+          time: mc.time,
+          durationMinutes: mc.durationMinutes,
+          priceUsd: mc.priceUsd,
+          status: checkout.status === 'completed' ? 'confirmed' : 'pending',
+          paymentRef: checkout.receiptNumber,
+        });
 
-    await db
-      .update(masterclasses)
-      .set({ seatsReserved: mc.seatsReserved + 1 })
-      .where(eq(masterclasses.id, mc.id));
+        await tx.insert(payments).values({
+          id: paymentId,
+          payerUserId: uid,
+          hostUserId: mc.hostUserId,
+          bookingId,
+          stripeSessionId: checkout.stripeSessionId,
+          stripePaymentIntentId: checkout.paymentIntentId,
+          itemType: 'Masterclass',
+          itemTitle: mc.title,
+          peerName: payerProfile?.name || req.authUser!.email,
+          grossUsd: checkout.grossUsd,
+          commissionUsd: checkout.commissionUsd,
+          netUsd: checkout.netUsd,
+          status: checkout.status,
+          receiptNumber: checkout.receiptNumber,
+          monthLabel,
+          date: new Date().toISOString().slice(0, 10),
+        });
+      });
+    } catch (err) {
+      await db
+        .update(masterclasses)
+        .set({ seatsReserved: sql`GREATEST(0, ${masterclasses.seatsReserved} - 1)` })
+        .where(eq(masterclasses.id, mc.id));
+      throw err;
+    }
 
     await db.insert(analyticsEvents).values({
       id: `ev-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
@@ -1606,28 +1727,45 @@ async function startServer() {
       .where(eq(payments.bookingId, booking.id))
       .limit(1);
 
-    const refundRes = await issueServerRefund({
-      paymentIntentId: payment?.stripePaymentIntentId ?? null,
-      refundUsd: refundCalc.refundUsd,
-    });
-
-    await db
+    const [cancelledBooking] = await db
       .update(bookings)
       .set({ status: 'cancelled', refundedUsd: refundCalc.refundUsd })
-      .where(eq(bookings.id, booking.id));
+      .where(and(eq(bookings.id, booking.id), ne(bookings.status, 'cancelled')))
+      .returning();
 
-    if (payment) {
-      await db
-        .update(payments)
-        .set({ status: 'refunded' })
-        .where(eq(payments.id, payment.id));
+    if (!cancelledBooking) {
+      res.status(400).json({ error: 'Booking is already cancelled.' });
+      return;
     }
-    if (mc) {
+
+    let refundRes: Awaited<ReturnType<typeof issueServerRefund>>;
+    try {
+      refundRes = await issueServerRefund({
+        paymentIntentId: payment?.stripePaymentIntentId ?? null,
+        refundUsd: refundCalc.refundUsd,
+      });
+    } catch (err) {
       await db
-        .update(masterclasses)
-        .set({ seatsReserved: Math.max(0, mc.seatsReserved - 1) })
-        .where(eq(masterclasses.id, mc.id));
+        .update(bookings)
+        .set({ status: booking.status, refundedUsd: booking.refundedUsd })
+        .where(eq(bookings.id, booking.id));
+      throw err;
     }
+
+    await db.transaction(async (tx) => {
+      if (payment) {
+        await tx
+          .update(payments)
+          .set({ status: 'refunded' })
+          .where(eq(payments.id, payment.id));
+      }
+      if (mc) {
+        await tx
+          .update(masterclasses)
+          .set({ seatsReserved: sql`GREATEST(0, ${masterclasses.seatsReserved} - 1)` })
+          .where(eq(masterclasses.id, mc.id));
+      }
+    });
 
     await createAndPushNotification(realtime, {
       userId: booking.guestUserId,
@@ -1667,6 +1805,10 @@ async function startServer() {
 
     const uid = req.authUser!.id;
     const d = parsed.data;
+    if (d.hostPeerId === uid) {
+      res.status(400).json({ error: 'You cannot book a 1-on-1 session with yourself.' });
+      return;
+    }
     const [hostUser] = await db
       .select()
       .from(users)
@@ -1688,10 +1830,18 @@ async function startServer() {
       .where(eq(peerProfiles.userId, d.hostPeerId))
       .limit(1);
 
+    const authoritativeOffer = resolveAuthoritativePrivateOffer(
+      hostProfile?.privateOfferConfig
+    );
+    if (!authoritativeOffer.allowed) {
+      res.status(400).json({ error: authoritativeOffer.error });
+      return;
+    }
+
     const checkout = await createServerCheckout({
       itemType: 'Private 1-on-1',
       itemTitle: `1-on-1: ${d.topic}`,
-      amountUsd: d.priceUsd,
+      amountUsd: authoritativeOffer.priceUsd,
       hostPlanTier: (hostUser.planTier as PlanTierId) || 'Free',
       payerEmail: req.authUser!.email,
       metadata: { hostPeerId: d.hostPeerId, payerUserId: uid },
@@ -1713,8 +1863,8 @@ async function startServer() {
       topic: sanitizeText(d.topic, 120),
       date: d.date,
       time: d.time,
-      durationMinutes: d.durationMinutes,
-      priceUsd: d.priceUsd,
+      durationMinutes: authoritativeOffer.durationMinutes,
+      priceUsd: authoritativeOffer.priceUsd,
       status: 'pending',
       notes: sanitizeText(d.notes || '', 600),
       paymentRef: checkout.receiptNumber,
@@ -1781,12 +1931,18 @@ async function startServer() {
       res.status(404).json({ error: 'Booking not found.' });
       return;
     }
-    if (
-      booking.hostUserId !== uid &&
-      booking.guestUserId !== uid &&
-      req.authUser!.role !== 'admin'
-    ) {
-      res.status(403).json({ error: 'Not authorized to update this booking.' });
+    const authCheck = canUpdatePrivateBookingStatus({
+      currentStatus: booking.status,
+      nextStatus: status,
+      actorUserId: uid,
+      actorRole: req.authUser!.role,
+      hostUserId: booking.hostUserId,
+      guestUserId: booking.guestUserId,
+    });
+    if (!authCheck.allowed) {
+      res.status(authCheck.statusCode || 403).json({
+        error: authCheck.error || 'Not authorized to update this booking.',
+      });
       return;
     }
 
@@ -1866,21 +2022,24 @@ async function startServer() {
         date: new Date().toISOString().slice(0, 10),
       });
 
-      await db
-        .update(users)
-        .set({ planTier: tier, updatedAt: new Date() })
-        .where(eq(users.id, uid));
+      if (checkout.status === 'completed') {
+        await db
+          .update(users)
+          .set({ planTier: tier, updatedAt: new Date() })
+          .where(eq(users.id, uid));
 
-      await createAndPushNotification(realtime, {
-        userId: uid,
-        category: 'payment-confirmation',
-        title: `Switched to PeerGroup ${tier}`,
-        text: `Receipt ${checkout.receiptNumber} · Your PeerGroup ${tier} membership is now active.`,
-      });
+        await createAndPushNotification(realtime, {
+          userId: uid,
+          category: 'payment-confirmation',
+          title: `Switched to PeerGroup ${tier}`,
+          text: `Receipt ${checkout.receiptNumber} · Your PeerGroup ${tier} membership is now active.`,
+        });
+      }
 
       res.json({
         ok: true,
-        tier,
+        tier: checkout.status === 'completed' ? tier : req.authUser!.planTier,
+        status: checkout.status,
         receiptNumber: checkout.receiptNumber,
         checkoutUrl: checkout.checkoutUrl,
       });
@@ -2177,6 +2336,23 @@ async function startServer() {
     if (!recipient.privacySettings?.allowDirectMessages) {
       res.status(403).json({
         error: 'This peer has disabled incoming direct messages in privacy settings.',
+      });
+      return;
+    }
+
+    const [blockRow] = await db
+      .select({ id: peerRelationships.id })
+      .from(peerRelationships)
+      .where(
+        and(
+          eq(peerRelationships.relationType, 'block'),
+          sql`((${peerRelationships.actorUserId} = ${recipientUserId} AND ${peerRelationships.targetUserId} = ${uid}) OR (${peerRelationships.actorUserId} = ${uid} AND ${peerRelationships.targetUserId} = ${recipientUserId}))`
+        )
+      )
+      .limit(1);
+    if (blockRow) {
+      res.status(403).json({
+        error: 'Direct messaging is unavailable because one of the peers has blocked the other.',
       });
       return;
     }
@@ -3033,6 +3209,21 @@ async function startServer() {
       res.status(404).json({ error: 'Group not found.' });
       return;
     }
+    const [membership] = await db
+      .select()
+      .from(groupMembers)
+      .where(and(eq(groupMembers.groupId, grp.id), eq(groupMembers.userId, uid)))
+      .limit(1);
+    if (
+      !canAccessGroupAction({
+        isCreator: grp.creatorUserId === uid,
+        isAdmin: req.authUser!.role === 'admin',
+        membershipStatus: membership?.status,
+      })
+    ) {
+      res.status(403).json({ error: 'Join this group before posting.' });
+      return;
+    }
     const [author] = await db
       .select()
       .from(peerProfiles)
@@ -3056,8 +3247,8 @@ async function startServer() {
   app.post('/api/groups/:id/resources', requireAuth, async (req, res) => {
     const uid = req.authUser!.id;
     const title = sanitizeText(String(req.body?.title || ''), 120);
-    const url = String(req.body?.url || '').trim();
-    if (title.length < 3 || !/^https?:\/\//i.test(url)) {
+    const normalizedUrl = normalizeExternalProfileUrl(String(req.body?.url || ''));
+    if (title.length < 3 || !normalizedUrl) {
       res.status(400).json({ error: 'Provide a resource title and valid http(s) link.' });
       return;
     }
@@ -3068,6 +3259,21 @@ async function startServer() {
       .limit(1);
     if (!grp) {
       res.status(404).json({ error: 'Group not found.' });
+      return;
+    }
+    const [membership] = await db
+      .select()
+      .from(groupMembers)
+      .where(and(eq(groupMembers.groupId, grp.id), eq(groupMembers.userId, uid)))
+      .limit(1);
+    if (
+      !canAccessGroupAction({
+        isCreator: grp.creatorUserId === uid,
+        isAdmin: req.authUser!.role === 'admin',
+        membershipStatus: membership?.status,
+      })
+    ) {
+      res.status(403).json({ error: 'Only group members can pin resources.' });
       return;
     }
     const [author] = await db
@@ -3081,7 +3287,7 @@ async function startServer() {
       {
         id: `res-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
         title,
-        url,
+        url: normalizedUrl,
         addedBy: author?.name || 'Peer Member',
       },
     ];
@@ -3108,6 +3314,21 @@ async function startServer() {
       .limit(1);
     if (!grp) {
       res.status(404).json({ error: 'Group not found.' });
+      return;
+    }
+    const [membership] = await db
+      .select()
+      .from(groupMembers)
+      .where(and(eq(groupMembers.groupId, grp.id), eq(groupMembers.userId, uid)))
+      .limit(1);
+    if (
+      !canAccessGroupAction({
+        isCreator: grp.creatorUserId === uid,
+        isAdmin: req.authUser!.role === 'admin',
+        membershipStatus: membership?.status,
+      })
+    ) {
+      res.status(403).json({ error: 'Join this group before sending messages.' });
       return;
     }
     const [author] = await db
@@ -3260,6 +3481,10 @@ async function startServer() {
       }
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      const ext = path.extname(req.params.filename).toLowerCase();
+      if (ext === '.txt' || ext === '.md') {
+        res.setHeader('Content-Disposition', 'attachment');
+      }
       if ('localPath' in found) {
         res.sendFile(found.localPath);
       } else {

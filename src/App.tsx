@@ -48,6 +48,7 @@ import {
 import {
   apiRequest,
   fetchWorkspaceBootstrap,
+  getSessionAuthToken,
   setSessionAuthToken,
   trackAnalyticsEvent,
 } from './services/apiClient';
@@ -391,6 +392,7 @@ export default function App() {
       userId: currentUserId,
       userName: currentUserName,
       userPhotoUrl: currentUserPhoto,
+      token: getSessionAuthToken() ?? undefined,
     });
 
     const unsub = realtimeClient.subscribe((ev) => {

@@ -1,19 +1,25 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  canAccessGroupAction,
+  canUpdatePrivateBookingStatus,
+  constantTimeEqualText,
   createRateLimiter,
   hashPassword,
   isInitialAdminEmail,
   isSafeMediaUrl,
   parseCookieHeader,
+  resolveAuthoritativePrivateOffer,
   resolveConfinedPath,
   sanitizeAnalyticsMetadata,
   sanitizeText,
   signSessionToken,
   validateUploadFile,
   verifyPassword,
+  verifyRealtimeAuthToken,
   verifySessionToken,
 } from '../server/security.ts';
+import { resolvePgSslConfig } from '../db/index.ts';
 import { computePaymentSplit } from '../server/payments.ts';
 import { createDecipheriv } from 'node:crypto';
 import { generateZegoToken04 } from '../server/zegoToken.ts';
@@ -195,9 +201,41 @@ describe('Phase 4 Security, Auth, Payments & Upload Logic', () => {
     assert.equal(cookies.theme, 'dark');
   });
 
-  it('recognizes initial admin email case-insensitively and rejects non-admin emails', () => {
-    assert.equal(isInitialAdminEmail('YuvrajSinghSolankiQ@gmail.com'), true);
-    assert.equal(isInitialAdminEmail('regular.peer@example.com'), false);
+  it('recognizes configured ADMIN_EMAILS case-insensitively without hardcoded defaults', () => {
+    assert.equal(
+      isInitialAdminEmail('Admin@PeerGroup.community', 'admin@peergroup.community, ops@peergroup.community'),
+      true
+    );
+    assert.equal(
+      isInitialAdminEmail('regular.peer@example.com', 'admin@peergroup.community'),
+      false
+    );
+    assert.equal(isInitialAdminEmail('yuvrajsinghsolankiq@gmail.com', ''), false);
+  });
+
+  it('resolves PostgreSQL SSL config strictly when CA cert or strict flag is configured', () => {
+    assert.equal(resolvePgSslConfig({ SQL_HOST: '127.0.0.1' } as NodeJS.ProcessEnv), false);
+    assert.equal(
+      resolvePgSslConfig({ SQL_HOST: 'db.example.com', SQL_SSL: 'false' } as NodeJS.ProcessEnv),
+      false
+    );
+
+    const inlineCa = resolvePgSslConfig({
+      SQL_HOST: 'aws-0-ap-south-1.pooler.supabase.com',
+      SQL_SSL: 'true',
+      SQL_CA_CERT: '-----BEGIN CERTIFICATE-----\\nTESTCERT\\n-----END CERTIFICATE-----',
+    } as NodeJS.ProcessEnv);
+    assert.deepEqual(inlineCa, {
+      rejectUnauthorized: true,
+      ca: '-----BEGIN CERTIFICATE-----\nTESTCERT\n-----END CERTIFICATE-----',
+    });
+
+    const strictEnv = resolvePgSslConfig({
+      SQL_HOST: 'aws-0-ap-south-1.pooler.supabase.com',
+      SQL_SSL: 'true',
+      SQL_SSL_REJECT_UNAUTHORIZED: 'true',
+    } as NodeJS.ProcessEnv);
+    assert.deepEqual(strictEnv, { rejectUnauthorized: true });
   });
 
   it('generates valid ZEGOCLOUD Token04 payloads encrypted with AES-256-CBC', () => {
@@ -226,5 +264,95 @@ describe('Phase 4 Security, Auth, Payments & Upload Logic', () => {
     assert.equal(parsed.user_id, 'peer_user_1');
     assert.equal(parsed.expire, expire);
     assert.equal(parsed.payload, '');
+  });
+
+  it('rejects unauthenticated or forged WebSocket tokens and accepts verified cookie/token auth', () => {
+    const validToken = signSessionToken({
+      sub: 'peer-host-1',
+      email: 'host@peergroup.community',
+      role: 'peer',
+    });
+
+    assert.equal(verifyRealtimeAuthToken(undefined, undefined), null);
+    assert.equal(verifyRealtimeAuthToken('pg_session=forged.token.sig', undefined), null);
+
+    const fromCookie = verifyRealtimeAuthToken(`pg_session=${encodeURIComponent(validToken)}`);
+    assert.equal(fromCookie?.sub, 'peer-host-1');
+
+    const fromToken = verifyRealtimeAuthToken(undefined, validToken);
+    assert.equal(fromToken?.sub, 'peer-host-1');
+  });
+
+  it('enforces server-authoritative 1-on-1 pricing, status transitions, and group membership', () => {
+    const disabledOffer = resolveAuthoritativePrivateOffer({
+      enabled: false,
+      priceUsd: 50,
+      durationMinutes: 60,
+    });
+    assert.equal(disabledOffer.allowed, false);
+
+    const activeOffer = resolveAuthoritativePrivateOffer({
+      enabled: true,
+      priceUsd: 75,
+      durationMinutes: 60,
+    });
+    assert.equal(activeOffer.allowed, true);
+    assert.equal(activeOffer.priceUsd, 75);
+    assert.equal(activeOffer.durationMinutes, 60);
+
+    // Guest cannot confirm their own booking
+    const guestConfirm = canUpdatePrivateBookingStatus({
+      currentStatus: 'pending',
+      nextStatus: 'confirmed',
+      actorUserId: 'guest-1',
+      actorRole: 'peer',
+      hostUserId: 'host-1',
+      guestUserId: 'guest-1',
+    });
+    assert.equal(guestConfirm.allowed, false);
+    assert.equal(guestConfirm.statusCode, 403);
+
+    // Host can confirm pending booking, and double-cancellation is blocked
+    assert.equal(
+      canUpdatePrivateBookingStatus({
+        currentStatus: 'pending',
+        nextStatus: 'confirmed',
+        actorUserId: 'host-1',
+        actorRole: 'peer',
+        hostUserId: 'host-1',
+        guestUserId: 'guest-1',
+      }).allowed,
+      true
+    );
+    assert.equal(
+      canUpdatePrivateBookingStatus({
+        currentStatus: 'cancelled',
+        nextStatus: 'cancelled',
+        actorUserId: 'guest-1',
+        actorRole: 'peer',
+        hostUserId: 'host-1',
+        guestUserId: 'guest-1',
+      }).allowed,
+      false
+    );
+
+    // Group access rejects non-members & pending applicants
+    assert.equal(
+      canAccessGroupAction({ isCreator: false, isAdmin: false, membershipStatus: null }),
+      false
+    );
+    assert.equal(
+      canAccessGroupAction({ isCreator: false, isAdmin: false, membershipStatus: 'pending' }),
+      false
+    );
+    assert.equal(
+      canAccessGroupAction({ isCreator: false, isAdmin: false, membershipStatus: 'member' }),
+      true
+    );
+
+    // Constant-time reset/verification token equality
+    assert.equal(constantTimeEqualText('ABCD1234', 'ABCD1234'), true);
+    assert.equal(constantTimeEqualText('ABCD1234', 'ABCD1235'), false);
+    assert.equal(constantTimeEqualText('', 'ABCD1234'), false);
   });
 });

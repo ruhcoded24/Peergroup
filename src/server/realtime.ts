@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { WebSocket, WebSocketServer } from 'ws';
 import { db } from '../db/index.ts';
 import { bookings, masterclasses, sessions, studyRooms } from '../db/schema.ts';
-import { sanitizeText } from './security.ts';
+import { sanitizeText, verifyRealtimeAuthToken } from './security.ts';
 
 interface PeerSocket extends WebSocket {
   userId?: string;
@@ -29,7 +29,14 @@ interface RealtimeBus {
   getOnlineUserIds: () => string[];
 }
 
-export function attachRealtimeServer(httpServer: HttpServer): RealtimeBus {
+export interface RealtimeServerOptions {
+  isRoomHost?: (roomId: string, userId?: string) => Promise<boolean>;
+}
+
+export function attachRealtimeServer(
+  httpServer: HttpServer,
+  options: RealtimeServerOptions = {}
+): RealtimeBus {
   const wss = new WebSocketServer({ server: httpServer, path: '/ws' });
   const userSockets = new Map<string, Set<PeerSocket>>();
   const roomSockets = new Map<string, Set<PeerSocket>>();
@@ -62,6 +69,9 @@ export function attachRealtimeServer(httpServer: HttpServer): RealtimeBus {
 
   async function isRoomHostUser(roomId: string, userId?: string): Promise<boolean> {
     if (!roomId || !userId) return false;
+    if (options.isRoomHost) {
+      return options.isRoomHost(roomId, userId);
+    }
     try {
       const [sessionRow] = await db
         .select({ hostUserId: sessions.hostUserId })
@@ -170,9 +180,18 @@ export function attachRealtimeServer(httpServer: HttpServer): RealtimeBus {
     }
   }
 
-  wss.on('connection', (rawWs) => {
+  wss.on('connection', (rawWs, req) => {
     const ws = rawWs as PeerSocket;
     ws.rooms = new Set();
+
+    const cookieVerified = verifyRealtimeAuthToken(req.headers.cookie);
+    if (cookieVerified) {
+      ws.userId = cookieVerified.sub;
+      if (!userSockets.has(cookieVerified.sub)) {
+        userSockets.set(cookieVerified.sub, new Set());
+      }
+      userSockets.get(cookieVerified.sub)!.add(ws);
+    }
 
     ws.on('message', async (raw) => {
       let msg: Record<string, unknown>;
@@ -185,11 +204,18 @@ export function attachRealtimeServer(httpServer: HttpServer): RealtimeBus {
       const type = typeof msg.type === 'string' ? msg.type : '';
 
       if (type === 'auth:identify') {
-        const userId = typeof msg.userId === 'string' ? msg.userId.slice(0, 80) : '';
+        const verified = verifyRealtimeAuthToken(req.headers.cookie, msg.token);
+        if (!verified) {
+          safeSend(ws, { type: 'auth:error', error: 'Authentication required.' });
+          return;
+        }
+        const userId = verified.sub;
         const userName = sanitizeText(String(msg.userName || 'Peer'), 80);
         const userPhotoUrl = typeof msg.userPhotoUrl === 'string' ? msg.userPhotoUrl.slice(0, 300) : '';
-        if (!userId) return;
 
+        if (ws.userId && ws.userId !== userId) {
+          userSockets.get(ws.userId)?.delete(ws);
+        }
         ws.userId = userId;
         ws.userName = userName;
         ws.userPhotoUrl = userPhotoUrl;
@@ -213,15 +239,22 @@ export function attachRealtimeServer(httpServer: HttpServer): RealtimeBus {
           });
           return;
         }
-        if (!ws.userId && typeof msg.userId === 'string' && msg.userId.trim()) {
-          ws.userId = msg.userId.slice(0, 80);
-          ws.userName = sanitizeText(String(msg.userName || 'Peer'), 80);
-          ws.userPhotoUrl =
-            typeof msg.userPhotoUrl === 'string' ? msg.userPhotoUrl.slice(0, 300) : '';
-          if (!userSockets.has(ws.userId)) {
-            userSockets.set(ws.userId, new Set());
+        if (!ws.userId && msg.token) {
+          const verified = verifyRealtimeAuthToken(req.headers.cookie, msg.token);
+          if (verified) {
+            ws.userId = verified.sub;
+            ws.userName = sanitizeText(String(msg.userName || 'Peer'), 80);
+            ws.userPhotoUrl =
+              typeof msg.userPhotoUrl === 'string' ? msg.userPhotoUrl.slice(0, 300) : '';
+            if (!userSockets.has(ws.userId)) {
+              userSockets.set(ws.userId, new Set());
+            }
+            userSockets.get(ws.userId)!.add(ws);
           }
-          userSockets.get(ws.userId)!.add(ws);
+        }
+        if (!ws.userId) {
+          safeSend(ws, { type: 'auth:error', error: 'Sign in required to join live room.' });
+          return;
         }
         ws.rooms.add(roomId);
         if (!roomSockets.has(roomId)) {
@@ -261,7 +294,7 @@ export function attachRealtimeServer(httpServer: HttpServer): RealtimeBus {
       if (type === 'room:chat') {
         const roomId = typeof msg.roomId === 'string' ? msg.roomId.slice(0, 120) : '';
         const body = sanitizeText(String(msg.body || ''), 1000);
-        if (!roomId || !body) return;
+        if (!ws.userId || !roomId || !ws.rooms.has(roomId) || !body) return;
         broadcastRoomEvent(roomId, {
           type: 'room:chat',
           roomId,
@@ -286,7 +319,7 @@ export function attachRealtimeServer(httpServer: HttpServer): RealtimeBus {
         const roomId = typeof msg.roomId === 'string' ? msg.roomId.slice(0, 120) : '';
         const targetPeerId =
           typeof msg.targetPeerId === 'string' ? msg.targetPeerId : undefined;
-        if (!roomId) return;
+        if (!ws.userId || !roomId || !ws.rooms.has(roomId)) return;
         const members = roomSockets.get(roomId);
         if (!members) return;
         for (const member of members) {
@@ -307,7 +340,7 @@ export function attachRealtimeServer(httpServer: HttpServer): RealtimeBus {
       if (type === 'room:control') {
         const roomId = typeof msg.roomId === 'string' ? msg.roomId.slice(0, 120) : '';
         const action = sanitizeText(String(msg.action || ''), 40);
-        if (!roomId || !action) return;
+        if (!ws.userId || !roomId || !ws.rooms.has(roomId) || !action) return;
         if (action === 'mute-all' || action === 'end-session') {
           const allowed = await isRoomHostUser(roomId, ws.userId);
           if (!allowed) return;

@@ -3,14 +3,23 @@ export type RealtimeEventHandler = (event: Record<string, unknown>) => void;
 class PeerGroupRealtimeClient {
   private ws: WebSocket | null = null;
   private listeners = new Set<RealtimeEventHandler>();
-  private identity: { userId: string; userName: string; userPhotoUrl: string } | null =
-    null;
+  private identity: {
+    userId: string;
+    userName: string;
+    userPhotoUrl: string;
+    token?: string;
+  } | null = null;
   private activeRoomJoin: Record<string, unknown> | null = null;
   private pendingMessages: Array<Record<string, unknown>> = [];
   private reconnectTimer: number | null = null;
   private intentionallyClosed = false;
 
-  connect(identity: { userId: string; userName: string; userPhotoUrl: string }) {
+  connect(identity: {
+    userId: string;
+    userName: string;
+    userPhotoUrl: string;
+    token?: string;
+  }) {
     this.identity = identity;
     this.intentionallyClosed = false;
 
