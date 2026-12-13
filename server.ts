@@ -50,21 +50,25 @@ import {
 import {
   canAccessGroupAction,
   canUpdatePrivateBookingStatus,
-  constantTimeEqualText,
   createRateLimiter,
+  EMAIL_VERIFY_TTL_MS,
   generateOpaqueToken,
+  hashOneTimeCode,
   hashPassword,
   isInitialAdminEmail,
   isSafeMediaUrl,
   MAX_RECORDING_BYTES,
   MAX_UPLOAD_BYTES,
   normalizeExternalProfileUrl,
+  PASSWORD_RESET_TTL_MS,
   resolveAuthoritativePrivateOffer,
   resolveConfinedPath,
   sanitizeAnalyticsMetadata,
   sanitizeText,
+  shouldExposePreviewAuthCode,
   signSessionToken,
   validateUploadFile,
+  verifyOneTimeCode,
   verifyPassword,
 } from './src/server/security.ts';
 import {
@@ -382,7 +386,8 @@ async function startServer() {
 
     const userId = `peer-${crypto.randomBytes(6).toString('hex')}`;
     const role: 'peer' | 'admin' = isInitialAdminEmail(email) ? 'admin' : 'peer';
-    const verificationToken = generateOpaqueToken(16);
+    const verificationCode = generateOpaqueToken(16).slice(0, 8).toUpperCase();
+    const verificationTokenHash = hashOneTimeCode(verificationCode, EMAIL_VERIFY_TTL_MS);
     const prettyName = email
       .split('@')[0]
       .replace(/[._-]+/g, ' ')
@@ -396,7 +401,7 @@ async function startServer() {
       email,
       passwordHash: hashPassword(parsed.data.password),
       emailVerified: false,
-      verificationToken,
+      verificationToken: verificationTokenHash,
       role,
       status: 'active',
       planTier: 'Free',
@@ -424,9 +429,7 @@ async function startServer() {
     const token = signSessionToken({ sub: userId, email, role });
     setSessionCookie(req, res, token);
 
-    const exposePreviewCode =
-      process.env.NODE_ENV !== 'production' &&
-      process.env.ALLOW_PREVIEW_AUTH_CODES === 'true';
+    const exposePreviewCode = shouldExposePreviewAuthCode();
 
     res.status(201).json({
       token,
@@ -437,9 +440,7 @@ async function startServer() {
         emailVerified: false,
         onboardingCompleted: false,
       },
-      ...(exposePreviewCode
-        ? { verificationCode: verificationToken.slice(0, 8).toUpperCase() }
-        : {}),
+      ...(exposePreviewCode ? { verificationCode } : {}),
     });
   });
 
@@ -585,40 +586,46 @@ async function startServer() {
       return;
     }
 
-    const exposePreviewCode =
-      process.env.NODE_ENV !== 'production' &&
-      process.env.ALLOW_PREVIEW_AUTH_CODES === 'true';
+    const exposePreviewCode = shouldExposePreviewAuthCode();
 
     if (req.body?.resend) {
-      const fresh = generateOpaqueToken(16);
+      const freshCode = generateOpaqueToken(16).slice(0, 8).toUpperCase();
+      const freshHash = hashOneTimeCode(freshCode, EMAIL_VERIFY_TTL_MS);
       await db
         .update(users)
-        .set({ verificationToken: fresh, updatedAt: new Date() })
+        .set({ verificationToken: freshHash, updatedAt: new Date() })
         .where(eq(users.id, dbUser.id));
       res.json({
         resent: true,
-        ...(exposePreviewCode
-          ? { verificationCode: fresh.slice(0, 8).toUpperCase() }
-          : {}),
+        ...(exposePreviewCode ? { verificationCode: freshCode } : {}),
       });
       return;
     }
 
-    const expectedPrefix = (dbUser.verificationToken || '').slice(0, 8).toUpperCase();
-    const expectedFull = (dbUser.verificationToken || '').toUpperCase();
     const validCode =
-      Boolean(code) &&
-      (constantTimeEqualText(code, expectedPrefix) ||
-        constantTimeEqualText(code, expectedFull));
+      Boolean(dbUser.verificationToken) &&
+      verifyOneTimeCode(code, dbUser.verificationToken);
     if (!validCode) {
-      res.status(400).json({ error: 'Invalid verification code. Please check and try again.' });
+      res.status(400).json({ error: 'Verification code is invalid or expired.' });
       return;
     }
 
-    await db
+    const [verifiedRow] = await db
       .update(users)
       .set({ emailVerified: true, verificationToken: null, updatedAt: new Date() })
-      .where(eq(users.id, dbUser.id));
+      .where(
+        and(
+          eq(users.id, dbUser.id),
+          eq(users.emailVerified, false),
+          eq(users.verificationToken, dbUser.verificationToken!)
+        )
+      )
+      .returning();
+
+    if (!verifiedRow) {
+      res.status(400).json({ error: 'Verification code has already been used or superseded.' });
+      return;
+    }
 
     await createAndPushNotification(realtime, {
       userId: dbUser.id,
@@ -649,21 +656,19 @@ async function startServer() {
 
     let resetCode: string | undefined;
     if (dbUser) {
-      const token = generateOpaqueToken(16);
-      resetCode = token.slice(0, 8).toUpperCase();
+      resetCode = generateOpaqueToken(16).slice(0, 8).toUpperCase();
+      const resetHash = hashOneTimeCode(resetCode, PASSWORD_RESET_TTL_MS);
       await db
         .update(users)
         .set({
-          resetToken: resetCode,
-          resetTokenExpiresAt: new Date(Date.now() + 60 * 60 * 1000),
+          resetToken: resetHash,
+          resetTokenExpiresAt: new Date(Date.now() + PASSWORD_RESET_TTL_MS),
           updatedAt: new Date(),
         })
         .where(eq(users.id, dbUser.id));
     }
 
-    const exposePreviewCode =
-      process.env.NODE_ENV !== 'production' &&
-      process.env.ALLOW_PREVIEW_AUTH_CODES === 'true';
+    const exposePreviewCode = shouldExposePreviewAuthCode();
 
     res.json({
       sent: true,
@@ -699,12 +704,12 @@ async function startServer() {
       .limit(1);
 
     const submittedCode = parsed.data.code.trim().toUpperCase();
-    const storedCode = (dbUser?.resetToken || '').toUpperCase();
     const codeMatches = Boolean(
       dbUser &&
         dbUser.resetToken &&
-        constantTimeEqualText(storedCode, submittedCode) &&
-        (!dbUser.resetTokenExpiresAt || dbUser.resetTokenExpiresAt >= new Date())
+        dbUser.resetTokenExpiresAt &&
+        dbUser.resetTokenExpiresAt >= new Date() &&
+        verifyOneTimeCode(submittedCode, dbUser.resetToken)
     );
 
     if (!codeMatches || !dbUser) {
@@ -712,7 +717,7 @@ async function startServer() {
       return;
     }
 
-    await db
+    const [updatedUser] = await db
       .update(users)
       .set({
         passwordHash: hashPassword(parsed.data.newPassword),
@@ -720,7 +725,13 @@ async function startServer() {
         resetTokenExpiresAt: null,
         updatedAt: new Date(),
       })
-      .where(eq(users.id, dbUser.id));
+      .where(and(eq(users.id, dbUser.id), eq(users.resetToken, dbUser.resetToken!)))
+      .returning();
+
+    if (!updatedUser) {
+      res.status(400).json({ error: 'Reset code has already been used or expired.' });
+      return;
+    }
 
     res.json({ ok: true, message: 'Password updated. You can now sign in.' });
   });

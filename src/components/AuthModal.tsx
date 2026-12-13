@@ -156,9 +156,11 @@ export function AuthModal({
           '/api/auth/forgot-password',
           { method: 'POST', body: { email: normalized } }
         );
-        setResetHintCode(res.resetCode || null);
+        setResetHintCode(import.meta.env.DEV ? res.resetCode || null : null);
         setForgotStep('reset');
-        setSuccessBanner('Reset code ready. Enter the code and your new password below.');
+        setSuccessBanner(
+          'If an account exists for that email, a password reset code has been sent.'
+        );
       } catch (err) {
         setFormError(
           err instanceof Error ? err.message : 'Could not initiate password reset.'
@@ -236,7 +238,7 @@ export function AuthModal({
           email: res.user.email,
           participationFocus,
           onboardingCompleted: false,
-          verificationCode: res.verificationCode,
+          verificationCode: import.meta.env.DEV ? res.verificationCode : undefined,
         });
       } else {
         const res = await apiRequest<{
@@ -437,9 +439,9 @@ export function AuthModal({
 
           {forgotStep === 'reset' && (
             <>
-              {resetHintCode && (
+              {import.meta.env.DEV && resetHintCode && (
                 <div className="rounded-xl border border-[#00D9FF]/30 bg-[#00D9FF]/10 px-3.5 py-2.5 text-xs text-[#E0F2FE]">
-                  Your reset code:{' '}
+                  Dev preview reset code:{' '}
                   <strong className="font-mono-num text-white">{resetHintCode}</strong>
                 </div>
               )}

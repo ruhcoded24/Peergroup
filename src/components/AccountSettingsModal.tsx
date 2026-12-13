@@ -77,10 +77,10 @@ export function AccountSettingsModal({
         '/api/auth/verify-email',
         { method: 'POST', body: { resend: true } }
       );
-      if (res.verificationCode) {
+      if (import.meta.env.DEV && res.verificationCode) {
         setPreviewCodeHint(res.verificationCode);
       }
-      setStatusMessage('Fresh verification code generated for your account.');
+      setStatusMessage('If configured, a verification code has been sent to your email.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not send verification.');
     } finally {
@@ -199,9 +199,9 @@ export function AccountSettingsModal({
               <p className="text-xs text-[#94A3B8]">
                 Verify your email address to enable booking receipts and host verification eligibility.
               </p>
-              {previewCodeHint && (
+              {import.meta.env.DEV && previewCodeHint && (
                 <p className="rounded-lg border border-[#00D9FF]/30 bg-[#00D9FF]/10 px-3 py-1.5 font-mono-num text-xs text-[#7DD3FC]">
-                  Verification code: <strong className="text-white">{previewCodeHint}</strong>
+                  Dev preview code: <strong className="text-white">{previewCodeHint}</strong>
                 </p>
               )}
               <div className="flex flex-wrap items-center gap-2">

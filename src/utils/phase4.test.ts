@@ -5,6 +5,7 @@ import {
   canUpdatePrivateBookingStatus,
   constantTimeEqualText,
   createRateLimiter,
+  hashOneTimeCode,
   hashPassword,
   isInitialAdminEmail,
   isSafeMediaUrl,
@@ -13,8 +14,10 @@ import {
   resolveConfinedPath,
   sanitizeAnalyticsMetadata,
   sanitizeText,
+  shouldExposePreviewAuthCode,
   signSessionToken,
   validateUploadFile,
+  verifyOneTimeCode,
   verifyPassword,
   verifyRealtimeAuthToken,
   verifySessionToken,
@@ -354,5 +357,41 @@ describe('Phase 4 Security, Auth, Payments & Upload Logic', () => {
     assert.equal(constantTimeEqualText('ABCD1234', 'ABCD1234'), true);
     assert.equal(constantTimeEqualText('ABCD1234', 'ABCD1235'), false);
     assert.equal(constantTimeEqualText('', 'ABCD1234'), false);
+  });
+
+  it('stores OTPs only as salted scrypt hashes with explicit TTL and strips preview codes in production', () => {
+    const now = 1_700_000_000_000;
+    const rec1 = hashOneTimeCode('AbCd1234', 15 * 60 * 1000, now);
+    const rec2 = hashOneTimeCode('AbCd1234', 15 * 60 * 1000, now);
+
+    assert.ok(rec1.startsWith('otp1:'));
+    assert.notEqual(rec1, rec2, 'Per-OTP salts must be unique');
+    assert.equal(rec1.includes('ABCD1234'), false, 'Raw code must not appear in stored record');
+
+    assert.equal(verifyOneTimeCode('abcd1234', rec1, now + 60_000), true);
+    assert.equal(verifyOneTimeCode('WRONG999', rec1, now + 60_000), false);
+    assert.equal(verifyOneTimeCode('abcd1234', rec1, now + 15 * 60 * 1000 + 1), false);
+    assert.equal(verifyOneTimeCode('abcd1234', 'ABCD1234', now + 1000), false);
+
+    assert.equal(
+      shouldExposePreviewAuthCode({
+        NODE_ENV: 'production',
+        ALLOW_PREVIEW_AUTH_CODES: 'true',
+      } as NodeJS.ProcessEnv),
+      false
+    );
+    assert.equal(
+      shouldExposePreviewAuthCode({
+        NODE_ENV: 'development',
+        ALLOW_PREVIEW_AUTH_CODES: 'true',
+      } as NodeJS.ProcessEnv),
+      true
+    );
+    assert.equal(
+      shouldExposePreviewAuthCode({
+        NODE_ENV: 'development',
+      } as NodeJS.ProcessEnv),
+      false
+    );
   });
 });

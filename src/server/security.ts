@@ -457,3 +457,50 @@ export function canAccessGroupAction(params: {
 }): boolean {
   return params.isCreator || params.isAdmin || params.membershipStatus === 'member';
 }
+
+export const EMAIL_VERIFY_TTL_MS = 30 * 60 * 1000;
+export const PASSWORD_RESET_TTL_MS = 15 * 60 * 1000;
+
+export function shouldExposePreviewAuthCode(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.NODE_ENV !== 'production' && env.ALLOW_PREVIEW_AUTH_CODES === 'true';
+}
+
+/**
+ * Stores an OTP exclusively as a per-token salted scrypt hash with an explicit expiry timestamp.
+ * Format: otp1:<expiresAtMs>:<saltHex>:<scryptHex>
+ */
+export function hashOneTimeCode(
+  rawCode: string,
+  ttlMs: number,
+  nowMs = Date.now()
+): string {
+  const normalized = rawCode.trim().toUpperCase();
+  const expiresAtMs = nowMs + Math.max(1000, ttlMs);
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(normalized, salt, 32).toString('hex');
+  return `otp1:${expiresAtMs}:${salt}:${derived}`;
+}
+
+export function verifyOneTimeCode(
+  submittedCode: string,
+  storedRecord: string | null | undefined,
+  nowMs = Date.now()
+): boolean {
+  const normalized = submittedCode.trim().toUpperCase();
+  if (!normalized || !storedRecord) return false;
+  const parts = storedRecord.split(':');
+  if (parts.length !== 4 || parts[0] !== 'otp1') return false;
+  const expiresAtMs = Number(parts[1]);
+  const salt = parts[2];
+  const expectedHex = parts[3];
+  if (!Number.isFinite(expiresAtMs) || expiresAtMs <= nowMs) return false;
+  if (!salt || !expectedHex) return false;
+  try {
+    const actual = crypto.scryptSync(normalized, salt, 32);
+    const expected = Buffer.from(expectedHex, 'hex');
+    if (actual.length !== expected.length) return false;
+    return crypto.timingSafeEqual(actual, expected);
+  } catch {
+    return false;
+  }
+}
