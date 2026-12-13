@@ -22,6 +22,7 @@ interface MessagesViewProps {
   messages: readonly DirectMessageItem[];
   initialPeerId?: string | null;
   typingPeerIds: readonly string[];
+  onlinePeerIds?: readonly string[];
   blockedPeerIds?: readonly string[];
   mutedPeerIds?: readonly string[];
   onSendMessage: (payload: {
@@ -36,19 +37,13 @@ interface MessagesViewProps {
   onReportPeer?: (peer: PeerUserProfile) => void;
 }
 
-const ONLINE_PEER_IDS = new Set([
-  'peer-riya',
-  'peer-arjun',
-  'peer-maya',
-  'peer-sofia',
-]);
-
 export function MessagesView({
   currentUser,
   peers,
   messages,
   initialPeerId,
   typingPeerIds,
+  onlinePeerIds = [],
   blockedPeerIds = [],
   mutedPeerIds = [],
   onSendMessage,
@@ -75,14 +70,34 @@ export function MessagesView({
   useEffect(() => {
     if (initialPeerId) {
       setActivePeerId(initialPeerId);
-    } else if (!activePeerId && peers[0]?.id) {
+    }
+  }, [initialPeerId]);
+
+  useEffect(() => {
+    if (!activePeerId && peers[0]?.id) {
       setActivePeerId(peers[0].id);
     }
-  }, [initialPeerId, peers, activePeerId]);
+  }, [peers, activePeerId]);
+
+  const orderedPeers = useMemo(() => {
+    return [...peers].sort((a, b) => {
+      const chA = [currentUser.id, a.id].sort().join('__');
+      const chB = [currentUser.id, b.id].sort().join('__');
+      const msgsA = messages.filter((m) => m.channelId === chA);
+      const msgsB = messages.filter((m) => m.channelId === chB);
+      const lastA = msgsA[msgsA.length - 1]?.createdAt || '';
+      const lastB = msgsB[msgsB.length - 1]?.createdAt || '';
+      if (lastA !== lastB) return lastB.localeCompare(lastA);
+      const onlineA = onlinePeerIds.includes(a.id) ? 1 : 0;
+      const onlineB = onlinePeerIds.includes(b.id) ? 1 : 0;
+      if (onlineA !== onlineB) return onlineB - onlineA;
+      return a.name.localeCompare(b.name);
+    });
+  }, [peers, messages, currentUser.id, onlinePeerIds]);
 
   const activePeer = useMemo(
-    () => peers.find((p) => p.id === activePeerId) ?? peers[0] ?? null,
-    [peers, activePeerId]
+    () => orderedPeers.find((p) => p.id === activePeerId) ?? orderedPeers[0] ?? null,
+    [orderedPeers, activePeerId]
   );
 
   const isActivePeerBlocked = activePeer
@@ -93,7 +108,7 @@ export function MessagesView({
     : false;
 
   const isPeerOnline = (peerId: string) =>
-    typingPeerIds.includes(peerId) || ONLINE_PEER_IDS.has(peerId);
+    typingPeerIds.includes(peerId) || onlinePeerIds.includes(peerId);
 
   const threadMessages = useMemo(() => {
     if (!activePeer) return [];
@@ -200,7 +215,7 @@ export function MessagesView({
             Peers ({peers.length})
           </div>
           <div className="max-h-[240px] divide-y divide-white/6 overflow-y-auto lg:max-h-[500px]">
-            {peers.map((peer) => {
+            {orderedPeers.map((peer) => {
               const ch = [currentUser.id, peer.id].sort().join('__');
               const peerMsgs = messages.filter((m) => m.channelId === ch);
               const lastMsg = peerMsgs[peerMsgs.length - 1];

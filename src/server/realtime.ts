@@ -20,6 +20,7 @@ interface RealtimeBus {
     senderUserId: string,
     payload: Record<string, unknown>
   ) => void;
+  pushMessagesRead: (senderUserId: string, readerUserId: string) => void;
   broadcastRoomEvent: (
     roomId: string,
     payload: Record<string, unknown>,
@@ -159,11 +160,20 @@ export function attachRealtimeServer(
     }
   }
 
+  function broadcastPresence() {
+    const userIds = Array.from(userSockets.keys());
+    for (const sockets of userSockets.values()) {
+      for (const s of sockets) {
+        safeSend(s, { type: 'presence:online', userIds });
+      }
+    }
+  }
+
   function pushNotificationToUser(
     userId: string,
     payload: Record<string, unknown>
   ) {
-    pushEventToUser(userId, { type: 'notification:new', ...payload });
+    pushEventToUser(userId, { type: 'notification:new', notification: payload });
   }
 
   function pushDirectMessage(
@@ -175,9 +185,17 @@ export function attachRealtimeServer(
       const sockets = userSockets.get(uid);
       if (!sockets) continue;
       for (const s of sockets) {
-        safeSend(s, { type: 'dm:message', ...payload });
+        safeSend(s, { type: 'dm:message', message: payload });
       }
     }
+  }
+
+  function pushMessagesRead(senderUserId: string, readerUserId: string) {
+    pushEventToUser(senderUserId, {
+      type: 'dm:read',
+      readerId: readerUserId,
+      readAt: new Date().toISOString(),
+    });
   }
 
   wss.on('connection', (rawWs, req) => {
@@ -191,6 +209,7 @@ export function attachRealtimeServer(
         userSockets.set(cookieVerified.sub, new Set());
       }
       userSockets.get(cookieVerified.sub)!.add(ws);
+      broadcastPresence();
     }
 
     ws.on('message', async (raw) => {
@@ -224,6 +243,7 @@ export function attachRealtimeServer(
         }
         userSockets.get(userId)!.add(ws);
         safeSend(ws, { type: 'auth:ready', userId });
+        broadcastPresence();
         return;
       }
 
@@ -430,6 +450,7 @@ export function attachRealtimeServer(
         if (set && set.size === 0) {
           userSockets.delete(ws.userId);
         }
+        broadcastPresence();
       }
       for (const roomId of ws.rooms) {
         roomSockets.get(roomId)?.delete(ws);
@@ -448,6 +469,7 @@ export function attachRealtimeServer(
     pushEventToUser,
     pushNotificationToUser,
     pushDirectMessage,
+    pushMessagesRead,
     broadcastRoomEvent,
     markRoomEnded,
     getOnlineUserIds: () => Array.from(userSockets.keys()),

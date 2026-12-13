@@ -233,6 +233,7 @@ export default function App() {
     null
   );
   const [typingPeerIds, setTypingPeerIds] = useState<string[]>([]);
+  const [onlinePeerIds, setOnlinePeerIds] = useState<string[]>([]);
   const [authInitialized, setAuthInitialized] = useState(false);
 
   const showToast = useCallback((message: string) => {
@@ -294,11 +295,15 @@ export default function App() {
       try {
         const me = await apiRequest<{
           authenticated: boolean;
+          token?: string;
           user: { id: string; onboardingCompleted?: boolean } | null;
         }>('/api/auth/me');
 
         if (cancelled) return;
         if (me.authenticated && me.user) {
+          if (me.token) {
+            setSessionAuthToken(me.token);
+          }
           setWorkspaceLoading(true);
           const data = await fetchWorkspaceBootstrap();
           if (cancelled) return;
@@ -396,8 +401,15 @@ export default function App() {
     });
 
     const unsub = realtimeClient.subscribe((ev) => {
-      if (ev.type === 'dm:message' && ev.message) {
-        const incoming = ev.message as DirectMessageItem;
+      if (ev.type === 'dm:message') {
+        const incoming = (
+          ev.message && typeof ev.message === 'object'
+            ? ev.message
+            : typeof ev.id === 'string'
+            ? ev
+            : null
+        ) as DirectMessageItem | null;
+        if (!incoming) return;
         setWorkspace((prev) => {
           if (!prev) return prev;
           if (prev.directMessages.some((m) => m.id === incoming.id)) {
@@ -408,6 +420,20 @@ export default function App() {
             directMessages: [...prev.directMessages, incoming],
           };
         });
+      } else if (ev.type === 'dm:read' && typeof ev.readerId === 'string') {
+        const readerId = ev.readerId;
+        const readAt = typeof ev.readAt === 'string' ? ev.readAt : new Date().toISOString();
+        setWorkspace((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            directMessages: prev.directMessages.map((m) =>
+              m.recipientId === readerId && !m.readAt ? { ...m, readAt } : m
+            ),
+          };
+        });
+      } else if (ev.type === 'presence:online' && Array.isArray(ev.userIds)) {
+        setOnlinePeerIds(ev.userIds.filter((id): id is string => typeof id === 'string'));
       } else if (ev.type === 'dm:typing' && typeof ev.fromUserId === 'string') {
         const fromId = ev.fromUserId;
         const isTyping = Boolean(ev.isTyping);
@@ -418,8 +444,15 @@ export default function App() {
               : [...prev, fromId]
             : prev.filter((id) => id !== fromId)
         );
-      } else if (ev.type === 'notification:new' && ev.notification) {
-        const notif = ev.notification as RichNotification;
+      } else if (ev.type === 'notification:new') {
+        const notif = (
+          ev.notification && typeof ev.notification === 'object'
+            ? ev.notification
+            : typeof ev.id === 'string'
+            ? ev
+            : null
+        ) as RichNotification | null;
+        if (!notif) return;
         setWorkspace((prev) => {
           if (!prev) return prev;
           if (prev.richNotifications.some((n) => n.id === notif.id)) {
@@ -2147,6 +2180,7 @@ export default function App() {
                   messages={workspace.directMessages}
                   initialPeerId={activeMessagePeerId}
                   typingPeerIds={typingPeerIds}
+                  onlinePeerIds={onlinePeerIds}
                   blockedPeerIds={workspace.blockedPeerIds}
                   mutedPeerIds={workspace.mutedPeerIds}
                   onSendMessage={handleSendDirectMessage}

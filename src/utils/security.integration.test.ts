@@ -31,6 +31,7 @@ describe('HTTP & WebSocket Security Integration Suite (Isolated In-Memory Store)
   let server: http.Server;
   let baseUrl = '';
   let wsUrl = '';
+  let realtimeBus: ReturnType<typeof attachRealtimeServer>;
 
   const testUsers = new Map<string, AuthenticatedUser>([
     [
@@ -182,12 +183,34 @@ describe('HTTP & WebSocket Security Integration Suite (Isolated In-Memory Store)
     });
 
     app.post('/api/messages/dm', testRequireAuth, (req, res) => {
-      const key = `${req.authUser!.id}::${String(req.body?.recipientUserId || '')}`;
+      const recipientUserId = String(req.body?.recipientUserId || '');
+      const key = `${req.authUser!.id}::${recipientUserId}`;
       if (blockedPairs.has(key)) {
         res.status(403).json({ error: 'Direct messaging is unavailable between these peers.' });
         return;
       }
-      res.status(201).json({ ok: true });
+      const msg = {
+        id: `dm-test-${Date.now()}`,
+        channelId: [req.authUser!.id, recipientUserId].sort().join('__'),
+        senderId: req.authUser!.id,
+        recipientId: recipientUserId,
+        senderName: 'Test Peer',
+        senderPhotoUrl: '',
+        body: String(req.body?.body || ''),
+        readAt: null,
+        createdAt: new Date().toISOString(),
+        timeLabel: 'Just now',
+      };
+      realtimeBus.pushDirectMessage(recipientUserId, req.authUser!.id, msg);
+      realtimeBus.pushNotificationToUser(recipientUserId, {
+        id: `notif-test-${Date.now()}`,
+        category: 'new-message',
+        title: 'New DM',
+        text: msg.body,
+        timestamp: 'Just now',
+        read: false,
+      });
+      res.status(201).json({ ok: true, message: msg });
     });
 
     app.post('/api/masterclasses/mc-1/book', testRequireAuth, (_req, res) => {
@@ -200,7 +223,7 @@ describe('HTTP & WebSocket Security Integration Suite (Isolated In-Memory Store)
     });
 
     server = http.createServer(app);
-    attachRealtimeServer(server, {
+    realtimeBus = attachRealtimeServer(server, {
       isRoomHost: async (roomId, userId) => roomId === 'room-1' && userId === 'host-1',
     });
 
@@ -460,6 +483,68 @@ describe('HTTP & WebSocket Security Integration Suite (Isolated In-Memory Store)
     );
     assert.ok(receivedMute);
     assert.equal(receivedMute?.fromPeerId, 'host-1');
+
+    hostWs.close();
+    guestWs.close();
+  });
+
+  it('delivers real-time DM messages, notifications, read receipts, and presence over WebSocket', async () => {
+    const hostToken = signSessionToken({
+      sub: 'host-1',
+      email: 'host@peergroup.community',
+      role: 'peer',
+    });
+    const guestToken = signSessionToken({
+      sub: 'guest-1',
+      email: 'guest@peergroup.community',
+      role: 'peer',
+    });
+
+    const hostWs = new WebSocket(wsUrl);
+    const guestWs = new WebSocket(wsUrl);
+    await Promise.all([
+      new Promise<void>((r) => hostWs.once('open', () => r())),
+      new Promise<void>((r) => guestWs.once('open', () => r())),
+    ]);
+
+    const hostEvents: Array<Record<string, unknown>> = [];
+    const guestEvents: Array<Record<string, unknown>> = [];
+    hostWs.on('message', (d) => hostEvents.push(JSON.parse(d.toString())));
+    guestWs.on('message', (d) => guestEvents.push(JSON.parse(d.toString())));
+
+    hostWs.send(JSON.stringify({ type: 'auth:identify', token: hostToken, userName: 'Host' }));
+    guestWs.send(JSON.stringify({ type: 'auth:identify', token: guestToken, userName: 'Guest' }));
+    await new Promise((r) => setTimeout(r, 150));
+
+    const presenceEvent = guestEvents.find((e) => e.type === 'presence:online');
+    assert.ok(presenceEvent);
+    assert.ok(Array.isArray(presenceEvent?.userIds));
+    assert.ok((presenceEvent?.userIds as string[]).includes('host-1'));
+
+    const dmRes = await fetch(`${baseUrl}/api/messages/dm`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-PeerGroup-Client': 'web',
+        Authorization: `Bearer ${guestToken}`,
+      },
+      body: JSON.stringify({ recipientUserId: 'host-1', body: 'Hello live DM!' }),
+    });
+    assert.equal(dmRes.status, 201);
+
+    await new Promise((r) => setTimeout(r, 150));
+    const liveDm = hostEvents.find((e) => e.type === 'dm:message');
+    assert.ok(liveDm && typeof liveDm.message === 'object');
+    assert.equal((liveDm?.message as Record<string, unknown>).body, 'Hello live DM!');
+
+    const liveNotif = hostEvents.find((e) => e.type === 'notification:new');
+    assert.ok(liveNotif && typeof liveNotif.notification === 'object');
+    assert.equal((liveNotif?.notification as Record<string, unknown>).text, 'Hello live DM!');
+
+    realtimeBus.pushMessagesRead('guest-1', 'host-1');
+    await new Promise((r) => setTimeout(r, 100));
+    const readEv = guestEvents.find((e) => e.type === 'dm:read');
+    assert.equal(readEv?.readerId, 'host-1');
 
     hostWs.close();
     guestWs.close();

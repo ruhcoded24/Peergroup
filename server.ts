@@ -6,7 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import multer from 'multer';
 import { z } from 'zod';
-import { and, desc, eq, isNull, lt, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { db, getSchemaCapabilities } from './src/db/index.ts';
 import {
   adminActions,
@@ -564,8 +564,14 @@ async function startServer() {
       .from(peerProfiles)
       .where(eq(peerProfiles.userId, req.authUser.id))
       .limit(1);
+    const wsToken = signSessionToken({
+      sub: req.authUser.id,
+      email: req.authUser.email,
+      role: req.authUser.role,
+    });
     res.json({
       authenticated: true,
+      token: wsToken,
       user: {
         ...req.authUser,
         onboardingCompleted: Boolean(profile?.onboardingCompleted),
@@ -2521,7 +2527,7 @@ async function startServer() {
       res.status(404).json({ error: 'Recipient peer not found.' });
       return;
     }
-    if (!recipient.privacySettings?.allowDirectMessages) {
+    if (recipient.privacySettings?.allowDirectMessages === false) {
       res.status(403).json({
         error: 'This peer has disabled incoming direct messages in privacy settings.',
       });
@@ -2534,7 +2540,16 @@ async function startServer() {
       .where(
         and(
           eq(peerRelationships.relationType, 'block'),
-          sql`((${peerRelationships.actorUserId} = ${recipientUserId} AND ${peerRelationships.targetUserId} = ${uid}) OR (${peerRelationships.actorUserId} = ${uid} AND ${peerRelationships.targetUserId} = ${recipientUserId}))`
+          or(
+            and(
+              eq(peerRelationships.actorUserId, recipientUserId),
+              eq(peerRelationships.targetUserId, uid)
+            ),
+            and(
+              eq(peerRelationships.actorUserId, uid),
+              eq(peerRelationships.targetUserId, recipientUserId)
+            )
+          )
         )
       )
       .limit(1);
@@ -2612,6 +2627,7 @@ async function startServer() {
         )
       );
 
+    realtime.pushMessagesRead(peerId, uid);
     res.json({ ok: true });
   });
 
