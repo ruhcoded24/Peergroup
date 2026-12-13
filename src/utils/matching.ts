@@ -331,6 +331,7 @@ export interface PeerProject {
       description: string;
       recommendation?: string;
     }>;
+    reportSignature?: string;
   } | null;
   comments: ProjectComment[];
   createdAt: string;

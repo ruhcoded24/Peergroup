@@ -72,9 +72,11 @@ import {
   sanitizeText,
   shouldExposePreviewAuthCode,
   signSessionToken,
+  signVerificationReport,
   validateUploadFile,
   verifyOneTimeCode,
   verifyPassword,
+  verifyVerificationReportSignature,
 } from './src/server/security.ts';
 import {
   createServerCheckout,
@@ -3399,7 +3401,18 @@ async function startServer() {
         });
       }
 
-      if (report && typeof report.overallScore === 'number') {
+      if (
+        report &&
+        typeof report.overallScore === 'number' &&
+        verifyVerificationReportSignature(
+          uid,
+          report.overallScore,
+          String(report.verifiedAt || ''),
+          typeof (report as Record<string, unknown>).reportSignature === 'string'
+            ? String((report as Record<string, unknown>).reportSignature)
+            : undefined
+        )
+      ) {
         const explicitKind = d.groupId ? await resolveGroupKind(d.groupId) : null;
         const creditGroupId =
           explicitKind === 'institute'
@@ -3456,6 +3469,13 @@ async function startServer() {
         title: title ? sanitizeText(title, 140) : undefined,
         description: description ? sanitizeText(description, 1500) : undefined,
       });
+      report.reportSignature = signVerificationReport(
+        req.authUser!.id,
+        report.overallScore,
+        report.verifiedAt
+      );
+      let savedToProject = false;
+      let pointsAwardedDelta = 0;
       if (projectId) {
         const [proj] = await db
           .select({
@@ -3473,6 +3493,7 @@ async function startServer() {
             category: 'community_meta',
             metadata: { projectId: proj.id, report } as unknown as Record<string, string | number>,
           });
+          savedToProject = true;
           const metaEvs = await db
             .select()
             .from(analyticsEvents)
@@ -3489,7 +3510,7 @@ async function startServer() {
               ? (projGroupId as string)
               : await getUserInstituteGroupId(proj.creatorUserId);
           if (creditGroupId) {
-            await awardProjectTechnicalCredits({
+            pointsAwardedDelta = await awardProjectTechnicalCredits({
               groupId: creditGroupId,
               creatorUserId: proj.creatorUserId,
               projectId: proj.id,
@@ -3499,7 +3520,7 @@ async function startServer() {
           }
         }
       }
-      res.json({ ok: true, report });
+      res.json({ ok: true, report, savedToProject, pointsAwardedDelta });
     } catch (err) {
       const message =
         err instanceof Error ? err.message : 'Unable to verify project with Adaption AI.';

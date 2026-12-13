@@ -16,6 +16,7 @@ export interface ProjectVerificationReport {
   summary: string;
   categoryScores: Record<string, number>;
   criticalIssues: ProjectVerificationIssue[];
+  reportSignature?: string;
 }
 
 interface ParsedGithubRepo {
@@ -190,6 +191,7 @@ export async function fetchGithubRepoFiles(githubUrl: string): Promise<{
     throw new Error('No readable source files were found in this GitHub repository.');
   }
 
+  const perFileLimit = candidates.length > 25 ? 750 : 1800;
   const fetched = await Promise.all(
     candidates.map(async (item) => {
       const filePath = item.path!;
@@ -200,7 +202,7 @@ export async function fetchGithubRepoFiles(githubUrl: string): Promise<{
       const res = await fetch(rawUrl, { headers: { 'User-Agent': 'PeerGroup-Project-Verifier' } });
       if (!res.ok) return null;
       const text = await res.text();
-      return { path: filePath, content: text.slice(0, 1800) };
+      return { path: filePath, content: text.slice(0, perFileLimit) };
     })
   );
 
@@ -208,7 +210,7 @@ export async function fetchGithubRepoFiles(githubUrl: string): Promise<{
   let totalChars = 0;
   for (const f of fetched) {
     if (!f) continue;
-    if (totalChars + f.content.length > 180_000) break;
+    if (totalChars + f.content.length > 70_000) break;
     files.push(f);
     totalChars += f.content.length;
   }
@@ -392,7 +394,24 @@ export function normalizeAdaptionEvaluation(
   };
 }
 
-async function callAdaptionModel(params: {
+const ADAPTION_CLOUD_BASE_URL = (
+  process.env.ADAPTION_FALLBACK_BASE_URL ||
+  'https://api.prod.adaptionlabs.ai/api/v1'
+)
+  .trim()
+  .replace(/\/+$/, '');
+const ADAPTION_FALLBACK_MODEL = (
+  process.env.ADAPTION_FALLBACK_MODEL_ID || 'glm-5.3-flash'
+).trim();
+const ADAPTION_FALLBACK_TIMEOUT_MS = 45_000;
+
+function getPrimaryTimeoutMs(): number {
+  const raw = Number(process.env.ADAPTION_PRIMARY_TIMEOUT_MS);
+  if (!Number.isFinite(raw) || raw <= 0) return 180_000;
+  return Math.min(Math.max(Math.round(raw), 10_000), 300_000);
+}
+
+async function callAdaptionModelOnce(params: {
   baseUrl: string;
   apiKey: string;
   model: string;
@@ -400,17 +419,21 @@ async function callAdaptionModel(params: {
   systemPrompt: string;
   userPrompt: string;
   maxTokens?: number;
+  timeoutMs?: number;
 }): Promise<Record<string, unknown>> {
   const authHeaders = {
     Authorization: `Bearer ${params.apiKey}`,
     'Content-Type': 'application/json',
   };
+  const timeoutMs =
+    params.timeoutMs ?? (params.isDirectChatEndpoint ? getPrimaryTimeoutMs() : ADAPTION_FALLBACK_TIMEOUT_MS);
 
   let responsePayload: Record<string, unknown> | null = null;
   if (!params.isDirectChatEndpoint) {
     const responsesRes = await fetch(`${params.baseUrl}/responses`, {
       method: 'POST',
       headers: authHeaders,
+      signal: AbortSignal.timeout(timeoutMs),
       body: JSON.stringify({
         model: params.model,
         input: [
@@ -430,6 +453,7 @@ async function callAdaptionModel(params: {
       chatRes = await fetch(`${params.baseUrl}/chat/completions`, {
         method: 'POST',
         headers: authHeaders,
+        signal: AbortSignal.timeout(timeoutMs),
         body: JSON.stringify({
           model: params.model,
           messages: [
@@ -446,7 +470,7 @@ async function callAdaptionModel(params: {
     } catch (err) {
       const detail = err instanceof Error ? err.message : 'Connection failed';
       throw new Error(
-        `Could not reach Adaption AI server at ${params.baseUrl} (${detail}). If running locally, ensure serve_local.py has finished loading the model.`
+        `Could not reach Adaption AI server at ${params.baseUrl} (${detail}).`
       );
     }
     if (!chatRes.ok) {
@@ -460,6 +484,71 @@ async function callAdaptionModel(params: {
 
   const rawText = extractTextFromAdaptionResponse(responsePayload);
   return parseJsonFromModelText(rawText);
+}
+
+async function callAdaptionModel(params: {
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+  isDirectChatEndpoint: boolean;
+  systemPrompt: string;
+  userPrompt: string;
+  maxTokens?: number;
+  primaryDeadline?: number;
+  shouldSkipPrimary?: () => boolean;
+  onFallbackModel?: (fallbackModel: string) => void;
+}): Promise<Record<string, unknown>> {
+  const isAlreadyCloudFallback =
+    params.baseUrl === ADAPTION_CLOUD_BASE_URL &&
+    params.model === ADAPTION_FALLBACK_MODEL;
+
+  const remainingPrimaryMs =
+    params.primaryDeadline !== undefined
+      ? params.primaryDeadline - Date.now()
+      : getPrimaryTimeoutMs();
+
+  if (
+    !isAlreadyCloudFallback &&
+    (params.shouldSkipPrimary?.() || remainingPrimaryMs <= 0)
+  ) {
+    params.onFallbackModel?.(ADAPTION_FALLBACK_MODEL);
+    return await callAdaptionModelOnce({
+      baseUrl: ADAPTION_CLOUD_BASE_URL,
+      apiKey: params.apiKey,
+      model: ADAPTION_FALLBACK_MODEL,
+      isDirectChatEndpoint: false,
+      systemPrompt: params.systemPrompt,
+      userPrompt: params.userPrompt,
+      maxTokens: params.maxTokens,
+      timeoutMs: ADAPTION_FALLBACK_TIMEOUT_MS,
+    });
+  }
+
+  try {
+    return await callAdaptionModelOnce({
+      ...params,
+      timeoutMs: Math.max(remainingPrimaryMs, 1_000),
+    });
+  } catch (primaryErr) {
+    if (isAlreadyCloudFallback) {
+      throw primaryErr;
+    }
+    console.warn(
+      `[Adaption AI] Primary endpoint (${params.baseUrl} / ${params.model}) failed or exceeded timeout budget, falling back to ${ADAPTION_FALLBACK_MODEL}:`,
+      primaryErr instanceof Error ? primaryErr.message : primaryErr
+    );
+    params.onFallbackModel?.(ADAPTION_FALLBACK_MODEL);
+    return await callAdaptionModelOnce({
+      baseUrl: ADAPTION_CLOUD_BASE_URL,
+      apiKey: params.apiKey,
+      model: ADAPTION_FALLBACK_MODEL,
+      isDirectChatEndpoint: false,
+      systemPrompt: params.systemPrompt,
+      userPrompt: params.userPrompt,
+      maxTokens: params.maxTokens,
+      timeoutMs: ADAPTION_FALLBACK_TIMEOUT_MS,
+    });
+  }
 }
 
 export async function evaluateProjectWithAdaption(params: {
@@ -561,7 +650,7 @@ STRICT RULES:
   ]
 }`;
 
-  const batchCharLimit = isDirectChatEndpoint ? 9_500 : 45_000;
+  const batchCharLimit = isDirectChatEndpoint ? 11_000 : 45_000;
   const batches: Array<Array<{ path: string; content: string }>> = [];
   let currentBatch: Array<{ path: string; content: string }> = [];
   let currentChars = 0;
@@ -577,6 +666,9 @@ STRICT RULES:
   }
   if (currentBatch.length > 0) batches.push(currentBatch);
 
+  let effectiveModel = model;
+  let fallbackActivated = false;
+  const primaryDeadline = Date.now() + getPrimaryTimeoutMs();
   let parsedJson: Record<string, unknown>;
 
   if (batches.length <= 1) {
@@ -596,6 +688,12 @@ STRICT RULES:
       systemPrompt,
       userPrompt,
       maxTokens: 1400,
+      primaryDeadline,
+      shouldSkipPrimary: () => fallbackActivated,
+      onFallbackModel: (m) => {
+        fallbackActivated = true;
+        effectiveModel = m;
+      },
     });
   } else {
     // Map-Reduce across all batches (supports 50-80+ files even on 8K-context T4 GPUs)
@@ -615,34 +713,33 @@ Return ONLY valid raw JSON (no markdown fences) with:
   ]
 }`;
 
-    const limitedBatches = batches.slice(0, 16);
-    const batchSummaries: string[] = [];
-
-    for (let i = 0; i < limitedBatches.length; i += 2) {
-      const pair = limitedBatches.slice(i, i + 2);
-      const results = await Promise.all(
-        pair.map((batch, offset) =>
-          callAdaptionModel({
-            baseUrl,
-            apiKey,
-            model,
-            isDirectChatEndpoint,
-            systemPrompt: batchSystemPrompt,
-            userPrompt: `${repoHeader}\nBatch ${i + offset + 1}/${limitedBatches.length}:\n\n${batch
-              .map((f) => `--- FILE: ${f.path} ---\n${f.content}`)
-              .join('\n\n')}`,
-            maxTokens: 500,
-          }).catch(() => ({
-            batch_score: 70,
-            strengths: `Reviewed ${batch.map((b) => b.path).join(', ')}.`,
-            issues: [],
-          }))
-        )
-      );
-      for (const r of results) {
-        batchSummaries.push(JSON.stringify(r));
-      }
-    }
+    const limitedBatches = batches.slice(0, 6);
+    const results = await Promise.all(
+      limitedBatches.map((batch, idx) =>
+        callAdaptionModel({
+          baseUrl,
+          apiKey,
+          model,
+          isDirectChatEndpoint,
+          systemPrompt: batchSystemPrompt,
+          userPrompt: `${repoHeader}\nBatch ${idx + 1}/${limitedBatches.length}:\n\n${batch
+            .map((f) => `--- FILE: ${f.path} ---\n${f.content}`)
+            .join('\n\n')}`,
+          maxTokens: 450,
+          primaryDeadline,
+          shouldSkipPrimary: () => fallbackActivated,
+          onFallbackModel: (m) => {
+            fallbackActivated = true;
+            effectiveModel = m;
+          },
+        }).catch(() => ({
+          batch_score: 70,
+          strengths: `Reviewed ${batch.map((b) => b.path).join(', ')}.`,
+          issues: [],
+        }))
+      )
+    );
+    const batchSummaries = results.map((r) => JSON.stringify(r));
 
     const synthesisPrompt = [
       repoHeader,
@@ -652,7 +749,7 @@ Return ONLY valid raw JSON (no markdown fences) with:
     ]
       .filter(Boolean)
       .join('\n\n')
-      .slice(0, isDirectChatEndpoint ? 12_000 : 60_000);
+      .slice(0, isDirectChatEndpoint && !fallbackActivated ? 12_000 : 60_000);
 
     parsedJson = await callAdaptionModel({
       baseUrl,
@@ -662,11 +759,17 @@ Return ONLY valid raw JSON (no markdown fences) with:
       systemPrompt,
       userPrompt: synthesisPrompt,
       maxTokens: 1400,
+      primaryDeadline,
+      shouldSkipPrimary: () => fallbackActivated,
+      onFallbackModel: (m) => {
+        fallbackActivated = true;
+        effectiveModel = m;
+      },
     });
   }
 
   return normalizeAdaptionEvaluation(parsedJson, {
-    model,
+    model: effectiveModel,
     githubUrl: params.githubUrl?.trim() || undefined,
     filesAnalyzed,
   });

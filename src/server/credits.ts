@@ -7,6 +7,7 @@ import {
   communityGroups,
   groupMembers,
 } from '../db/schema.ts';
+import type { CommunityAdminRankingEntry } from '../utils/matching.ts';
 
 export const ROOM_MILESTONE_TIERS = [
   { threshold: 50, points: 12, label: '50+ members' },
@@ -29,6 +30,19 @@ export function calculateProjectTechnicalCredits(overallScore: number): number {
 }
 
 /**
+ * Computes only the positive delta to award when a project is re-evaluated
+ * at a higher score (e.g. previously awarded 15 pts, new target 30 pts => +15 delta).
+ */
+export function calculateProjectTechnicalDelta(
+  overallScore: number,
+  alreadyAwardedPoints: number
+): number {
+  const target = calculateProjectTechnicalCredits(overallScore);
+  const prev = Math.max(0, Number.isFinite(alreadyAwardedPoints) ? alreadyAwardedPoints : 0);
+  return Math.max(0, target - prev);
+}
+
+/**
  * Pure calculation for teaching credits based on peer review count and average rating.
  * Anti-spam: requires at least 1 peer review (and hosted session attendance).
  */
@@ -48,6 +62,67 @@ export function calculateSessionTeachingCredits(
  */
 export function getUnlockedRoomMilestones(participantCount: number) {
   return ROOM_MILESTONE_TIERS.filter((t) => participantCount >= t.threshold);
+}
+
+/**
+ * Pure fallback used whenever no explicit community_meta group_kind record exists:
+ * College-category communities are institutes, every other category is normal.
+ */
+export function resolveGroupKindFromCategory(
+  category?: string | null
+): 'normal' | 'institute' {
+  return category === 'College' ? 'institute' : 'normal';
+}
+
+/**
+ * Institute leaderboards, recordings, and credit ledgers are institute-only and
+ * visible exclusively to that community's hosts/admins.
+ */
+export function canViewInstituteLeaderboard(params: {
+  groupKind: 'normal' | 'institute';
+  isGroupAdmin: boolean;
+}): boolean {
+  return params.groupKind === 'institute' && params.isGroupAdmin;
+}
+
+export interface CommunityRankingMember {
+  userId: string;
+  name: string;
+  photoUrl: string;
+  role: 'host' | 'admin' | 'moderator' | 'member';
+  credit?: {
+    totalPoints: number;
+    leadership: number;
+    technical: number;
+    teaching: number;
+  };
+  projectsCount: number;
+  sessionsHostedCount: number;
+}
+
+/**
+ * Builds the institute/college leaderboard: members sorted by total credits
+ * (descending) and assigned 1-based ranks, with zero-credit members last.
+ */
+export function buildCommunityRankings(
+  members: readonly CommunityRankingMember[]
+): CommunityAdminRankingEntry[] {
+  return members
+    .map((member) => ({
+      rank: 0,
+      userId: member.userId,
+      name: member.name,
+      photoUrl: member.photoUrl,
+      role: member.role,
+      totalPoints: member.credit?.totalPoints ?? 0,
+      leadership: member.credit?.leadership ?? 0,
+      technical: member.credit?.technical ?? 0,
+      teaching: member.credit?.teaching ?? 0,
+      projectsCount: member.projectsCount,
+      sessionsHostedCount: member.sessionsHostedCount,
+    }))
+    .sort((a, b) => b.totalPoints - a.totalPoints)
+    .map((entry, idx) => ({ ...entry, rank: idx + 1 }));
 }
 
 async function insertCreditEventIdempotent(params: {
@@ -150,19 +225,61 @@ export async function awardProjectTechnicalCredits(params: {
   projectId: string;
   projectTitle: string;
   overallScore: number;
-}): Promise<void> {
-  const points = calculateProjectTechnicalCredits(params.overallScore);
-  if (points <= 0) return;
+}): Promise<number> {
+  const targetPoints = calculateProjectTechnicalCredits(params.overallScore);
+  if (targetPoints <= 0) return 0;
+
+  const caps = await getSchemaCapabilities();
+  let alreadyAwarded = 0;
+
+  if (caps.hasCommunityCreditTable) {
+    const existingRows = await db
+      .select()
+      .from(communityCreditEvents)
+      .where(
+        and(
+          eq(communityCreditEvents.groupId, params.groupId),
+          eq(communityCreditEvents.userId, params.creatorUserId),
+          eq(communityCreditEvents.sourceType, 'project'),
+          eq(communityCreditEvents.sourceId, params.projectId)
+        )
+      );
+    alreadyAwarded = existingRows.reduce((sum, r) => sum + (r.points || 0), 0);
+  } else {
+    const existingEvents = await db
+      .select()
+      .from(analyticsEvents)
+      .where(eq(analyticsEvents.eventName, 'community_credit'));
+    for (const ev of existingEvents) {
+      const m = ev.metadata as Record<string, unknown>;
+      if (
+        m.groupId === params.groupId &&
+        m.userId === params.creatorUserId &&
+        m.sourceType === 'project' &&
+        m.sourceId === params.projectId
+      ) {
+        alreadyAwarded += Number(m.points || 0);
+      }
+    }
+  }
+
+  const delta = calculateProjectTechnicalDelta(params.overallScore, alreadyAwarded);
+  if (delta <= 0) return 0;
+
   await insertCreditEventIdempotent({
     groupId: params.groupId,
     userId: params.creatorUserId,
     category: 'technical',
     sourceType: 'project',
     sourceId: params.projectId,
-    milestoneKey: `ai_verified:${points >= 50 ? '90+' : points >= 30 ? '75+' : points >= 15 ? '60+' : '40+'}`,
-    points,
-    reason: `AI-verified project "${params.projectTitle}" (score ${params.overallScore}/100)`,
+    milestoneKey: `ai_target:${targetPoints}`,
+    points: delta,
+    reason:
+      alreadyAwarded > 0
+        ? `Re-evaluated "${params.projectTitle}" (${params.overallScore}/100): +${delta} pts upgrade (total ${targetPoints} pts)`
+        : `AI-verified project "${params.projectTitle}" (score ${params.overallScore}/100)`,
   });
+  return delta;
 }
 
 /**
@@ -183,7 +300,7 @@ export async function resolveGroupKind(
     const k = (match.metadata as Record<string, unknown>).groupKind;
     if (k === 'institute' || k === 'normal') return k;
   }
-  return category === 'College' ? 'institute' : 'normal';
+  return resolveGroupKindFromCategory(category);
 }
 
 /**
@@ -215,7 +332,7 @@ export async function getUserInstituteGroupId(userId: string): Promise<string | 
   for (const m of memberships) {
     const grp = groupById.get(m.groupId);
     if (!grp) continue;
-    const kind = kindMap.get(grp.id) ?? (grp.category === 'College' ? 'institute' : 'normal');
+    const kind = kindMap.get(grp.id) ?? resolveGroupKindFromCategory(grp.category);
     if (kind === 'institute') return grp.id;
   }
   return null;

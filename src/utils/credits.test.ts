@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   calculateProjectTechnicalCredits,
+  calculateProjectTechnicalDelta,
   calculateSessionTeachingCredits,
   getUnlockedRoomMilestones,
 } from '../server/credits.ts';
@@ -17,6 +18,15 @@ test('calculateProjectTechnicalCredits enforces anti-spam threshold and tiers', 
   assert.equal(calculateProjectTechnicalCredits(89), 30);
   assert.equal(calculateProjectTechnicalCredits(90), 50);
   assert.equal(calculateProjectTechnicalCredits(100), 50);
+});
+
+test('calculateProjectTechnicalDelta awards only positive upgrade difference on re-evaluation', () => {
+  assert.equal(calculateProjectTechnicalDelta(49, 0), 10);
+  assert.equal(calculateProjectTechnicalDelta(70, 10), 5);
+  assert.equal(calculateProjectTechnicalDelta(75, 15), 15);
+  assert.equal(calculateProjectTechnicalDelta(92, 30), 20);
+  assert.equal(calculateProjectTechnicalDelta(50, 30), 0);
+  assert.equal(calculateProjectTechnicalDelta(70, 15), 0);
 });
 
 test('calculateSessionTeachingCredits requires reviews and scales with rating', () => {

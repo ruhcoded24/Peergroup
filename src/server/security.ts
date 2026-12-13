@@ -114,6 +114,30 @@ export function generateOpaqueToken(bytes = 24): string {
   return crypto.randomBytes(bytes).toString('hex');
 }
 
+export function signVerificationReport(
+  userId: string,
+  overallScore: number,
+  verifiedAt: string
+): string {
+  return crypto
+    .createHmac('sha256', SESSION_SECRET)
+    .update(`ai-report:${userId}:${overallScore}:${verifiedAt}`)
+    .digest('base64url');
+}
+
+export function verifyVerificationReportSignature(
+  userId: string,
+  overallScore: number,
+  verifiedAt: string,
+  signature?: string
+): boolean {
+  if (!signature || !userId || !verifiedAt) return false;
+  const expected = signVerificationReport(userId, overallScore, verifiedAt);
+  const a = Buffer.from(signature);
+  const b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
 // ---------------------------------------------------------------------------
 // Input Sanitization & Safe URL Validation
 // ---------------------------------------------------------------------------
