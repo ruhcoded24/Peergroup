@@ -30,7 +30,8 @@ export function StorytellingSection({ reducedMotion }: StorytellingSectionProps)
         el.offsetHeight,
         window.innerHeight
       );
-      setProgress(result.progress);
+      const quantizedProgress = Math.round(result.progress * 100) / 100;
+      setProgress((prev) => (prev === quantizedProgress ? prev : quantizedProgress));
       setActiveBeat((prev) => (prev === result.activeBeat ? prev : result.activeBeat));
     };
 

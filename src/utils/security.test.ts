@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   MAX_UPLOAD_BYTES,
+  canViewGroupScopedSession,
   createRateLimiter,
   generateOpaqueToken,
   isInitialAdminEmail,
@@ -11,6 +12,7 @@ import {
   resolveConfinedPath,
   sanitizeAnalyticsMetadata,
   sanitizeText,
+  shouldExposeRecordingPublicly,
   signVerificationReport,
   validateUploadFile,
   verifyVerificationReportSignature,
@@ -326,4 +328,52 @@ test('isInitialAdminEmail honours ADMIN_EMAILS overrides and normalizes input', 
       process.env.ADMIN_EMAILS = previous;
     }
   }
+});
+
+test('group-scoped sessions and recordings remain isolated from public feeds', () => {
+  assert.equal(shouldExposeRecordingPublicly(null), true);
+  assert.equal(shouldExposeRecordingPublicly(undefined), true);
+  assert.equal(shouldExposeRecordingPublicly(''), true);
+  assert.equal(shouldExposeRecordingPublicly('grp-123'), false);
+
+  assert.equal(
+    canViewGroupScopedSession({
+      groupId: null,
+      accessType: 'Private',
+      isMember: false,
+      isHost: false,
+      isAdmin: false,
+    }),
+    true
+  );
+  assert.equal(
+    canViewGroupScopedSession({
+      groupId: 'grp-private',
+      accessType: 'Private',
+      isMember: false,
+      isHost: false,
+      isAdmin: false,
+    }),
+    false
+  );
+  assert.equal(
+    canViewGroupScopedSession({
+      groupId: 'grp-private',
+      accessType: 'Private',
+      isMember: true,
+      isHost: false,
+      isAdmin: false,
+    }),
+    true
+  );
+  assert.equal(
+    canViewGroupScopedSession({
+      groupId: 'grp-public',
+      accessType: 'Public',
+      isMember: false,
+      isHost: false,
+      isAdmin: false,
+    }),
+    true
+  );
 });

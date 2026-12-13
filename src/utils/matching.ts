@@ -521,6 +521,7 @@ export interface CommunityGroup {
   pendingRequests: GroupMember[];
   posts: GroupPostItem[];
   chat: GroupChatItem[];
+  recordings?: CommunityRecordingItem[];
   adminInsights?: CommunityAdminInsights | null;
   createdAt: string;
 }

@@ -1113,6 +1113,8 @@ export function KnowledgeNetwork3D({
     let timerId = 0;
     let lastTime = performance.now();
     let elapsed = 0;
+    let inViewport = true;
+    let docVisible = typeof document === 'undefined' || document.visibilityState !== 'hidden';
 
     const afterDraw = (fn: () => void) => {
       if (isSoftwareGl) {
@@ -1122,8 +1124,27 @@ export function KnowledgeNetwork3D({
       }
     };
 
+    const resumeIfActive = () => {
+      if (disposed || !inViewport || !docVisible || rafId || timerId) return;
+      lastTime = performance.now();
+      afterDraw(tick);
+    };
+
+    const pauseLoop = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      if (timerId) {
+        window.clearTimeout(timerId);
+        timerId = 0;
+      }
+    };
+
     const tick = () => {
-      if (disposed || !renderer) return;
+      rafId = 0;
+      timerId = 0;
+      if (disposed || !renderer || !inViewport || !docVisible) return;
 
       const now = performance.now();
       const dt = Math.min((now - lastTime) / 1000, 0.08);
@@ -1179,10 +1200,34 @@ export function KnowledgeNetwork3D({
     renderer.render(scene, camera);
     afterDraw(tick);
 
+    const intersectionObserver = new IntersectionObserver(
+      (entries) => {
+        inViewport = entries[0]?.isIntersecting ?? true;
+        if (inViewport && docVisible) {
+          resumeIfActive();
+        } else {
+          pauseLoop();
+        }
+      },
+      { threshold: 0.01 }
+    );
+    intersectionObserver.observe(container);
+
+    const onVisibilityChange = () => {
+      docVisible = document.visibilityState !== 'hidden';
+      if (inViewport && docVisible) {
+        resumeIfActive();
+      } else {
+        pauseLoop();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
     return () => {
       disposed = true;
-      cancelAnimationFrame(rafId);
-      window.clearTimeout(timerId);
+      pauseLoop();
+      intersectionObserver.disconnect();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       resizeObserver.disconnect();
       controls.removeEventListener('start', onControlsStart);
       controls.dispose();

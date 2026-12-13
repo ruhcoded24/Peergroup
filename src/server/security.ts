@@ -489,6 +489,22 @@ export function canAccessGroupAction(params: {
   return params.isCreator || params.isAdmin || params.membershipStatus === 'member';
 }
 
+export function canViewGroupScopedSession(params: {
+  groupId?: string | null;
+  accessType?: string | null;
+  isMember: boolean;
+  isHost: boolean;
+  isAdmin: boolean;
+}): boolean {
+  if (!params.groupId) return true;
+  if (params.isAdmin || params.isHost || params.isMember) return true;
+  return params.accessType !== 'Private';
+}
+
+export function shouldExposeRecordingPublicly(groupId?: string | null): boolean {
+  return !groupId;
+}
+
 export const EMAIL_VERIFY_TTL_MS = 30 * 60 * 1000;
 export const PASSWORD_RESET_TTL_MS = 15 * 60 * 1000;
 

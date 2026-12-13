@@ -4,6 +4,7 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import multer from 'multer';
 import { z } from 'zod';
 import { and, desc, eq, isNull, lt, ne, or, sql } from 'drizzle-orm';
@@ -53,6 +54,7 @@ import {
   canAccessGroupAction,
   canDeleteMessage,
   canUpdatePrivateBookingStatus,
+  canViewGroupScopedSession,
   createRateLimiter,
   detectMessageAttachmentType,
   EMAIL_VERIFY_TTL_MS,
@@ -71,6 +73,7 @@ import {
   sanitizeAnalyticsMetadata,
   sanitizeText,
   shouldExposePreviewAuthCode,
+  shouldExposeRecordingPublicly,
   signSessionToken,
   signVerificationReport,
   validateUploadFile,
@@ -283,6 +286,35 @@ async function startServer() {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), display-capture=(self)');
+    next();
+  });
+
+  // Compress large JSON API payloads using gzip when supported by client
+  app.use((req, res, next) => {
+    const accept = String(req.headers['accept-encoding'] || '');
+    if (!accept.includes('gzip')) {
+      next();
+      return;
+    }
+    const origJson = res.json.bind(res);
+    res.json = ((body: unknown) => {
+      if (res.headersSent) return origJson(body);
+      const serialized = JSON.stringify(body);
+      if (!serialized || serialized.length < 1024) {
+        return origJson(body);
+      }
+      zlib.gzip(Buffer.from(serialized, 'utf8'), (err, compressed) => {
+        if (err || res.headersSent) {
+          return origJson(body);
+        }
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Content-Encoding', 'gzip');
+        res.setHeader('Vary', 'Accept-Encoding');
+        res.setHeader('Content-Length', String(compressed.length));
+        res.end(compressed);
+      });
+      return res;
+    }) as typeof res.json;
     next();
   });
 
@@ -1070,7 +1102,18 @@ async function startServer() {
 
     const uid = req.authUser!.id;
     const d = parsed.data;
+    let hostGroupName = '';
     if (d.groupId) {
+      const [grp] = await db
+        .select()
+        .from(communityGroups)
+        .where(eq(communityGroups.id, d.groupId))
+        .limit(1);
+      if (!grp) {
+        res.status(404).json({ error: 'Community group not found.' });
+        return;
+      }
+      hostGroupName = grp.name;
       const [member] = await db
         .select()
         .from(groupMembers)
@@ -1082,7 +1125,13 @@ async function startServer() {
           )
         )
         .limit(1);
-      if (!member) {
+      if (
+        !canAccessGroupAction({
+          isCreator: grp.creatorUserId === uid,
+          isAdmin: req.authUser!.role === 'admin',
+          membershipStatus: member?.status ?? null,
+        })
+      ) {
         res.status(403).json({ error: 'Join this community before hosting sessions inside it.' });
         return;
       }
@@ -1131,9 +1180,11 @@ async function startServer() {
 
     await createAndPushNotification(realtime, {
       userId: uid,
-      category: 'session-booking',
-      title: 'Free session published',
-      text: `"${d.title}" is now live in Explore sessions.`,
+      category: d.groupId ? 'group-activity' : 'session-booking',
+      title: d.groupId ? 'Group session scheduled' : 'Free session published',
+      text: d.groupId
+        ? `"${d.title}" is now live inside ${hostGroupName || 'your community group'}.`
+        : `"${d.title}" is now live in Explore sessions.`,
     });
 
     res.status(201).json({ id, ok: true });
@@ -1159,6 +1210,42 @@ async function startServer() {
     if (sessionRow.hostUserId === uid) {
       res.status(400).json({ error: 'You are hosting this session.' });
       return;
+    }
+
+    const sessionGroupEvents = await db
+      .select()
+      .from(analyticsEvents)
+      .where(eq(analyticsEvents.eventName, 'item_group'));
+    const sessionGroupId = sessionGroupEvents.find(
+      (e) => (e.metadata as Record<string, unknown>).itemId === sessionId
+    )?.metadata?.groupId;
+
+    if (typeof sessionGroupId === 'string' && sessionGroupId) {
+      const [grp] = await db
+        .select()
+        .from(communityGroups)
+        .where(eq(communityGroups.id, sessionGroupId))
+        .limit(1);
+      const [grpMember] = await db
+        .select()
+        .from(groupMembers)
+        .where(
+          and(
+            eq(groupMembers.groupId, sessionGroupId),
+            eq(groupMembers.userId, uid)
+          )
+        )
+        .limit(1);
+      if (
+        !canAccessGroupAction({
+          isCreator: grp?.creatorUserId === uid,
+          isAdmin: req.authUser!.role === 'admin',
+          membershipStatus: grpMember?.status ?? null,
+        })
+      ) {
+        res.status(403).json({ error: 'Join this community group first to join its sessions.' });
+        return;
+      }
     }
 
     const [existing] = await db
@@ -1549,6 +1636,7 @@ async function startServer() {
       mimeType: z.string().max(120).optional(),
       durationSeconds: z.number().int().min(0).max(86400).optional(),
       sizeBytes: z.number().int().min(0).max(MAX_RECORDING_BYTES).optional(),
+      groupId: z.string().max(120).optional(),
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -1588,6 +1676,17 @@ async function startServer() {
       return;
     }
 
+    const metaEvents = await db
+      .select()
+      .from(analyticsEvents)
+      .where(eq(analyticsEvents.eventName, 'item_group'));
+    const linkedGroupId = metaEvents.find(
+      (e) => (e.metadata as Record<string, unknown>).itemId === roomId
+    )?.metadata?.groupId;
+    const resolvedGroupId =
+      (parsed.data.groupId || '').trim() ||
+      (typeof linkedGroupId === 'string' ? linkedGroupId : '');
+
     const [prof] = await db
       .select({ name: peerProfiles.name })
       .from(peerProfiles)
@@ -1602,6 +1701,58 @@ async function startServer() {
     const topic = sanitizeText(parsed.data.topic || sessionRow?.topic || 'Live Session', 120);
     const durationSeconds = parsed.data.durationSeconds ?? 0;
     const sizeBytes = parsed.data.sizeBytes ?? 0;
+
+    if (!shouldExposeRecordingPublicly(resolvedGroupId)) {
+      const caps = await getSchemaCapabilities();
+      if (caps.hasCommunityRecordingsTable) {
+        await db.insert(communityRecordings).values({
+          id,
+          groupId: resolvedGroupId,
+          sessionId: roomId,
+          hostUserId: uid,
+          title: sessionTitle,
+          recordingUrl: parsed.data.fileUrl,
+          durationSeconds,
+          reviewStatus: 'pending',
+          reviewNote: '',
+        });
+      } else {
+        await db.insert(analyticsEvents).values({
+          id,
+          eventName: 'community_recording',
+          category: 'community_recording',
+          metadata: {
+            groupId: resolvedGroupId,
+            sessionId: roomId,
+            hostUserId: uid,
+            title: sessionTitle,
+            recordingUrl: parsed.data.fileUrl,
+            durationSeconds,
+            reviewStatus: 'pending',
+            reviewNote: '',
+          },
+        });
+      }
+
+      res.status(201).json({
+        groupScoped: true,
+        recording: {
+          id,
+          roomId,
+          groupId: resolvedGroupId,
+          sessionTitle,
+          topic,
+          hostPeerId: uid,
+          hostName,
+          fileUrl: parsed.data.fileUrl,
+          mimeType: normalizedMime,
+          durationSeconds,
+          sizeBytes,
+          createdAtLabel: 'Just now',
+        },
+      });
+      return;
+    }
 
     await db.insert(sessionRecordings).values({
       id,
@@ -1634,26 +1785,42 @@ async function startServer() {
   });
 
   app.get('/api/recordings', requireAuth, async (_req, res) => {
-    const rows = await db
-      .select()
-      .from(sessionRecordings)
-      .orderBy(desc(sessionRecordings.createdAt))
-      .limit(40);
+    const [rows, itemGroupEvents, groupRecRows] = await Promise.all([
+      db
+        .select()
+        .from(sessionRecordings)
+        .orderBy(desc(sessionRecordings.createdAt))
+        .limit(60),
+      db
+        .select()
+        .from(analyticsEvents)
+        .where(eq(analyticsEvents.eventName, 'item_group')),
+      db.select({ sessionId: communityRecordings.sessionId }).from(communityRecordings),
+    ]);
+    const groupItemIds = new Set<string>(
+      itemGroupEvents.map((ev) => String((ev.metadata as Record<string, unknown>).itemId || ''))
+    );
+    for (const gr of groupRecRows) {
+      if (gr.sessionId) groupItemIds.add(gr.sessionId);
+    }
 
     res.json({
-      recordings: rows.map((row) => ({
-        id: row.id,
-        roomId: row.roomId,
-        sessionTitle: row.sessionTitle,
-        topic: row.topic,
-        hostPeerId: row.hostUserId,
-        hostName: row.hostName,
-        fileUrl: row.fileUrl,
-        mimeType: row.mimeType,
-        durationSeconds: row.durationSeconds,
-        sizeBytes: row.sizeBytes,
-        createdAtLabel: row.createdAt ? row.createdAt.toISOString().slice(0, 10) : 'Recent',
-      })),
+      recordings: rows
+        .filter((row) => !groupItemIds.has(row.roomId))
+        .slice(0, 40)
+        .map((row) => ({
+          id: row.id,
+          roomId: row.roomId,
+          sessionTitle: row.sessionTitle,
+          topic: row.topic,
+          hostPeerId: row.hostUserId,
+          hostName: row.hostName,
+          fileUrl: row.fileUrl,
+          mimeType: row.mimeType,
+          durationSeconds: row.durationSeconds,
+          sizeBytes: row.sizeBytes,
+          createdAtLabel: row.createdAt ? row.createdAt.toISOString().slice(0, 10) : 'Recent',
+        })),
     });
   });
 
@@ -4779,7 +4946,7 @@ async function startServer() {
     });
   });
 
-  app.get('/api/public/rooms/:id', async (req, res) => {
+  app.get('/api/public/rooms/:id', optionalAuth, async (req, res) => {
     try {
       const roomId = req.params.id;
       const [session] = await db
@@ -4789,17 +4956,71 @@ async function startServer() {
         .limit(1);
 
       if (session) {
+        const metaEvents = await db
+          .select()
+          .from(analyticsEvents)
+          .where(eq(analyticsEvents.eventName, 'item_group'));
+        const sessionGroupIdRaw = metaEvents.find(
+          (e) => (e.metadata as Record<string, unknown>).itemId === session.id
+        )?.metadata?.groupId;
+        const sessionGroupId =
+          typeof sessionGroupIdRaw === 'string' && sessionGroupIdRaw
+            ? sessionGroupIdRaw
+            : null;
+
+        if (sessionGroupId) {
+          const [grp] = await db
+            .select()
+            .from(communityGroups)
+            .where(eq(communityGroups.id, sessionGroupId))
+            .limit(1);
+          const viewerId = req.authUser?.id;
+          let isGroupMember = false;
+          if (viewerId) {
+            if (grp?.creatorUserId === viewerId || req.authUser?.role === 'admin') {
+              isGroupMember = true;
+            } else {
+              const [m] = await db
+                .select({ status: groupMembers.status })
+                .from(groupMembers)
+                .where(
+                  and(
+                    eq(groupMembers.groupId, sessionGroupId),
+                    eq(groupMembers.userId, viewerId),
+                    eq(groupMembers.status, 'member')
+                  )
+                )
+                .limit(1);
+              isGroupMember = Boolean(m);
+            }
+          }
+          if (
+            !canViewGroupScopedSession({
+              groupId: sessionGroupId,
+              accessType: grp?.accessType ?? 'Public',
+              isMember: isGroupMember,
+              isHost: Boolean(viewerId && viewerId === session.hostUserId),
+              isAdmin: req.authUser?.role === 'admin',
+            })
+          ) {
+            res.status(403).json({ error: 'This session is private to community members.' });
+            return;
+          }
+        }
+
         const [host] = await db
           .select()
           .from(peerProfiles)
           .where(eq(peerProfiles.userId, session.hostUserId))
           .limit(1);
-        const [latestRecording] = await db
-          .select()
-          .from(sessionRecordings)
-          .where(eq(sessionRecordings.roomId, session.id))
-          .orderBy(desc(sessionRecordings.createdAt))
-          .limit(1);
+        const [latestRecording] = sessionGroupId
+          ? [undefined]
+          : await db
+              .select()
+              .from(sessionRecordings)
+              .where(eq(sessionRecordings.roomId, session.id))
+              .orderBy(desc(sessionRecordings.createdAt))
+              .limit(1);
         res.json({
           id: session.id,
           kind: 'Public Session',
@@ -4812,6 +5033,7 @@ async function startServer() {
           durationMinutes: session.durationMinutes,
           maxParticipants: session.maxParticipants,
           accessType: session.accessType,
+          groupId: sessionGroupId,
           hostPeerId: session.hostUserId,
           hostName: host?.name ?? 'Peer Host',
           hostPhotoUrl: host?.photoUrl ?? '',
@@ -5175,7 +5397,18 @@ ${urls.map((u) => `  <url><loc>${u}</loc></url>`).join('\n')}
   // -------------------------------------------------------------------------
   if (process.env.NODE_ENV === 'production') {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
+    app.use(
+      '/assets',
+      express.static(path.join(distDir, 'assets'), {
+        maxAge: '365d',
+        immutable: true,
+      })
+    );
+    app.use(
+      express.static(distDir, {
+        maxAge: '1h',
+      })
+    );
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
     });

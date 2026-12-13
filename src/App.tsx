@@ -16,30 +16,81 @@ import { Loader2, RefreshCw } from 'lucide-react';
 import { DigitalRain } from './components/originkit/DigitalRain';
 import { Navbar } from './components/Navbar';
 import { HeroSection } from './components/HeroSection';
-import { StorytellingSection } from './components/StorytellingSection';
-import { HowItWorksSection } from './components/HowItWorksSection';
-import { SessionTypesSection } from './components/SessionTypesSection';
-import { LandingDiscoveryPreviews } from './components/LandingDiscoveryPreviews';
-import { FinalCtaFooter } from './components/FinalCtaFooter';
 import { AuthModal, type AuthModalMode } from './components/AuthModal';
 import { LoginTransitionOverlay } from './components/LoginTransitionOverlay';
-import { PeerOnboarding } from './components/PeerOnboarding';
 import {
   AppWorkspace,
   type NavigableWorkspaceTab,
   type WorkspaceTab,
 } from './components/AppWorkspace';
+import type { ModerationRequest } from './components/ModerationDialog';
 import { PeerDashboard } from './components/PeerDashboard';
-import { ExploreSessions } from './components/ExploreSessions';
-import { HostSessionForm } from './components/HostSessionForm';
-import { PeerProfileView } from './components/PeerProfileView';
-import {
-  ModerationDialog,
-  type ModerationRequest,
-} from './components/ModerationDialog';
-import { NotificationsDrawer } from './components/NotificationsDrawer';
-import { AccountSettingsModal } from './components/AccountSettingsModal';
-import { PublicShareView } from './components/PublicShareView';
+
+const StorytellingSection = lazy(() =>
+  import('./components/StorytellingSection').then((m) => ({
+    default: m.StorytellingSection,
+  }))
+);
+const HowItWorksSection = lazy(() =>
+  import('./components/HowItWorksSection').then((m) => ({
+    default: m.HowItWorksSection,
+  }))
+);
+const SessionTypesSection = lazy(() =>
+  import('./components/SessionTypesSection').then((m) => ({
+    default: m.SessionTypesSection,
+  }))
+);
+const LandingDiscoveryPreviews = lazy(() =>
+  import('./components/LandingDiscoveryPreviews').then((m) => ({
+    default: m.LandingDiscoveryPreviews,
+  }))
+);
+const FinalCtaFooter = lazy(() =>
+  import('./components/FinalCtaFooter').then((m) => ({
+    default: m.FinalCtaFooter,
+  }))
+);
+const PeerOnboarding = lazy(() =>
+  import('./components/PeerOnboarding').then((m) => ({
+    default: m.PeerOnboarding,
+  }))
+);
+const ExploreSessions = lazy(() =>
+  import('./components/ExploreSessions').then((m) => ({
+    default: m.ExploreSessions,
+  }))
+);
+const HostSessionForm = lazy(() =>
+  import('./components/HostSessionForm').then((m) => ({
+    default: m.HostSessionForm,
+  }))
+);
+const PeerProfileView = lazy(() =>
+  import('./components/PeerProfileView').then((m) => ({
+    default: m.PeerProfileView,
+  }))
+);
+const ModerationDialog = lazy(() =>
+  import('./components/ModerationDialog').then((m) => ({
+    default: m.ModerationDialog,
+  }))
+);
+const NotificationsDrawer = lazy(() =>
+  import('./components/NotificationsDrawer').then((m) => ({
+    default: m.NotificationsDrawer,
+  }))
+);
+const AccountSettingsModal = lazy(() =>
+  import('./components/AccountSettingsModal').then((m) => ({
+    default: m.AccountSettingsModal,
+  }))
+);
+const PublicShareView = lazy(() =>
+  import('./components/PublicShareView').then((m) => ({
+    default: m.PublicShareView,
+  }))
+);
 import {
   deleteCurrentFirebaseUser,
   onFirebaseAuthChanged,
@@ -681,6 +732,7 @@ export default function App() {
           hostPhotoUrl: session.hostPhotoUrl,
           isCurrentUserHost: isHost,
           maxParticipants: session.maxParticipants,
+          groupId: session.groupId ?? undefined,
         });
         return true;
       }
@@ -761,6 +813,7 @@ export default function App() {
           hostName: string;
           hostPhotoUrl: string;
           maxParticipants: number;
+          groupId?: string | null;
         };
         if (room.status === 'ended') {
           showToast('This session has already ended.');
@@ -776,6 +829,7 @@ export default function App() {
           hostPhotoUrl: room.hostPhotoUrl,
           isCurrentUserHost: room.hostPeerId === data.user.id,
           maxParticipants: room.maxParticipants || 12,
+          groupId: room.groupId ?? undefined,
         });
         return true;
       } catch {
@@ -1068,8 +1122,10 @@ export default function App() {
     window.scrollTo({ top: 0 });
   };
 
-  const handleJoinOrRequestSession = async (session: PeerSession) => {
-    if (!workspace?.user || session.hostPeerId === workspace.user.id) return;
+  const handleJoinOrRequestSession = async (
+    session: PeerSession
+  ): Promise<boolean> => {
+    if (!workspace?.user || session.hostPeerId === workspace.user.id) return true;
     try {
       const res = await apiRequest<{ status: string }>(
         `/api/sessions/${encodeURIComponent(session.id)}/join`,
@@ -1079,8 +1135,10 @@ export default function App() {
         setSessionLearnersCount((c) => c + 1);
       }
       await refreshWorkspace();
+      return true;
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Could not update seat.');
+      return false;
     }
   };
 
@@ -1919,9 +1977,10 @@ export default function App() {
   return (
     <>
       {view === 'public-share' && publicShareTarget && (
-        <PublicShareView
-          kind={publicShareTarget.kind}
-          targetId={publicShareTarget.id}
+        <Suspense fallback={<WorkspacePanelFallback />}>
+          <PublicShareView
+            kind={publicShareTarget.kind}
+            targetId={publicShareTarget.id}
           onBackToLanding={() => {
             window.history.replaceState({}, '', '/');
             pendingInviteRoomIdRef.current = null;
@@ -1961,10 +2020,15 @@ export default function App() {
                 setAuthContextSubtitle(
                   'Sign in or create an account to join this live meeting.'
                 );
+              } else {
+                setAuthContextSubtitle(
+                  'Sign in or create an account to join this live meeting.'
+                );
               }
             }
           }}
         />
+        </Suspense>
       )}
 
       {view === 'landing' && (
@@ -2004,26 +2068,30 @@ export default function App() {
               onOpenModal={openAuthFromTrigger}
             />
 
-            <StorytellingSection reducedMotion={reducedMotion} />
+            <Suspense fallback={<div className="min-h-[60vh] bg-[#030712]" />}>
+              <StorytellingSection reducedMotion={reducedMotion} />
 
-            <HowItWorksSection />
+              <HowItWorksSection />
 
-            <SessionTypesSection onSelectSessionType={openAuthFromTrigger} />
+              <SessionTypesSection onSelectSessionType={openAuthFromTrigger} />
 
-            <LandingDiscoveryPreviews
-              onTriggerAuth={(mode, contextLabel) => {
-                setAuthModalMode(mode);
-                setAuthInitialFocus('both');
-                setAuthContextSubtitle(contextLabel);
-                setAuthModalOpen(true);
-              }}
-            />
+              <LandingDiscoveryPreviews
+                onTriggerAuth={(mode, contextLabel) => {
+                  setAuthModalMode(mode);
+                  setAuthInitialFocus('both');
+                  setAuthContextSubtitle(contextLabel);
+                  setAuthModalOpen(true);
+                }}
+              />
+            </Suspense>
           </main>
 
-          <FinalCtaFooter
-            onOpenModal={openAuthFromTrigger}
-            earlyAccessCount={user ? 1 : 0}
-          />
+          <Suspense fallback={null}>
+            <FinalCtaFooter
+              onOpenModal={openAuthFromTrigger}
+              earlyAccessCount={user ? 1 : 0}
+            />
+          </Suspense>
 
           <AuthModal
             isOpen={authModalOpen}
@@ -2049,15 +2117,17 @@ export default function App() {
       )}
 
       {(view === 'onboarding' || view === 'profile-edit') && user && (
-        <PeerOnboarding
-          profile={user}
-          mode={view === 'onboarding' ? 'onboarding' : 'edit'}
-          onSave={handleCompleteOnboarding}
-          onCancel={() => {
-            setView('workspace');
-            window.scrollTo({ top: 0 });
-          }}
-        />
+        <Suspense fallback={<WorkspacePanelFallback />}>
+          <PeerOnboarding
+            profile={user}
+            mode={view === 'onboarding' ? 'onboarding' : 'edit'}
+            onSave={handleCompleteOnboarding}
+            onCancel={() => {
+              setView('workspace');
+              window.scrollTo({ top: 0 });
+            }}
+          />
+        </Suspense>
       )}
 
       {view === 'live-room' && user && activeLiveRoom && (
@@ -2274,6 +2344,8 @@ export default function App() {
                   groups={workspace.communityGroups}
                   sessions={workspace.sessions}
                   projects={workspace.projects}
+                  joinedSessionIds={workspace.joinedSessionIds}
+                  requestedSessionIds={workspace.requestedSessionIds}
                   initialCreateOpen={groupsInitialCreateOpen}
                   onHostCommunitySession={async (groupId, payload) => {
                     await apiRequest('/api/sessions', {
@@ -2355,6 +2427,7 @@ export default function App() {
                   onAddPinnedResource={handleAddPinnedResource}
                   onSendGroupChat={handleSendGroupChat}
                   onJoinSession={handleJoinOrRequestSession}
+                  onEnterLiveRoom={handleEnterLiveRoom}
                   onSelectPeer={handleSelectPeer}
                   onReportGroup={(group) =>
                     setModerationRequest({
@@ -2369,28 +2442,30 @@ export default function App() {
             )}
 
             {workspaceTab === 'explore' && (
-              <ExploreSessions
-                currentUserId={user.id}
-                sessions={workspace.sessions}
-                recordings={workspace.recordings}
-                joinedSessionIds={workspace.joinedSessionIds}
-                requestedSessionIds={workspace.requestedSessionIds}
-                onJoinOrRequest={handleJoinOrRequestSession}
-                onEnterLiveRoom={handleEnterLiveRoom}
-                onReportSession={(session) =>
-                  setModerationRequest({
-                    action: 'report-session',
-                    targetId: session.id,
-                    targetLabel: session.title,
-                    targetType: 'session',
-                  })
-                }
-                onSelectPeer={handleSelectPeer}
-                onHostNewSession={() => {
-                  setWorkspaceTab('host');
-                  window.scrollTo({ top: 0 });
-                }}
-              />
+              <Suspense fallback={<WorkspacePanelFallback />}>
+                <ExploreSessions
+                  currentUserId={user.id}
+                  sessions={workspace.sessions.filter((s) => !s.groupId)}
+                  recordings={workspace.recordings}
+                  joinedSessionIds={workspace.joinedSessionIds}
+                  requestedSessionIds={workspace.requestedSessionIds}
+                  onJoinOrRequest={handleJoinOrRequestSession}
+                  onEnterLiveRoom={handleEnterLiveRoom}
+                  onReportSession={(session) =>
+                    setModerationRequest({
+                      action: 'report-session',
+                      targetId: session.id,
+                      targetLabel: session.title,
+                      targetType: 'session',
+                    })
+                  }
+                  onSelectPeer={handleSelectPeer}
+                  onHostNewSession={() => {
+                    setWorkspaceTab('host');
+                    window.scrollTo({ top: 0 });
+                  }}
+                />
+              </Suspense>
             )}
 
             {workspaceTab === 'masterclasses' && (
@@ -2442,18 +2517,20 @@ export default function App() {
             )}
 
             {workspaceTab === 'host' && (
-              <HostSessionForm
-                user={user}
-                onPublishSession={handlePublishSession}
-                onGoExplore={() => {
-                  setWorkspaceTab('explore');
-                  window.scrollTo({ top: 0 });
-                }}
-                onGoDashboard={() => {
-                  setWorkspaceTab('dashboard');
-                  window.scrollTo({ top: 0 });
-                }}
-              />
+              <Suspense fallback={<WorkspacePanelFallback />}>
+                <HostSessionForm
+                  user={user}
+                  onPublishSession={handlePublishSession}
+                  onGoExplore={() => {
+                    setWorkspaceTab('explore');
+                    window.scrollTo({ top: 0 });
+                  }}
+                  onGoDashboard={() => {
+                    setWorkspaceTab('dashboard');
+                    window.scrollTo({ top: 0 });
+                  }}
+                />
+              </Suspense>
             )}
 
             {workspaceTab === 'community' && (
@@ -2558,65 +2635,68 @@ export default function App() {
             )}
 
             {workspaceTab === 'my-profile' && (
-              <PeerProfileView
-                peer={user}
-                isOwnProfile
-                reputationScore={myMetrics.score}
-                earnedBadges={myMetrics.badges}
-                followersCount={myMetrics.followersCount}
-                reviews={myMetrics.peerReviews}
-                hostedSessions={workspace.sessions.filter(
-                  (s) => s.hostPeerId === user.id
-                )}
-                projects={workspace.projects.filter(
-                  (p) => p.creatorPeerId === user.id
-                )}
-                isFollowing={false}
-                isConnected={false}
-                joinedSessionIds={workspace.joinedSessionIds}
-                requestedSessionIds={workspace.requestedSessionIds}
-                onEditOwnProfile={() => {
-                  setView('profile-edit');
-                  window.scrollTo({ top: 0 });
-                }}
-                onUpdateCertificates={async (nextCertificates: PeerCertificate[]) => {
-                  await apiRequest('/api/profile', {
-                    method: 'PUT',
-                    body: { certificates: nextCertificates },
-                  });
-                  await refreshWorkspace();
-                  showToast('Certificates updated on your profile.');
-                }}
-                onOpenAccountSettings={() => setAccountSettingsOpen(true)}
-                onOpenProjects={() => {
-                  setProjectsInitialTab('featured');
-                  setWorkspaceTab('projects');
-                  window.scrollTo({ top: 0 });
-                }}
-                onHostSession={() => {
-                  setWorkspaceTab('host');
-                  window.scrollTo({ top: 0 });
-                }}
-                onToggleFollow={() => {}}
-                onToggleConnect={() => {}}
-                onJoinOrRequestSession={handleJoinOrRequestSession}
-                onEnterLiveRoom={handleEnterLiveRoom}
-              />
+              <Suspense fallback={<WorkspacePanelFallback />}>
+                <PeerProfileView
+                  peer={user}
+                  isOwnProfile
+                  reputationScore={myMetrics.score}
+                  earnedBadges={myMetrics.badges}
+                  followersCount={myMetrics.followersCount}
+                  reviews={myMetrics.peerReviews}
+                  hostedSessions={workspace.sessions.filter(
+                    (s) => !s.groupId && s.hostPeerId === user.id
+                  )}
+                  projects={workspace.projects.filter(
+                    (p) => p.creatorPeerId === user.id
+                  )}
+                  isFollowing={false}
+                  isConnected={false}
+                  joinedSessionIds={workspace.joinedSessionIds}
+                  requestedSessionIds={workspace.requestedSessionIds}
+                  onEditOwnProfile={() => {
+                    setView('profile-edit');
+                    window.scrollTo({ top: 0 });
+                  }}
+                  onUpdateCertificates={async (nextCertificates: PeerCertificate[]) => {
+                    await apiRequest('/api/profile', {
+                      method: 'PUT',
+                      body: { certificates: nextCertificates },
+                    });
+                    await refreshWorkspace();
+                    showToast('Certificates updated on your profile.');
+                  }}
+                  onOpenAccountSettings={() => setAccountSettingsOpen(true)}
+                  onOpenProjects={() => {
+                    setProjectsInitialTab('featured');
+                    setWorkspaceTab('projects');
+                    window.scrollTo({ top: 0 });
+                  }}
+                  onHostSession={() => {
+                    setWorkspaceTab('host');
+                    window.scrollTo({ top: 0 });
+                  }}
+                  onToggleFollow={() => {}}
+                  onToggleConnect={() => {}}
+                  onJoinOrRequestSession={handleJoinOrRequestSession}
+                  onEnterLiveRoom={handleEnterLiveRoom}
+                />
+              </Suspense>
             )}
 
             {workspaceTab === 'peer-profile' &&
               selectedPeer &&
               selectedPeerMetrics && (
-                <PeerProfileView
-                  peer={selectedPeer}
-                  isOwnProfile={false}
-                  reputationScore={selectedPeerMetrics.score}
-                  earnedBadges={selectedPeerMetrics.badges}
-                  followersCount={selectedPeerMetrics.followersCount}
-                  reviews={selectedPeerMetrics.peerReviews}
-                  hostedSessions={workspace.sessions.filter(
-                    (s) => s.hostPeerId === selectedPeer.id
-                  )}
+                <Suspense fallback={<WorkspacePanelFallback />}>
+                  <PeerProfileView
+                    peer={selectedPeer}
+                    isOwnProfile={false}
+                    reputationScore={selectedPeerMetrics.score}
+                    earnedBadges={selectedPeerMetrics.badges}
+                    followersCount={selectedPeerMetrics.followersCount}
+                    reviews={selectedPeerMetrics.peerReviews}
+                    hostedSessions={workspace.sessions.filter(
+                      (s) => !s.groupId && s.hostPeerId === selectedPeer.id
+                    )}
                   projects={workspace.projects.filter(
                     (p) => p.creatorPeerId === selectedPeer.id
                   )}
@@ -2678,6 +2758,7 @@ export default function App() {
                     })
                   }
                 />
+                </Suspense>
               )}
 
             {workspaceTab === 'admin' && user.role === 'admin' && (
@@ -2745,43 +2826,51 @@ export default function App() {
             )}
           </AppWorkspace>
 
-          <NotificationsDrawer
-            isOpen={notificationsOpen}
-            notifications={workspace.richNotifications}
-            onClose={() => setNotificationsOpen(false)}
-            onMarkRead={handleMarkSingleNotificationRead}
-            onMarkAllRead={handleMarkAllNotificationsRead}
-            onOpenNotification={handleOpenNotification}
-            onOpenPreferences={() => {
-              setNotificationsOpen(false);
-              setAccountSettingsOpen(true);
-            }}
-          />
+          <Suspense fallback={null}>
+            {notificationsOpen && (
+              <NotificationsDrawer
+                isOpen={notificationsOpen}
+                notifications={workspace.richNotifications}
+                onClose={() => setNotificationsOpen(false)}
+                onMarkRead={handleMarkSingleNotificationRead}
+                onMarkAllRead={handleMarkAllNotificationsRead}
+                onOpenNotification={handleOpenNotification}
+                onOpenPreferences={() => {
+                  setNotificationsOpen(false);
+                  setAccountSettingsOpen(true);
+                }}
+              />
+            )}
 
-          <AccountSettingsModal
-            isOpen={accountSettingsOpen}
-            email={user.email}
-            emailVerified={user.emailVerified}
-            privacySettings={user.privacySettings}
-            onClose={() => setAccountSettingsOpen(false)}
-            onUpdatePrivacy={async (next) => {
-              await apiRequest('/api/profile', {
-                method: 'PUT',
-                body: { privacySettings: next },
-              });
-              await refreshWorkspace();
-            }}
-            onEmailVerified={() => {
-              refreshWorkspace();
-            }}
-            onDeleteAccount={handleDeleteAccount}
-          />
+            {accountSettingsOpen && (
+              <AccountSettingsModal
+                isOpen={accountSettingsOpen}
+                email={user.email}
+                emailVerified={user.emailVerified}
+                privacySettings={user.privacySettings}
+                onClose={() => setAccountSettingsOpen(false)}
+                onUpdatePrivacy={async (next) => {
+                  await apiRequest('/api/profile', {
+                    method: 'PUT',
+                    body: { privacySettings: next },
+                  });
+                  await refreshWorkspace();
+                }}
+                onEmailVerified={() => {
+                  refreshWorkspace();
+                }}
+                onDeleteAccount={handleDeleteAccount}
+              />
+            )}
 
-          <ModerationDialog
-            request={moderationRequest}
-            onClose={() => setModerationRequest(null)}
-            onConfirm={handleConfirmModeration}
-          />
+            {moderationRequest && (
+              <ModerationDialog
+                request={moderationRequest}
+                onClose={() => setModerationRequest(null)}
+                onConfirm={handleConfirmModeration}
+              />
+            )}
+          </Suspense>
         </>
       )}
 

@@ -299,20 +299,8 @@ export function LiveVideoRoom({
           type: result.mimeType || 'video/webm',
         });
         const uploaded = await uploadMediaFile(file, 'recording');
-        await apiRequest('/api/recordings', {
-          method: 'POST',
-          body: {
-            roomId: config.roomId,
-            sessionTitle: config.title,
-            topic: config.topic,
-            fileUrl: uploaded.url,
-            mimeType: uploaded.mimeType || result.mimeType || 'video/webm',
-            durationSeconds: result.durationSeconds,
-            sizeBytes: uploaded.sizeBytes || file.size,
-          },
-        });
         if (config.groupId) {
-          void apiRequest(
+          await apiRequest(
             `/api/groups/${encodeURIComponent(config.groupId)}/recordings`,
             {
               method: 'POST',
@@ -323,7 +311,20 @@ export function LiveVideoRoom({
                 durationSeconds: result.durationSeconds,
               },
             }
-          ).catch(() => undefined);
+          );
+        } else {
+          await apiRequest('/api/recordings', {
+            method: 'POST',
+            body: {
+              roomId: config.roomId,
+              sessionTitle: config.title,
+              topic: config.topic,
+              fileUrl: uploaded.url,
+              mimeType: uploaded.mimeType || result.mimeType || 'video/webm',
+              durationSeconds: result.durationSeconds,
+              sizeBytes: uploaded.sizeBytes || file.size,
+            },
+          });
         }
         recordingSavedRef.current = true;
         return { saved: true };
@@ -398,7 +399,11 @@ export function LiveVideoRoom({
       const result = await activeRecorder.stop();
       const res = await uploadAndSaveRecording(result);
       if (res.saved) {
-        setHostNotice('Recording stopped and saved to Session Recordings.');
+        setHostNotice(
+          config.groupId
+            ? 'Recording stopped and saved inside Group Recordings.'
+            : 'Recording stopped and saved to Session Recordings.'
+        );
       } else if (res.error) {
         setHostNotice(`Could not save recording: ${res.error}`);
       } else {

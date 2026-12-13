@@ -56,7 +56,7 @@ const pool = new Pool({
   password: process.env.SQL_PASSWORD || '',
   database: process.env.SQL_DB_NAME || 'postgres',
   ssl: sslConfig,
-  max: Number(process.env.SQL_POOL_MAX) || 4,
+  max: Number(process.env.SQL_POOL_MAX) || 10,
   idleTimeoutMillis: 15000,
   connectionTimeoutMillis: 10000,
 });

@@ -13,15 +13,27 @@ import {
   Plus,
   Search,
   Send,
+  Share2,
   Shield,
   Sparkles,
   UserMinus,
   Users,
+  Video,
   X,
 } from 'lucide-react';
 import { apiRequest } from '../services/apiClient';
 import type { ProjectVerificationReport } from '../server/adaptionVerify';
-import type { PeerSession, PeerUserProfile } from '../utils/phase2';
+import type { LiveRoomConfig } from '../services/videoProvider';
+import type {
+  PeerSession,
+  PeerUserProfile,
+  SessionRecordingRecord,
+} from '../utils/phase2';
+import {
+  buildMeetingInviteUrl,
+  copyTextToClipboard,
+} from '../utils/shareMeeting';
+import { SessionRecordingsSection } from './SessionRecordingsSection';
 import {
   ASSET_PROJECT_DESIGN,
   filterGroups,
@@ -40,6 +52,8 @@ interface GroupsViewProps {
   groups: readonly CommunityGroup[];
   sessions: readonly PeerSession[];
   projects?: readonly PeerProject[];
+  joinedSessionIds?: readonly string[];
+  requestedSessionIds?: readonly string[];
   initialCreateOpen?: boolean;
   onCreateGroup: (payload: {
     name: string;
@@ -60,7 +74,8 @@ interface GroupsViewProps {
   onCreateGroupPost: (groupId: string, body: string, pinned?: boolean) => Promise<void>;
   onAddPinnedResource: (groupId: string, title: string, url: string) => Promise<void>;
   onSendGroupChat: (groupId: string, body: string) => Promise<void>;
-  onJoinSession: (session: PeerSession) => void;
+  onJoinSession: (session: PeerSession) => Promise<boolean> | void;
+  onEnterLiveRoom?: (room: LiveRoomConfig) => void;
   onSelectPeer: (peerId: string) => void;
   onReportGroup: (group: CommunityGroup) => void;
   onToggleGroupAdmin?: (
@@ -106,6 +121,8 @@ export function GroupsView({
   groups,
   sessions,
   projects = [],
+  joinedSessionIds = [],
+  requestedSessionIds = [],
   initialCreateOpen = false,
   onCreateGroup,
   onJoinGroup,
@@ -116,6 +133,7 @@ export function GroupsView({
   onAddPinnedResource,
   onSendGroupChat,
   onJoinSession,
+  onEnterLiveRoom,
   onSelectPeer,
   onReportGroup,
   onToggleGroupAdmin,
@@ -143,6 +161,9 @@ export function GroupsView({
   const [sessTime, setSessTime] = useState('18:00');
   const [sessMax, setSessMax] = useState(100);
   const [sessAccess, setSessAccess] = useState<'Public' | 'Approval-based'>('Public');
+  const [sessError, setSessError] = useState<string | null>(null);
+  const [copiedSessionId, setCopiedSessionId] = useState<string | null>(null);
+  const [joiningSessionId, setJoiningSessionId] = useState<string | null>(null);
 
   const [uploadProjOpen, setUploadProjOpen] = useState(false);
   const [projTitle, setProjTitle] = useState('');
@@ -234,14 +255,46 @@ export function GroupsView({
           m.userId === currentUser.id &&
           (m.role === 'host' || m.role === 'admin')
       );
-    const relatedSessions = sessions.filter((s) => {
-      if (s.groupId) return s.groupId === activeGroup.id;
-      const hay = `${activeGroup.name} ${activeGroup.description} ${activeGroup.category}`.toLowerCase();
-      return (
-        hay.includes(s.topic.toLowerCase()) ||
-        s.hostPeerId === activeGroup.creatorPeerId
-      );
-    });
+    const relatedSessions = sessions.filter((s) => s.groupId === activeGroup.id);
+    const groupRecordings: SessionRecordingRecord[] = (activeGroup.recordings ?? []).map((r) => ({
+      id: r.id,
+      roomId: r.sessionId || activeGroup.id,
+      sessionTitle: r.title,
+      topic: activeGroup.name,
+      hostPeerId: r.hostUserId,
+      hostName: r.hostName,
+      fileUrl: r.recordingUrl,
+      mimeType: 'video/webm',
+      durationSeconds: r.durationSeconds,
+      sizeBytes: 0,
+      createdAtLabel: r.createdAt,
+    }));
+
+    const handleShareGroupSession = async (sessionId: string) => {
+      const ok = await copyTextToClipboard(buildMeetingInviteUrl(sessionId));
+      if (ok) {
+        setCopiedSessionId(sessionId);
+        window.setTimeout(() => {
+          setCopiedSessionId((prev) => (prev === sessionId ? null : prev));
+        }, 2000);
+      }
+    };
+
+    const launchGroupSessionRoom = (session: PeerSession) => {
+      if (!onEnterLiveRoom) return;
+      onEnterLiveRoom({
+        roomId: session.id,
+        title: session.title,
+        kind: 'Public Session',
+        topic: session.topic,
+        hostPeerId: session.hostPeerId,
+        hostName: session.hostName,
+        hostPhotoUrl: session.hostPhotoUrl,
+        isCurrentUserHost: session.hostPeerId === currentUser.id,
+        maxParticipants: session.maxParticipants,
+        groupId: activeGroup.id,
+      });
+    };
 
     const handlePostSubmit = async (e: FormEvent) => {
       e.preventDefault();
@@ -673,7 +726,10 @@ export function GroupsView({
               <div className="flex justify-end">
                 <button
                   type="button"
-                  onClick={() => setHostSessionOpen((v) => !v)}
+                  onClick={() => {
+                    setSessError(null);
+                    setHostSessionOpen((v) => !v);
+                  }}
                   className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#00D9FF] px-4 text-xs font-semibold text-[#020617] hover:bg-[#3CE3FF] cursor-pointer"
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -686,7 +742,19 @@ export function GroupsView({
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
-                  if (!sessTitle.trim() || !sessTopic.trim() || !sessDesc.trim()) return;
+                  setSessError(null);
+                  if (sessTitle.trim().length < 4) {
+                    setSessError('Enter a session title of at least 4 characters.');
+                    return;
+                  }
+                  if (sessTopic.trim().length < 2) {
+                    setSessError('Enter a session topic (at least 2 characters).');
+                    return;
+                  }
+                  if (sessDesc.trim().length < 15) {
+                    setSessError('Describe what peers will learn (at least 15 characters).');
+                    return;
+                  }
                   setBusyAction(true);
                   try {
                     await onHostCommunitySession(activeGroup.id, {
@@ -703,6 +771,10 @@ export function GroupsView({
                     setSessTopic('');
                     setSessDesc('');
                     setHostSessionOpen(false);
+                  } catch (err) {
+                    setSessError(
+                      err instanceof Error ? err.message : 'Unable to publish group session.'
+                    );
                   } finally {
                     setBusyAction(false);
                   }
@@ -710,8 +782,13 @@ export function GroupsView({
                 className="rounded-2xl border border-[#00D9FF]/30 bg-[#071022]/90 p-5 space-y-3"
               >
                 <h3 className="text-xs font-semibold text-white">
-                  Host a session in {activeGroup.name} (earns Leadership &amp; Teaching credits)
+                  Host a session in {activeGroup.name} (stays inside this group only)
                 </h3>
+                {sessError && (
+                  <p role="alert" className="text-xs text-rose-300">
+                    {sessError}
+                  </p>
+                )}
                 <div className="grid gap-3 sm:grid-cols-2">
                   <input
                     type="text"
@@ -774,7 +851,7 @@ export function GroupsView({
                     }
                     className="min-h-[36px] rounded-xl border border-white/15 bg-[#040B1A] px-3 text-xs text-white"
                   >
-                    <option value="Public">Open to community</option>
+                    <option value="Public">Open to group members</option>
                     <option value="Approval-based">Approval-based</option>
                   </select>
                   <button
@@ -791,44 +868,138 @@ export function GroupsView({
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {relatedSessions.length === 0 ? (
                 <div className="col-span-full rounded-2xl border border-dashed border-white/12 p-8 text-center text-xs text-[#94A3B8]">
-                  No upcoming sessions tagged for this group yet.
+                  No upcoming sessions hosted in this group yet.
                 </div>
               ) : (
-                relatedSessions.map((session) => (
-                  <article
-                    key={session.id}
-                    className="flex flex-col justify-between rounded-2xl border border-white/10 bg-[#071022]/85 p-5"
-                  >
-                    <div>
-                      <p className="font-mono-num text-[11px] text-[#7DD3FC]">
-                        {session.dateLabel} · {session.time} · {session.mode}
-                      </p>
-                      <h3 className="mt-1 font-display text-base font-bold text-white">
-                        {session.title}
-                      </h3>
-                      <p className="mt-1 text-xs text-[#94A3B8]">
-                        hosted by {session.hostName} · {session.participantsCount}/
-                        {session.maxParticipants} peers
-                      </p>
-                    </div>
-                    <div className="mt-4 flex justify-end">
-                      <button
-                        type="button"
-                        onClick={() => onJoinSession(session)}
-                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#00D9FF] px-4 text-xs font-semibold text-[#020617] hover:bg-[#3CE3FF] cursor-pointer"
-                      >
-                        <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>
-                          {session.accessType === 'Approval-based'
-                            ? 'Request seat'
-                            : 'Join session'}
-                        </span>
-                      </button>
-                    </div>
-                  </article>
-                ))
+                relatedSessions.map((session) => {
+                  const isHosting = session.hostPeerId === currentUser.id;
+                  const isJoined = joinedSessionIds.includes(session.id);
+                  const isRequested = requestedSessionIds.includes(session.id);
+                  const isJoining = joiningSessionId === session.id;
+                  return (
+                    <article
+                      key={session.id}
+                      className="flex flex-col justify-between rounded-2xl border border-white/10 bg-[#071022]/85 p-5"
+                    >
+                      <div>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            {session.isLiveNow && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-[#00D9FF]/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#00D9FF]">
+                                <span className="h-1.5 w-1.5 rounded-full bg-[#00D9FF]" />
+                                Live
+                              </span>
+                            )}
+                            <span className="font-mono-num text-[11px] text-[#7DD3FC]">
+                              {session.topic}
+                            </span>
+                          </div>
+                          {(isHosting || isJoined) && (
+                            <span className="rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-200">
+                              {isHosting ? 'Hosting' : 'Joined'}
+                            </span>
+                          )}
+                        </div>
+                        <h3 className="mt-2 font-display text-base font-bold text-white">
+                          {session.title}
+                        </h3>
+                        <p className="mt-1 line-clamp-2 text-xs text-[#CBD5E1]">
+                          {session.description}
+                        </p>
+                        <p className="mt-2 font-mono-num text-[11px] text-[#94A3B8]">
+                          {session.dateLabel} · {session.time} · {session.mode} ·{' '}
+                          {session.participantsCount}/{session.maxParticipants} peers
+                        </p>
+                        <p className="mt-0.5 text-xs text-[#94A3B8]">
+                          hosted by {session.hostName}
+                        </p>
+                      </div>
+                      <div className="mt-4 flex items-center justify-end gap-2">
+                        {!isMember && !isHosting ? (
+                          <button
+                            type="button"
+                            onClick={() => void onJoinGroup(activeGroup.id)}
+                            className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#00D9FF]/45 bg-[#00D9FF]/12 px-4 text-xs font-semibold text-white hover:bg-[#00D9FF] hover:text-[#020617] cursor-pointer"
+                          >
+                            <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Join group to enter</span>
+                          </button>
+                        ) : isHosting || isJoined ? (
+                          <button
+                            type="button"
+                            onClick={() => launchGroupSessionRoom(session)}
+                            className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#00D9FF] px-4 text-xs font-semibold text-[#020617] hover:bg-[#3CE3FF] cursor-pointer"
+                          >
+                            <Video className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Enter live room</span>
+                          </button>
+                        ) : isRequested ? (
+                          <button
+                            type="button"
+                            onClick={() => void onJoinSession(session)}
+                            className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-500/15 px-4 text-xs font-semibold text-amber-200 hover:bg-amber-500/20 cursor-pointer"
+                          >
+                            <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Requested</span>
+                          </button>
+                        ) : session.accessType === 'Approval-based' ? (
+                          <button
+                            type="button"
+                            onClick={() => void onJoinSession(session)}
+                            className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#00D9FF] px-4 text-xs font-semibold text-[#020617] hover:bg-[#3CE3FF] cursor-pointer"
+                          >
+                            <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Request seat</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={isJoining}
+                            onClick={async () => {
+                              setJoiningSessionId(session.id);
+                              try {
+                                const res = await onJoinSession(session);
+                                if (res !== false) {
+                                  launchGroupSessionRoom(session);
+                                }
+                              } finally {
+                                setJoiningSessionId(null);
+                              }
+                            }}
+                            className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#00D9FF] px-4 text-xs font-semibold text-[#020617] hover:bg-[#3CE3FF] cursor-pointer disabled:opacity-60"
+                          >
+                            <Video className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>{isJoining ? 'Joining…' : 'Join & enter room'}</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => void handleShareGroupSession(session.id)}
+                          aria-label={`Copy invite link for ${session.title}`}
+                          title="Copy meeting invite link"
+                          className="inline-flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/[0.03] text-[#7DD3FC] transition-colors hover:border-[#00D9FF]/50 hover:text-white cursor-pointer"
+                        >
+                          {copiedSessionId === session.id ? (
+                            <Check className="h-4 w-4 text-emerald-300" aria-hidden="true" />
+                          ) : (
+                            <Share2 className="h-4 w-4" aria-hidden="true" />
+                          )}
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })
               )}
             </div>
+
+            {(groupRecordings.length > 0 || isMember) && (
+              <SessionRecordingsSection
+                recordings={groupRecordings}
+                title="Group Session Recordings"
+                subtitle="Recordings from sessions conducted in this group are visible only inside this community."
+                emptyText="No group session recordings yet."
+              />
+            )}
           </div>
         )}
 

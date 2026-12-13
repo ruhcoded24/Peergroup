@@ -167,9 +167,10 @@ export function PeerDashboard({
 
   const upcomingSessions = sessions.filter(
     (s) =>
-      s.hostPeerId === user.id ||
-      joinedSessionIds.includes(s.id) ||
-      requestedSessionIds.includes(s.id)
+      !s.groupId &&
+      (s.hostPeerId === user.id ||
+        joinedSessionIds.includes(s.id) ||
+        requestedSessionIds.includes(s.id))
   );
 
   const activeMasterclassBookings = masterclassBookings.filter(
@@ -187,6 +188,7 @@ export function PeerDashboard({
   const recommendedSessions = [...sessions]
     .filter(
       (s) =>
+        !s.groupId &&
         s.hostPeerId !== user.id &&
         !joinedSessionIds.includes(s.id) &&
         !requestedSessionIds.includes(s.id)
@@ -449,6 +451,7 @@ export function PeerDashboard({
                               hostPhotoUrl: session.hostPhotoUrl,
                               isCurrentUserHost: isHost,
                               maxParticipants: session.maxParticipants,
+                              groupId: session.groupId ?? undefined,
                             })
                           }
                           className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg border border-[#00D9FF]/40 bg-[#00D9FF]/12 px-3.5 text-xs font-semibold text-[#E0F2FE] transition-colors hover:bg-[#00D9FF] hover:text-[#030712] cursor-pointer"

@@ -215,7 +215,17 @@ export async function buildWorkspaceBootstrap(
     allCommunityRecordings,
     communityMetaEvents,
   ] = await Promise.all([
-    db.select().from(users),
+    db
+      .select({
+        id: users.id,
+        email: users.email,
+        role: users.role,
+        status: users.status,
+        emailVerified: users.emailVerified,
+        planTier: users.planTier,
+        privacySettings: users.privacySettings,
+      })
+      .from(users),
     db.select().from(peerProfiles),
     db.select().from(skills),
     db.select().from(badges),
@@ -235,12 +245,35 @@ export async function buildWorkspaceBootstrap(
         )
       )
       .orderBy(desc(bookings.createdAt)),
-    db.select().from(payments).orderBy(desc(payments.createdAt)),
+    db
+      .select({
+        id: payments.id,
+        itemTitle: payments.itemTitle,
+        itemType: payments.itemType,
+        peerName: payments.peerName,
+        grossUsd: payments.grossUsd,
+        commissionUsd: payments.commissionUsd,
+        netUsd: payments.netUsd,
+        status: payments.status,
+        monthLabel: payments.monthLabel,
+        date: payments.date,
+        receiptNumber: payments.receiptNumber,
+        hostUserId: payments.hostUserId,
+        payerUserId: payments.payerUserId,
+      })
+      .from(payments)
+      .orderBy(desc(payments.createdAt))
+      .limit(300),
     db.select().from(studyRooms).orderBy(desc(studyRooms.createdAt)),
     db.select().from(studyRoomMembers),
-    db.select().from(communityPosts).orderBy(desc(communityPosts.createdAt)),
-    db.select().from(comments).orderBy(comments.createdAt),
-    db.select().from(reviews).orderBy(desc(reviews.createdAt)),
+    db.select().from(communityPosts).orderBy(desc(communityPosts.createdAt)).limit(150),
+    db
+      .select()
+      .from(comments)
+      .orderBy(desc(comments.createdAt))
+      .limit(400)
+      .then((rows) => rows.reverse()),
+    db.select().from(reviews).orderBy(desc(reviews.createdAt)).limit(200),
     db
       .select()
       .from(learningGoals)
@@ -250,7 +283,8 @@ export async function buildWorkspaceBootstrap(
       .select()
       .from(notifications)
       .where(eq(notifications.userId, currentUserId))
-      .orderBy(desc(notifications.createdAt)),
+      .orderBy(desc(notifications.createdAt))
+      .limit(120),
     db
       .select()
       .from(peerRelationships)
@@ -269,34 +303,46 @@ export async function buildWorkspaceBootstrap(
           eq(messages.recipientUserId, currentUserId)
         )
       )
-      .orderBy(messages.createdAt),
+      .orderBy(desc(messages.createdAt))
+      .limit(500)
+      .then((rows) => rows.reverse()),
     db
       .select()
       .from(messages)
       .where(eq(messages.channelType, 'study-room'))
-      .orderBy(messages.createdAt),
+      .orderBy(desc(messages.createdAt))
+      .limit(400)
+      .then((rows) => rows.reverse()),
     db.select().from(projects).orderBy(desc(projects.createdAt)),
-    db.select().from(projectComments).orderBy(projectComments.createdAt),
+    db
+      .select()
+      .from(projectComments)
+      .orderBy(desc(projectComments.createdAt))
+      .limit(400)
+      .then((rows) => rows.reverse()),
     db.select().from(communityGroups).orderBy(desc(communityGroups.createdAt)),
     db.select().from(groupMembers),
-    db.select().from(groupPosts).orderBy(desc(groupPosts.createdAt)),
+    db.select().from(groupPosts).orderBy(desc(groupPosts.createdAt)).limit(250),
     db
       .select()
       .from(messages)
       .where(eq(messages.channelType, 'group'))
-      .orderBy(messages.createdAt),
+      .orderBy(desc(messages.createdAt))
+      .limit(400)
+      .then((rows) => rows.reverse()),
     db
       .select()
       .from(sessionRecordings)
       .orderBy(desc(sessionRecordings.createdAt))
-      .limit(40),
+      .limit(60),
     caps.hasCommunityCreditTable
-      ? db.select().from(communityCreditEvents).orderBy(desc(communityCreditEvents.createdAt))
+      ? db.select().from(communityCreditEvents).orderBy(desc(communityCreditEvents.createdAt)).limit(600)
       : db
           .select()
           .from(analyticsEvents)
           .where(eq(analyticsEvents.eventName, 'community_credit'))
           .orderBy(desc(analyticsEvents.createdAt))
+          .limit(600)
           .then((rows) =>
             rows.map((r) => {
               const m = r.metadata as Record<string, unknown>;
@@ -315,12 +361,13 @@ export async function buildWorkspaceBootstrap(
             })
           ),
     caps.hasCommunityRecordingsTable
-      ? db.select().from(communityRecordings).orderBy(desc(communityRecordings.createdAt))
+      ? db.select().from(communityRecordings).orderBy(desc(communityRecordings.createdAt)).limit(300)
       : db
           .select()
           .from(analyticsEvents)
           .where(eq(analyticsEvents.eventName, 'community_recording'))
           .orderBy(desc(analyticsEvents.createdAt))
+          .limit(300)
           .then((rows) =>
             rows.map((r) => {
               const m = r.metadata as Record<string, unknown>;
@@ -343,7 +390,8 @@ export async function buildWorkspaceBootstrap(
       .select()
       .from(analyticsEvents)
       .where(eq(analyticsEvents.category, 'community_meta'))
-      .orderBy(desc(analyticsEvents.createdAt)),
+      .orderBy(desc(analyticsEvents.createdAt))
+      .limit(1500),
   ]);
 
   // Resolve community group links, group kinds, & AI verification reports from community_meta
@@ -499,8 +547,35 @@ export async function buildWorkspaceBootstrap(
     .map((u) => toPeerProfile(u.id))
     .filter((p): p is PeerUserProfile => Boolean(p));
 
+  const isAdmin = currentUserRow.role === 'admin';
+  const groupById = new Map(allCommunityGroups.map((g) => [g.id, g]));
+  const memberGroupIds = new Set(
+    allGroupMembers
+      .filter((m) => m.userId === currentUserId && m.status === 'member')
+      .map((m) => m.groupId)
+  );
+  for (const grp of allCommunityGroups) {
+    if (grp.creatorUserId === currentUserId) {
+      memberGroupIds.add(grp.id);
+    }
+  }
+  const communityRecordingSessionIds = new Set(
+    allCommunityRecordings
+      .map((r) => r.sessionId)
+      .filter((sid): sid is string => Boolean(sid))
+  );
+
   const hydratedSessions: PeerSession[] = allSessions
     .filter((s) => s.status !== 'ended')
+    .filter((s) => {
+      const sessionGroupId = metaGroupMap.get(s.id);
+      if (!sessionGroupId) return true;
+      if (isAdmin || s.hostUserId === currentUserId || memberGroupIds.has(sessionGroupId)) {
+        return true;
+      }
+      const grp = groupById.get(sessionGroupId);
+      return grp?.accessType !== 'Private';
+    })
     .map((s) => {
       const host = profileMap.get(s.hostUserId);
       return {
@@ -556,7 +631,6 @@ export async function buildWorkspaceBootstrap(
       };
     });
 
-  const isAdmin = currentUserRow.role === 'admin';
   const hydratedMasterclasses = allMasterclasses
     .filter((mc) => isAdmin || mc.approvalStatus !== 'rejected' || mc.hostUserId === currentUserId)
     .map((mc) => {
@@ -998,6 +1072,10 @@ export async function buildWorkspaceBootstrap(
       metaGroupKindMap.get(grp.id) ??
       resolveGroupKindFromCategory(grp.category);
 
+    const isGroupMember =
+      grp.creatorUserId === currentUserId ||
+      members.some((m) => m.userId === currentUserId);
+
     const isGroupAdmin =
       grp.creatorUserId === currentUserId ||
       members.some(
@@ -1005,6 +1083,50 @@ export async function buildWorkspaceBootstrap(
           m.userId === currentUserId &&
           (m.role === 'host' || m.role === 'admin')
       );
+
+    // Group recordings are scoped strictly to this group and visible only inside the group
+    const seenRecordingUrls = new Set<string>();
+    const scopedGroupRecordings =
+      isAdmin || isGroupMember || grp.accessType === 'Public'
+        ? [
+            ...allCommunityRecordings
+              .filter((r) => r.groupId === grp.id)
+              .map((r) => ({
+                id: r.id,
+                groupId: r.groupId,
+                sessionId: r.sessionId ?? null,
+                hostUserId: r.hostUserId,
+                hostName: profileMap.get(r.hostUserId)?.name ?? 'Peer Host',
+                title: r.title,
+                recordingUrl: r.recordingUrl,
+                durationSeconds: r.durationSeconds,
+                reviewStatus:
+                  (r.reviewStatus as 'pending' | 'approved' | 'flagged') || 'pending',
+                reviewNote: r.reviewNote,
+                createdAt: formatRelativeTime(r.createdAt),
+              })),
+            ...allRecordings
+              .filter((r) => metaGroupMap.get(r.roomId) === grp.id)
+              .map((r) => ({
+                id: r.id,
+                groupId: grp.id,
+                sessionId: r.roomId,
+                hostUserId: r.hostUserId,
+                hostName: r.hostName,
+                title: r.sessionTitle,
+                recordingUrl: r.fileUrl,
+                durationSeconds: r.durationSeconds,
+                reviewStatus: 'pending' as const,
+                reviewNote: '',
+                createdAt: r.createdAt ? formatRelativeTime(r.createdAt) : 'Recent',
+              })),
+          ].filter((rec) => {
+            const dedupeKey = rec.recordingUrl || rec.id;
+            if (seenRecordingUrls.has(dedupeKey)) return false;
+            seenRecordingUrls.add(dedupeKey);
+            return true;
+          })
+        : [];
 
     let adminInsights: CommunityAdminInsights | null = null;
     if (canViewInstituteLeaderboard({ groupKind, isGroupAdmin })) {
@@ -1024,22 +1146,6 @@ export async function buildWorkspaceBootstrap(
         }))
       );
 
-      const recordings = allCommunityRecordings
-        .filter((r) => r.groupId === grp.id)
-        .map((r) => ({
-          id: r.id,
-          groupId: r.groupId,
-          sessionId: r.sessionId ?? null,
-          hostUserId: r.hostUserId,
-          hostName: profileMap.get(r.hostUserId)?.name ?? 'Peer Host',
-          title: r.title,
-          recordingUrl: r.recordingUrl,
-          durationSeconds: r.durationSeconds,
-          reviewStatus: (r.reviewStatus as 'pending' | 'approved' | 'flagged') || 'pending',
-          reviewNote: r.reviewNote,
-          createdAt: formatRelativeTime(r.createdAt),
-        }));
-
       const recentCreditEvents = grpEvents.slice(0, 20).map((e) => ({
         id: e.id,
         userId: e.userId,
@@ -1052,7 +1158,7 @@ export async function buildWorkspaceBootstrap(
 
       adminInsights = {
         rankings,
-        recordings,
+        recordings: scopedGroupRecordings,
         recentCreditEvents,
       };
     }
@@ -1072,6 +1178,7 @@ export async function buildWorkspaceBootstrap(
       pendingRequests,
       posts,
       chat,
+      recordings: scopedGroupRecordings,
       adminInsights,
       createdAt: formatRelativeTime(grp.createdAt),
     };
@@ -1143,19 +1250,25 @@ export async function buildWorkspaceBootstrap(
     reviews: hydratedReviews,
     learningGoals: hydratedGoals,
     completedSessions,
-    recordings: allRecordings.map((row) => ({
-      id: row.id,
-      roomId: row.roomId,
-      sessionTitle: row.sessionTitle,
-      topic: row.topic,
-      hostPeerId: row.hostUserId,
-      hostName: row.hostName,
-      fileUrl: row.fileUrl,
-      mimeType: row.mimeType,
-      durationSeconds: row.durationSeconds,
-      sizeBytes: row.sizeBytes,
-      createdAtLabel: row.createdAt ? row.createdAt.toISOString().slice(0, 10) : 'Recent',
-    })),
+    recordings: allRecordings
+      .filter(
+        (row) =>
+          !metaGroupMap.has(row.roomId) &&
+          !communityRecordingSessionIds.has(row.roomId)
+      )
+      .map((row) => ({
+        id: row.id,
+        roomId: row.roomId,
+        sessionTitle: row.sessionTitle,
+        topic: row.topic,
+        hostPeerId: row.hostUserId,
+        hostName: row.hostName,
+        fileUrl: row.fileUrl,
+        mimeType: row.mimeType,
+        durationSeconds: row.durationSeconds,
+        sizeBytes: row.sizeBytes,
+        createdAtLabel: row.createdAt ? row.createdAt.toISOString().slice(0, 10) : 'Recent',
+      })),
     streakDays: currentProfileRow.streakDays,
     transactions: userTransactions,
     moderationReports,

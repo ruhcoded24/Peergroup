@@ -79,7 +79,11 @@ export function ExploreSessions({
   };
 
   const filteredSessions = useMemo(
-    () => filterSessions(sessions, filters),
+    () =>
+      filterSessions(
+        sessions.filter((s) => !s.groupId),
+        filters
+      ),
     [sessions, filters]
   );
 
@@ -125,6 +129,7 @@ export function ExploreSessions({
       hostPhotoUrl: session.hostPhotoUrl,
       isCurrentUserHost: session.hostPeerId === currentUserId,
       maxParticipants: session.maxParticipants,
+      groupId: session.groupId ?? undefined,
     });
   };
 
