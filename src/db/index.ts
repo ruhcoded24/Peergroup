@@ -31,3 +31,57 @@ pool.on('error', (err) => {
 
 export const db = drizzle(pool, { schema });
 export { pool };
+
+export interface SchemaCapabilities {
+  hasGroupIdColumn: boolean;
+  hasProjectReportColumn: boolean;
+  hasCommunityCreditTable: boolean;
+  hasCommunityRecordingsTable: boolean;
+}
+
+let capabilitiesPromise: Promise<SchemaCapabilities> | null = null;
+
+export function getSchemaCapabilities(): Promise<SchemaCapabilities> {
+  if (!capabilitiesPromise) {
+    capabilitiesPromise = (async () => {
+      try {
+        const res = await pool.query<{ table_name: string; column_name: string }>(
+          `SELECT table_name, column_name
+           FROM information_schema.columns
+           WHERE table_schema = 'public'
+             AND (
+               (table_name = 'sessions' AND column_name = 'group_id')
+               OR (table_name = 'projects' AND column_name = 'ai_verification_report')
+               OR (table_name = 'community_credit_events' AND column_name = 'id')
+               OR (table_name = 'community_recordings' AND column_name = 'id')
+             )`
+        );
+        const rows = res.rows;
+        return {
+          hasGroupIdColumn: rows.some(
+            (r) => r.table_name === 'sessions' && r.column_name === 'group_id'
+          ),
+          hasProjectReportColumn: rows.some(
+            (r) =>
+              r.table_name === 'projects' &&
+              r.column_name === 'ai_verification_report'
+          ),
+          hasCommunityCreditTable: rows.some(
+            (r) => r.table_name === 'community_credit_events'
+          ),
+          hasCommunityRecordingsTable: rows.some(
+            (r) => r.table_name === 'community_recordings'
+          ),
+        };
+      } catch {
+        return {
+          hasGroupIdColumn: false,
+          hasProjectReportColumn: false,
+          hasCommunityCreditTable: false,
+          hasCommunityRecordingsTable: false,
+        };
+      }
+    })();
+  }
+  return capabilitiesPromise;
+}

@@ -35,7 +35,7 @@ import {
 } from '../services/realtimeClient';
 import { PeerAvatar } from './PeerAvatar';
 import { StudyAvatar3D } from './StudyAvatar3D';
-import { apiRequest } from '../services/apiClient';
+import { apiRequest, uploadMediaFile } from '../services/apiClient';
 import { ZegoExpressEngine } from 'zego-express-engine-webrtc';
 import {
   buildZegoMainStreamId,
@@ -186,6 +186,9 @@ export function LiveVideoRoom({
     stream: MediaStream;
   } | null>(null);
 
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recordedChunksRef = useRef<BlobPart[]>([]);
+  const recordingStartedAtRef = useRef<number>(0);
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const screenStreamRef = useRef<MediaStream | null>(null);
@@ -2020,12 +2023,83 @@ export function LiveVideoRoom({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setRecordingPlaceholder((v) => !v)}
+                    onClick={() => {
+                      if (!recordingPlaceholder) {
+                        const stream = screenStreamRef.current ?? localStreamRef.current;
+                        if (!stream) {
+                          setMediaNotice('Enable camera, mic, or screen share to record.');
+                          return;
+                        }
+                        try {
+                          recordedChunksRef.current = [];
+                          const recorder = new MediaRecorder(stream);
+                          recorder.ondataavailable = (ev) => {
+                            if (ev.data.size > 0) recordedChunksRef.current.push(ev.data);
+                          };
+                          recorder.onstop = async () => {
+                            const blob = new Blob(recordedChunksRef.current, {
+                              type: recorder.mimeType || 'video/webm',
+                            });
+                            recordedChunksRef.current = [];
+                            if (blob.size === 0) return;
+                            const durationSeconds = Math.max(
+                              1,
+                              Math.round((Date.now() - recordingStartedAtRef.current) / 1000)
+                            );
+                            try {
+                              const file = new File(
+                                [blob],
+                                `session-${config.roomId}-${Date.now()}.webm`,
+                                { type: blob.type || 'video/webm' }
+                              );
+                              const uploaded = await uploadMediaFile(file, 'resource');
+                              if (config.groupId) {
+                                await apiRequest(
+                                  `/api/groups/${encodeURIComponent(config.groupId)}/recordings`,
+                                  {
+                                    method: 'POST',
+                                    body: {
+                                      title: config.title,
+                                      recordingUrl: uploaded.url,
+                                      sessionId: config.roomId,
+                                      durationSeconds,
+                                    },
+                                  }
+                                );
+                                setMediaNotice(
+                                  'Recording saved and sent to community admins.'
+                                );
+                              } else {
+                                setMediaNotice('Session recording saved.');
+                              }
+                            } catch {
+                              setMediaNotice('Could not upload session recording.');
+                            }
+                          };
+                          recordingStartedAtRef.current = Date.now();
+                          recorder.start(1000);
+                          mediaRecorderRef.current = recorder;
+                          setRecordingPlaceholder(true);
+                          setMediaNotice('Recording started…');
+                        } catch {
+                          setMediaNotice('Browser recording is unavailable for this stream.');
+                        }
+                      } else {
+                        if (
+                          mediaRecorderRef.current &&
+                          mediaRecorderRef.current.state !== 'inactive'
+                        ) {
+                          mediaRecorderRef.current.stop();
+                        }
+                        mediaRecorderRef.current = null;
+                        setRecordingPlaceholder(false);
+                      }
+                    }}
                     className="flex min-h-[40px] items-center justify-between rounded-xl border border-white/12 bg-white/[0.03] px-3 text-xs text-[#E2E8F0] hover:border-[#00D9FF]/50 cursor-pointer"
                   >
                     <span>Session recording</span>
                     <span className="font-semibold text-[#7DD3FC]">
-                      {recordingPlaceholder ? 'Armed (adapter)' : 'Off'}
+                      {recordingPlaceholder ? 'Recording…' : 'Off'}
                     </span>
                   </button>
                   <button

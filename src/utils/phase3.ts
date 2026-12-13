@@ -110,6 +110,7 @@ export interface StudyRoom {
   hostName: string;
   maxParticipants: number;
   accessType: SessionAccessType;
+  groupId?: string | null;
   participants: Array<{ id: string; name: string; photoUrl: string }>;
   pendingRequests: Array<{ id: string; name: string }>;
   chat: StudyRoomMessage[];

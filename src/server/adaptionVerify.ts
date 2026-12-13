@@ -181,7 +181,7 @@ export async function fetchGithubRepoFiles(githubUrl: string): Promise<{
       return ALLOWED_EXTENSIONS.has(getFileExtension(lower));
     })
     .sort((a, b) => scoreFilePriority(b.path!) - scoreFilePriority(a.path!))
-    .slice(0, 16);
+    .slice(0, 8);
 
   if (candidates.length === 0) {
     throw new Error('No readable source files were found in this GitHub repository.');
@@ -197,7 +197,7 @@ export async function fetchGithubRepoFiles(githubUrl: string): Promise<{
       const res = await fetch(rawUrl, { headers: { 'User-Agent': 'PeerGroup-Project-Verifier' } });
       if (!res.ok) return null;
       const text = await res.text();
-      return { path: filePath, content: text.slice(0, 6000) };
+      return { path: filePath, content: text.slice(0, 1600) };
     })
   );
 
@@ -205,7 +205,7 @@ export async function fetchGithubRepoFiles(githubUrl: string): Promise<{
   let totalChars = 0;
   for (const f of fetched) {
     if (!f) continue;
-    if (totalChars + f.content.length > 55_000) break;
+    if (totalChars + f.content.length > 10_000) break;
     files.push(f);
     totalChars += f.content.length;
   }
@@ -247,7 +247,8 @@ function extractTextFromAdaptionResponse(payload: Record<string, unknown>): stri
 }
 
 function parseJsonFromModelText(rawText: string): Record<string, unknown> {
-  const cleaned = rawText
+  const withoutThink = rawText.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  const cleaned = withoutThink
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/\s*```$/i, '')
     .trim();
@@ -256,9 +257,29 @@ function parseJsonFromModelText(rawText: string): Record<string, unknown> {
     return JSON.parse(cleaned) as Record<string, unknown>;
   } catch {
     const start = cleaned.indexOf('{');
-    const end = cleaned.lastIndexOf('}');
-    if (start >= 0 && end > start) {
-      return JSON.parse(cleaned.slice(start, end + 1)) as Record<string, unknown>;
+    if (start >= 0) {
+      const end = cleaned.lastIndexOf('}');
+      if (end > start) {
+        try {
+          return JSON.parse(cleaned.slice(start, end + 1)) as Record<string, unknown>;
+        } catch {
+          // Fall through to truncated-JSON recovery
+        }
+      }
+      // Recover partial JSON if truncated near the end of critical_issues
+      const slice = cleaned.slice(start);
+      const issuesIdx = slice.indexOf('"critical_issues"');
+      if (issuesIdx > 0) {
+        const lastCompleteObj = slice.lastIndexOf('}');
+        if (lastCompleteObj > issuesIdx) {
+          const repaired = `${slice.slice(0, lastCompleteObj + 1)}]}`;
+          try {
+            return JSON.parse(repaired) as Record<string, unknown>;
+          } catch {
+            // Fall through
+          }
+        }
+      }
     }
     throw new Error('Adaption Labs model did not return valid JSON.');
   }
@@ -426,7 +447,7 @@ CATEGORY DEFINITIONS:
 STRICT RULES:
 1. Evidence only: Only cite filenames, symbols, and behaviors you directly observed in the provided files. Never guess or invent unseen files.
 2. Be constructive: Write concise, specific findings a peer developer can immediately act on.
-3. Prioritize impact: Return at most 8 issues, ordered from highest severity to lowest.
+3. Prioritize impact: Return at most 4 issues, ordered from highest severity to lowest. Keep each description and recommendation concise (1 sentence).
 4. Output ONLY valid raw JSON (no markdown \`\`\` fences, no extra text before or after) matching this exact schema:
 {
   "overall_score": <integer 0-100>,
@@ -459,6 +480,8 @@ STRICT RULES:
 
   const isDirectChatEndpoint =
     baseUrl.includes('.modal.run') ||
+    baseUrl.includes('.trycloudflare.com') ||
+    baseUrl.includes('.ngrok') ||
     baseUrl.includes('127.0.0.1') ||
     baseUrl.includes('localhost');
 
@@ -493,7 +516,11 @@ STRICT RULES:
             { role: 'system', content: systemPrompt },
             { role: 'user', content: userPrompt },
           ],
+          max_tokens: 1400,
           temperature: 0.2,
+          ...(isDirectChatEndpoint
+            ? { chat_template_kwargs: { enable_thinking: false } }
+            : {}),
         }),
       });
     } catch (err) {

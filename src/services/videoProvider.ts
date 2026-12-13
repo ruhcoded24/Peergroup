@@ -37,6 +37,7 @@ export interface LiveRoomConfig {
   hostPhotoUrl: string;
   maxParticipants: number;
   isCurrentUserHost: boolean;
+  groupId?: string | null;
 }
 
 export interface VideoRoomConnection {

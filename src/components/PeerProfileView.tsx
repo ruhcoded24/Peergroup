@@ -349,6 +349,42 @@ export function PeerProfileView({
         )}
       </section>
 
+      {/* Community-Scoped Credits (Followers remain universal) */}
+      {(peer.communityCredits?.length ?? 0) > 0 && (
+        <section className="rounded-2xl border border-[#00D9FF]/25 bg-[#071022]/85 p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display text-base font-semibold text-white">
+                Community Contributions
+              </h2>
+              <p className="text-xs text-[#94A3B8]">
+                Verified credits earned inside specific communities (followers remain universal).
+              </p>
+            </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {peer.communityCredits!.map((c) => (
+              <div
+                key={c.groupId}
+                className="rounded-xl border border-white/10 bg-white/[0.03] p-4 space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-semibold text-white">{c.groupName}</p>
+                  <span className="rounded-lg border border-[#00D9FF]/40 bg-[#00D9FF]/10 px-2.5 py-0.5 font-mono-num text-xs font-bold text-[#00D9FF]">
+                    {c.totalPoints} pts
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-3 font-mono-num text-[11px] text-[#94A3B8]">
+                  <span>Leadership: {c.leadership}</span>
+                  <span>Technical: {c.technical}</span>
+                  <span>Teaching: {c.teaching}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Skills, Experience, Availability, Ratings & Badges */}
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <section className="rounded-2xl border border-white/10 bg-[#071022]/85 p-6 space-y-5">

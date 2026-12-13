@@ -14,18 +14,23 @@ import {
   Search,
   Send,
   Shield,
+  Sparkles,
   UserMinus,
   Users,
   X,
 } from 'lucide-react';
+import { apiRequest } from '../services/apiClient';
+import type { ProjectVerificationReport } from '../server/adaptionVerify';
 import type { PeerSession, PeerUserProfile } from '../utils/phase2';
 import {
+  ASSET_PROJECT_DESIGN,
   filterGroups,
   GROUP_CATEGORIES,
   validateGroupForm,
   type CommunityGroup,
   type GroupCategory,
   type GroupFormInput,
+  type PeerProject,
 } from '../utils/matching';
 import { PeerAvatar } from './PeerAvatar';
 
@@ -34,6 +39,7 @@ interface GroupsViewProps {
   userRole: 'peer' | 'admin';
   groups: readonly CommunityGroup[];
   sessions: readonly PeerSession[];
+  projects?: readonly PeerProject[];
   initialCreateOpen?: boolean;
   onCreateGroup: (payload: {
     name: string;
@@ -56,6 +62,41 @@ interface GroupsViewProps {
   onJoinSession: (session: PeerSession) => void;
   onSelectPeer: (peerId: string) => void;
   onReportGroup: (group: CommunityGroup) => void;
+  onToggleGroupAdmin?: (
+    groupId: string,
+    userId: string,
+    role: 'admin' | 'member'
+  ) => Promise<void>;
+  onReviewRecording?: (
+    groupId: string,
+    recordingId: string,
+    reviewStatus: 'approved' | 'flagged',
+    reviewNote?: string
+  ) => Promise<void>;
+  onHostCommunitySession?: (
+    groupId: string,
+    payload: {
+      title: string;
+      topic: string;
+      description: string;
+      date: string;
+      time: string;
+      durationMinutes: number;
+      maxParticipants: number;
+      accessType: 'Public' | 'Approval-based';
+    }
+  ) => Promise<void>;
+  onUploadCommunityProject?: (
+    groupId: string,
+    payload: {
+      title: string;
+      description: string;
+      skillsUsed: string[];
+      githubUrl: string;
+      learningJourney: string;
+      aiVerificationReport?: ProjectVerificationReport | null;
+    }
+  ) => Promise<void>;
 }
 
 export function GroupsView({
@@ -63,6 +104,7 @@ export function GroupsView({
   userRole,
   groups,
   sessions,
+  projects = [],
   initialCreateOpen = false,
   onCreateGroup,
   onJoinGroup,
@@ -75,14 +117,41 @@ export function GroupsView({
   onJoinSession,
   onSelectPeer,
   onReportGroup,
+  onToggleGroupAdmin,
+  onReviewRecording,
+  onHostCommunitySession,
+  onUploadCommunityProject,
 }: GroupsViewProps) {
   const [categoryFilter, setCategoryFilter] = useState<'all' | GroupCategory>('all');
   const [accessFilter, setAccessFilter] = useState<'all' | 'Public' | 'Private'>('all');
   const [query, setQuery] = useState('');
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [groupSubTab, setGroupSubTab] = useState<
-    'feed' | 'chat' | 'resources' | 'sessions' | 'members'
+    'feed' | 'chat' | 'resources' | 'sessions' | 'projects' | 'members' | 'admin-insights'
   >('feed');
+  const [rankingSort, setRankingSort] = useState<
+    'totalPoints' | 'leadership' | 'technical' | 'teaching'
+  >('totalPoints');
+
+  // Community-scoped session & project forms
+  const [hostSessionOpen, setHostSessionOpen] = useState(false);
+  const [sessTitle, setSessTitle] = useState('');
+  const [sessTopic, setSessTopic] = useState('');
+  const [sessDesc, setSessDesc] = useState('');
+  const [sessDate, setSessDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [sessTime, setSessTime] = useState('18:00');
+  const [sessMax, setSessMax] = useState(100);
+  const [sessAccess, setSessAccess] = useState<'Public' | 'Approval-based'>('Public');
+
+  const [uploadProjOpen, setUploadProjOpen] = useState(false);
+  const [projTitle, setProjTitle] = useState('');
+  const [projDesc, setProjDesc] = useState('');
+  const [projSkills, setProjSkills] = useState('');
+  const [projGithub, setProjGithub] = useState('');
+  const [projJourney, setProjJourney] = useState('');
+  const [projReport, setProjReport] = useState<ProjectVerificationReport | null>(null);
+  const [verifyingProj, setVerifyingProj] = useState(false);
+  const [projError, setProjError] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(initialCreateOpen);
 
   // Create group form
@@ -154,8 +223,15 @@ export function GroupsView({
       (m) => m.userId === currentUser.id
     );
     const canModerate =
-      activeGroup.creatorPeerId === currentUser.id || userRole === 'admin';
+      activeGroup.creatorPeerId === currentUser.id ||
+      userRole === 'admin' ||
+      activeGroup.members.some(
+        (m) =>
+          m.userId === currentUser.id &&
+          (m.role === 'host' || m.role === 'admin')
+      );
     const relatedSessions = sessions.filter((s) => {
+      if (s.groupId) return s.groupId === activeGroup.id;
       const hay = `${activeGroup.name} ${activeGroup.description} ${activeGroup.category}`.toLowerCase();
       return (
         hay.includes(s.topic.toLowerCase()) ||
@@ -235,6 +311,26 @@ export function GroupsView({
               <p className="font-mono-num text-xs text-[#94A3B8]">
                 {activeGroup.members.length} members · hosted by {activeGroup.creatorName}
               </p>
+              {isMember && (
+                <div className="mt-2 inline-flex flex-wrap items-center gap-2 rounded-xl border border-[#00D9FF]/30 bg-[#00D9FF]/10 px-3 py-1.5 text-[11px] text-[#7DD3FC]">
+                  {(() => {
+                    const myCredit = currentUser.communityCredits?.find(
+                      (c) => c.groupId === activeGroup.id
+                    );
+                    return (
+                      <>
+                        <span className="font-semibold text-white">
+                          Your points here: {myCredit?.totalPoints ?? 0} pts
+                        </span>
+                        <span className="font-mono-num text-[#94A3B8]">
+                          · Leadership {myCredit?.leadership ?? 0} · Technical{' '}
+                          {myCredit?.technical ?? 0} · Teaching {myCredit?.teaching ?? 0}
+                        </span>
+                      </>
+                    );
+                  })()}
+                </div>
+              )}
             </div>
 
             <div className="flex shrink-0 flex-wrap items-center gap-2.5">
@@ -290,6 +386,10 @@ export function GroupsView({
               },
               { id: 'sessions', label: `Group sessions (${relatedSessions.length})` },
               {
+                id: 'projects',
+                label: `Projects (${projects.filter((p) => p.groupId === activeGroup.id).length})`,
+              },
+              {
                 id: 'members',
                 label: `Members (${activeGroup.members.length})${
                   canModerate && activeGroup.pendingRequests.length > 0
@@ -297,6 +397,14 @@ export function GroupsView({
                     : ''
                 }`,
               },
+              ...(canModerate && activeGroup.adminInsights
+                ? ([
+                    {
+                      id: 'admin-insights',
+                      label: `Admin Insights (${activeGroup.adminInsights.rankings.length})`,
+                    },
+                  ] as const)
+                : ([] as const)),
             ] as const
           ).map((t) => (
             <button
@@ -543,46 +651,375 @@ export function GroupsView({
 
         {/* SUB-TAB: GROUP SESSIONS */}
         {groupSubTab === 'sessions' && (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {relatedSessions.length === 0 ? (
-              <div className="col-span-full rounded-2xl border border-dashed border-white/12 p-8 text-center text-xs text-[#94A3B8]">
-                No upcoming sessions tagged for this group yet.
-              </div>
-            ) : (
-              relatedSessions.map((session) => (
-                <article
-                  key={session.id}
-                  className="flex flex-col justify-between rounded-2xl border border-white/10 bg-[#071022]/85 p-5"
+          <div className="space-y-4">
+            {isMember && onHostCommunitySession && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setHostSessionOpen((v) => !v)}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#00D9FF] px-4 text-xs font-semibold text-[#020617] hover:bg-[#3CE3FF] cursor-pointer"
                 >
-                  <div>
-                    <p className="font-mono-num text-[11px] text-[#7DD3FC]">
-                      {session.dateLabel} · {session.time} · {session.mode}
-                    </p>
-                    <h3 className="mt-1 font-display text-base font-bold text-white">
-                      {session.title}
-                    </h3>
-                    <p className="mt-1 text-xs text-[#94A3B8]">
-                      hosted by {session.hostName} · {session.participantsCount}/
-                      {session.maxParticipants} peers
-                    </p>
-                  </div>
-                  <div className="mt-4 flex justify-end">
-                    <button
-                      type="button"
-                      onClick={() => onJoinSession(session)}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#00D9FF] px-4 text-xs font-semibold text-[#020617] hover:bg-[#3CE3FF] cursor-pointer"
-                    >
-                      <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>
-                        {session.accessType === 'Approval-based'
-                          ? 'Request seat'
-                          : 'Join session'}
-                      </span>
-                    </button>
-                  </div>
-                </article>
-              ))
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{hostSessionOpen ? 'Close form' : 'Host community session'}</span>
+                </button>
+              </div>
             )}
+
+            {hostSessionOpen && isMember && onHostCommunitySession && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!sessTitle.trim() || !sessTopic.trim() || !sessDesc.trim()) return;
+                  setBusyAction(true);
+                  try {
+                    await onHostCommunitySession(activeGroup.id, {
+                      title: sessTitle.trim(),
+                      topic: sessTopic.trim(),
+                      description: sessDesc.trim(),
+                      date: sessDate,
+                      time: sessTime,
+                      durationMinutes: 60,
+                      maxParticipants: sessMax,
+                      accessType: sessAccess,
+                    });
+                    setSessTitle('');
+                    setSessTopic('');
+                    setSessDesc('');
+                    setHostSessionOpen(false);
+                  } finally {
+                    setBusyAction(false);
+                  }
+                }}
+                className="rounded-2xl border border-[#00D9FF]/30 bg-[#071022]/90 p-5 space-y-3"
+              >
+                <h3 className="text-xs font-semibold text-white">
+                  Host a session in {activeGroup.name} (earns Leadership &amp; Teaching credits)
+                </h3>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <input
+                    type="text"
+                    required
+                    minLength={4}
+                    value={sessTitle}
+                    onChange={(e) => setSessTitle(e.target.value)}
+                    placeholder="Session title (e.g. System Design Workshop)"
+                    className="min-h-[40px] rounded-xl border border-white/15 bg-white/[0.04] px-3 text-xs text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none"
+                  />
+                  <input
+                    type="text"
+                    required
+                    minLength={2}
+                    value={sessTopic}
+                    onChange={(e) => setSessTopic(e.target.value)}
+                    placeholder="Topic (e.g. Distributed Systems)"
+                    className="min-h-[40px] rounded-xl border border-white/15 bg-white/[0.04] px-3 text-xs text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none"
+                  />
+                  <input
+                    type="date"
+                    required
+                    value={sessDate}
+                    onChange={(e) => setSessDate(e.target.value)}
+                    className="min-h-[40px] rounded-xl border border-white/15 bg-white/[0.04] px-3 text-xs text-white focus:border-[#00D9FF] focus:outline-none"
+                  />
+                  <div className="flex gap-2">
+                    <input
+                      type="time"
+                      required
+                      value={sessTime}
+                      onChange={(e) => setSessTime(e.target.value)}
+                      className="min-h-[40px] flex-1 rounded-xl border border-white/15 bg-white/[0.04] px-3 text-xs text-white focus:border-[#00D9FF] focus:outline-none"
+                    />
+                    <input
+                      type="number"
+                      min={2}
+                      max={2000}
+                      value={sessMax}
+                      onChange={(e) => setSessMax(Number(e.target.value) || 50)}
+                      title="Max participants (50/100/200/500/1000+ milestones)"
+                      className="min-h-[40px] w-24 rounded-xl border border-white/15 bg-white/[0.04] px-3 text-xs text-white focus:border-[#00D9FF] focus:outline-none"
+                    />
+                  </div>
+                </div>
+                <textarea
+                  rows={2}
+                  required
+                  minLength={15}
+                  value={sessDesc}
+                  onChange={(e) => setSessDesc(e.target.value)}
+                  placeholder="Describe what peers will learn or build in this session (min 15 chars)…"
+                  className="w-full rounded-xl border border-white/15 bg-white/[0.04] p-3 text-xs text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none"
+                />
+                <div className="flex items-center justify-between">
+                  <select
+                    value={sessAccess}
+                    onChange={(e) =>
+                      setSessAccess(e.target.value as 'Public' | 'Approval-based')
+                    }
+                    className="min-h-[36px] rounded-xl border border-white/15 bg-[#040B1A] px-3 text-xs text-white"
+                  >
+                    <option value="Public">Open to community</option>
+                    <option value="Approval-based">Approval-based</option>
+                  </select>
+                  <button
+                    type="submit"
+                    disabled={busyAction}
+                    className="min-h-[38px] rounded-xl bg-[#00D9FF] px-4 text-xs font-semibold text-[#020617] hover:bg-[#3CE3FF] cursor-pointer disabled:opacity-50"
+                  >
+                    {busyAction ? 'Publishing…' : 'Publish session'}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {relatedSessions.length === 0 ? (
+                <div className="col-span-full rounded-2xl border border-dashed border-white/12 p-8 text-center text-xs text-[#94A3B8]">
+                  No upcoming sessions tagged for this group yet.
+                </div>
+              ) : (
+                relatedSessions.map((session) => (
+                  <article
+                    key={session.id}
+                    className="flex flex-col justify-between rounded-2xl border border-white/10 bg-[#071022]/85 p-5"
+                  >
+                    <div>
+                      <p className="font-mono-num text-[11px] text-[#7DD3FC]">
+                        {session.dateLabel} · {session.time} · {session.mode}
+                      </p>
+                      <h3 className="mt-1 font-display text-base font-bold text-white">
+                        {session.title}
+                      </h3>
+                      <p className="mt-1 text-xs text-[#94A3B8]">
+                        hosted by {session.hostName} · {session.participantsCount}/
+                        {session.maxParticipants} peers
+                      </p>
+                    </div>
+                    <div className="mt-4 flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => onJoinSession(session)}
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#00D9FF] px-4 text-xs font-semibold text-[#020617] hover:bg-[#3CE3FF] cursor-pointer"
+                      >
+                        <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>
+                          {session.accessType === 'Approval-based'
+                            ? 'Request seat'
+                            : 'Join session'}
+                        </span>
+                      </button>
+                    </div>
+                  </article>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* SUB-TAB: COMMUNITY PROJECTS (AI Verified -> Technical Credits) */}
+        {groupSubTab === 'projects' && (
+          <div className="space-y-4">
+            {isMember && onUploadCommunityProject && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setUploadProjOpen((v) => !v)}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#00D9FF] px-4 text-xs font-semibold text-[#020617] hover:bg-[#3CE3FF] cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{uploadProjOpen ? 'Close form' : 'Upload & verify project'}</span>
+                </button>
+              </div>
+            )}
+
+            {uploadProjOpen && isMember && onUploadCommunityProject && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setProjError(null);
+                  if (projTitle.trim().length < 4 || projDesc.trim().length < 16 || projJourney.trim().length < 12) {
+                    setProjError('Enter title (4+ chars), description (16+ chars), and learning journey (12+ chars).');
+                    return;
+                  }
+                  setBusyAction(true);
+                  try {
+                    await onUploadCommunityProject(activeGroup.id, {
+                      title: projTitle.trim(),
+                      description: projDesc.trim(),
+                      skillsUsed: projSkills
+                        .split(',')
+                        .map((s) => s.trim())
+                        .filter(Boolean),
+                      githubUrl: projGithub.trim(),
+                      learningJourney: projJourney.trim(),
+                      aiVerificationReport: projReport,
+                    });
+                    setProjTitle('');
+                    setProjDesc('');
+                    setProjSkills('');
+                    setProjGithub('');
+                    setProjJourney('');
+                    setProjReport(null);
+                    setUploadProjOpen(false);
+                  } catch (err) {
+                    setProjError(err instanceof Error ? err.message : 'Unable to upload project.');
+                  } finally {
+                    setBusyAction(false);
+                  }
+                }}
+                className="rounded-2xl border border-[#00D9FF]/30 bg-[#071022]/90 p-5 space-y-3"
+              >
+                <h3 className="text-xs font-semibold text-white">
+                  Upload technical project to {activeGroup.name} (AI score &ge; 60 earns Technical credits)
+                </h3>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <input
+                    type="text"
+                    required
+                    value={projTitle}
+                    onChange={(e) => setProjTitle(e.target.value)}
+                    placeholder="Project title"
+                    className="min-h-[40px] rounded-xl border border-white/15 bg-white/[0.04] px-3 text-xs text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none"
+                  />
+                  <input
+                    type="text"
+                    required
+                    value={projSkills}
+                    onChange={(e) => setProjSkills(e.target.value)}
+                    placeholder="Skills used (comma-separated, e.g. React, TypeScript)"
+                    className="min-h-[40px] rounded-xl border border-white/15 bg-white/[0.04] px-3 text-xs text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    type="url"
+                    value={projGithub}
+                    onChange={(e) => setProjGithub(e.target.value)}
+                    placeholder="GitHub repository URL (https://github.com/owner/repo)"
+                    className="min-h-[40px] flex-1 rounded-xl border border-white/15 bg-white/[0.04] px-3 text-xs text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={verifyingProj || !projGithub.trim()}
+                    onClick={async () => {
+                      setProjError(null);
+                      setVerifyingProj(true);
+                      try {
+                        const res = await apiRequest<{
+                          ok: boolean;
+                          report: ProjectVerificationReport;
+                        }>('/api/projects/verify', {
+                          method: 'POST',
+                          body: {
+                            githubUrl: projGithub.trim(),
+                            title: projTitle.trim() || undefined,
+                            description: projDesc.trim() || undefined,
+                          },
+                        });
+                        setProjReport(res.report);
+                      } catch (err) {
+                        setProjError(err instanceof Error ? err.message : 'AI verification failed.');
+                      } finally {
+                        setVerifyingProj(false);
+                      }
+                    }}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#00D9FF]/45 bg-[#00D9FF]/10 px-3 text-xs font-semibold text-[#7DD3FC] hover:bg-[#00D9FF]/20 cursor-pointer disabled:opacity-50"
+                  >
+                    {verifyingProj ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    <span>{verifyingProj ? 'Verifying…' : 'Verify with Adaption AI'}</span>
+                  </button>
+                </div>
+                <textarea
+                  rows={2}
+                  required
+                  value={projDesc}
+                  onChange={(e) => setProjDesc(e.target.value)}
+                  placeholder="Project description (min 16 chars)…"
+                  className="w-full rounded-xl border border-white/15 bg-white/[0.04] p-3 text-xs text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none"
+                />
+                <textarea
+                  rows={2}
+                  required
+                  value={projJourney}
+                  onChange={(e) => setProjJourney(e.target.value)}
+                  placeholder="Learning journey & key takeaways (min 12 chars)…"
+                  className="w-full rounded-xl border border-white/15 bg-white/[0.04] p-3 text-xs text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none"
+                />
+                {projReport && (
+                  <div className="rounded-xl border border-emerald-400/35 bg-emerald-500/10 p-3 text-xs text-emerald-100">
+                    <p className="font-semibold">
+                      AI Score: {projReport.overallScore}/100 ({projReport.verificationStatus}) ·{' '}
+                      {projReport.filesAnalyzed.length} files analyzed
+                    </p>
+                    <p className="mt-1 text-[11px] text-emerald-200/90">{projReport.summary}</p>
+                  </div>
+                )}
+                {projError && (
+                  <p role="alert" className="text-xs text-[#FDA4AF]">
+                    {projError}
+                  </p>
+                )}
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={busyAction}
+                    className="min-h-[38px] rounded-xl bg-[#00D9FF] px-4 text-xs font-semibold text-[#020617] hover:bg-[#3CE3FF] cursor-pointer disabled:opacity-50"
+                  >
+                    {busyAction ? 'Publishing…' : 'Publish to community'}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {projects.filter((p) => p.groupId === activeGroup.id).length === 0 ? (
+                <div className="col-span-full rounded-2xl border border-dashed border-white/12 p-8 text-center text-xs text-[#94A3B8]">
+                  No community projects uploaded yet. Upload a project with a GitHub repo to earn Technical credits!
+                </div>
+              ) : (
+                projects
+                  .filter((p) => p.groupId === activeGroup.id)
+                  .map((p) => (
+                    <article
+                      key={p.id}
+                      className="rounded-2xl border border-white/10 bg-[#071022]/85 p-5 space-y-2.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h3 className="font-display text-sm font-bold text-white">
+                            {p.title}
+                          </h3>
+                          <p className="text-[11px] text-[#94A3B8]">
+                            by {p.creatorName} · {p.createdAt}
+                          </p>
+                        </div>
+                        {p.aiVerificationReport && (
+                          <span className="rounded-lg border border-[#00D9FF]/40 bg-[#00D9FF]/10 px-2.5 py-0.5 font-mono-num text-[11px] font-bold text-[#00D9FF]">
+                            AI {p.aiVerificationReport.overallScore}/100
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs leading-relaxed text-[#CBD5E1] line-clamp-3">
+                        {p.description}
+                      </p>
+                      {p.githubUrl && (
+                        <a
+                          href={p.githubUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-[#7DD3FC] hover:underline"
+                        >
+                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                          <span>View GitHub repository</span>
+                        </a>
+                      )}
+                    </article>
+                  ))
+              )}
+            </div>
           </div>
         )}
 
@@ -675,19 +1112,206 @@ export function GroupsView({
                   </button>
 
                   {canModerate && member.userId !== activeGroup.creatorPeerId && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void onRemoveMember(activeGroup.id, member.userId)
-                      }
-                      className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-white/12 px-2.5 text-xs text-[#94A3B8] hover:border-rose-400/40 hover:text-rose-200 cursor-pointer"
-                    >
-                      <UserMinus className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Remove</span>
-                    </button>
+                    <div className="flex items-center gap-2">
+                      {onToggleGroupAdmin && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void onToggleGroupAdmin(
+                              activeGroup.id,
+                              member.userId,
+                              member.role === 'admin' ? 'member' : 'admin'
+                            )
+                          }
+                          className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[#00D9FF]/35 bg-[#00D9FF]/10 px-2.5 text-xs font-medium text-[#7DD3FC] hover:bg-[#00D9FF]/20 cursor-pointer"
+                        >
+                          <Shield className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>
+                            {member.role === 'admin' ? 'Remove Admin' : 'Make Admin'}
+                          </span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void onRemoveMember(activeGroup.id, member.userId)
+                        }
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-white/12 px-2.5 text-xs text-[#94A3B8] hover:border-rose-400/40 hover:text-rose-200 cursor-pointer"
+                      >
+                        <UserMinus className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Remove</span>
+                      </button>
+                    </div>
                   )}
                 </div>
               ))}
+            </section>
+          </div>
+        )}
+
+        {/* SUB-TAB: ADMIN INSIGHTS (Strictly visible ONLY to Community Admins) */}
+        {groupSubTab === 'admin-insights' && canModerate && activeGroup.adminInsights && (
+          <div className="space-y-6">
+            {/* Student Rankings (Admin-only) */}
+            <section className="rounded-2xl border border-[#00D9FF]/25 bg-[#071022]/85 p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-display text-sm font-bold text-white">
+                    Community Rankings (Admin Only)
+                  </h3>
+                  <p className="text-xs text-[#94A3B8]">
+                    Students see their own points on profiles; full rankings are restricted to community admins.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      { id: 'totalPoints', label: 'Overall' },
+                      { id: 'leadership', label: 'Leadership' },
+                      { id: 'technical', label: 'Technical' },
+                      { id: 'teaching', label: 'Teaching' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setRankingSort(opt.id)}
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+                        rankingSort === opt.id
+                          ? 'bg-[#00D9FF] text-[#020617]'
+                          : 'border border-white/12 text-[#94A3B8] hover:text-white'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-white/10 text-[11px] text-[#94A3B8]">
+                      <th className="py-2 pr-3">#</th>
+                      <th className="py-2 pr-3">Member</th>
+                      <th className="py-2 pr-3">Total</th>
+                      <th className="py-2 pr-3">Leadership</th>
+                      <th className="py-2 pr-3">Technical</th>
+                      <th className="py-2 pr-3">Teaching</th>
+                      <th className="py-2">Projects / Sessions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/8">
+                    {[...activeGroup.adminInsights.rankings]
+                      .sort((a, b) => b[rankingSort] - a[rankingSort])
+                      .map((row, idx) => (
+                        <tr key={row.userId} className="text-[#E2E8F0]">
+                          <td className="py-2.5 pr-3 font-mono-num font-bold text-[#00D9FF]">
+                            #{idx + 1}
+                          </td>
+                          <td className="py-2.5 pr-3">
+                            <button
+                              type="button"
+                              onClick={() => onSelectPeer(row.userId)}
+                              className="flex items-center gap-2 font-semibold text-white hover:text-[#00D9FF] cursor-pointer"
+                            >
+                              <PeerAvatar src={row.photoUrl} name={row.name} size="sm" />
+                              <span>{row.name}</span>
+                            </button>
+                          </td>
+                          <td className="py-2.5 pr-3 font-mono-num font-bold text-white">
+                            {row.totalPoints} pts
+                          </td>
+                          <td className="py-2.5 pr-3 font-mono-num">{row.leadership}</td>
+                          <td className="py-2.5 pr-3 font-mono-num">{row.technical}</td>
+                          <td className="py-2.5 pr-3 font-mono-num">{row.teaching}</td>
+                          <td className="py-2.5 font-mono-num text-[#94A3B8]">
+                            {row.projectsCount} proj · {row.sessionsHostedCount} sess
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            {/* Session Recordings Audit */}
+            <section className="rounded-2xl border border-white/10 bg-[#071022]/85 p-5 space-y-4">
+              <div>
+                <h3 className="font-display text-sm font-bold text-white">
+                  Session Recordings Audit ({activeGroup.adminInsights.recordings.length})
+                </h3>
+                <p className="text-xs text-[#94A3B8]">
+                  Review recorded community video sessions to verify active learning and conduct.
+                </p>
+              </div>
+              {activeGroup.adminInsights.recordings.length === 0 ? (
+                <p className="text-xs text-[#64748B]">
+                  No recorded sessions yet in this community.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {activeGroup.adminInsights.recordings.map((rec) => (
+                    <div
+                      key={rec.id}
+                      className="rounded-xl border border-white/10 bg-white/[0.03] p-4 space-y-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-semibold text-white">{rec.title}</p>
+                          <p className="text-[11px] text-[#94A3B8]">
+                            Hosted by {rec.hostName} · {rec.createdAt}
+                          </p>
+                        </div>
+                        <span
+                          className={`rounded-full border px-2.5 py-0.5 text-[10px] font-semibold uppercase ${
+                            rec.reviewStatus === 'approved'
+                              ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200'
+                              : rec.reviewStatus === 'flagged'
+                                ? 'border-rose-400/35 bg-rose-500/15 text-rose-200'
+                                : 'border-amber-400/35 bg-amber-500/15 text-amber-200'
+                          }`}
+                        >
+                          {rec.reviewStatus}
+                        </span>
+                      </div>
+                      <video
+                        controls
+                        preload="metadata"
+                        src={rec.recordingUrl}
+                        className="max-h-56 w-full rounded-lg bg-black"
+                      />
+                      {onReviewRecording && (
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void onReviewRecording(activeGroup.id, rec.id, 'approved')
+                            }
+                            className="rounded-lg border border-emerald-400/35 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25 cursor-pointer"
+                          >
+                            Approve session
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void onReviewRecording(
+                                activeGroup.id,
+                                rec.id,
+                                'flagged',
+                                'Flagged by community admin for conduct review'
+                              )
+                            }
+                            className="rounded-lg border border-rose-400/35 bg-rose-500/15 px-3 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-500/25 cursor-pointer"
+                          >
+                            Flag misconduct
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
             </section>
           </div>
         )}

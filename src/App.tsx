@@ -1813,12 +1813,84 @@ export default function App() {
                   userRole={user.role}
                   groups={workspace.communityGroups}
                   sessions={workspace.sessions}
+                  projects={workspace.projects}
                   initialCreateOpen={groupsInitialCreateOpen}
+                  onHostCommunitySession={async (groupId, payload) => {
+                    await apiRequest('/api/sessions', {
+                      method: 'POST',
+                      body: {
+                        ...payload,
+                        skillLevel: 'Intermediate',
+                        language: 'English',
+                        mode: 'Online',
+                        groupId,
+                      },
+                    });
+                    await refreshWorkspace();
+                    showToast(`Hosted session "${payload.title}" in community.`);
+                  }}
+                  onUploadCommunityProject={async (groupId, payload) => {
+                    const res = await apiRequest<{
+                      ok: boolean;
+                      workspace: HydratedWorkspacePayload;
+                    }>('/api/projects', {
+                      method: 'POST',
+                      body: {
+                        ...payload,
+                        skillsUsed:
+                          payload.skillsUsed.length > 0
+                            ? payload.skillsUsed
+                            : ['Software Engineering'],
+                        status: 'Completed',
+                        groupId,
+                      },
+                    });
+                    if (res.workspace) setWorkspace(res.workspace);
+                    showToast(`Published "${payload.title}" to community.`);
+                  }}
                   onCreateGroup={handleCreateGroup}
                   onJoinGroup={handleJoinGroup}
                   onLeaveGroup={handleLeaveGroup}
                   onModerateRequest={handleModerateGroupRequest}
                   onRemoveMember={handleRemoveGroupMember}
+                  onToggleGroupAdmin={async (groupId, userId, role) => {
+                    const res = await apiRequest<{
+                      ok: boolean;
+                      workspace: HydratedWorkspacePayload;
+                    }>(`/api/groups/${encodeURIComponent(groupId)}/admins`, {
+                      method: 'POST',
+                      body: { userId, role },
+                    });
+                    if (res.workspace) setWorkspace(res.workspace);
+                    showToast(
+                      role === 'admin'
+                        ? 'Member promoted to Community Admin.'
+                        : 'Admin role removed.'
+                    );
+                  }}
+                  onReviewRecording={async (
+                    groupId,
+                    recordingId,
+                    reviewStatus,
+                    reviewNote
+                  ) => {
+                    const res = await apiRequest<{
+                      ok: boolean;
+                      workspace: HydratedWorkspacePayload;
+                    }>(
+                      `/api/groups/${encodeURIComponent(groupId)}/recordings/${encodeURIComponent(recordingId)}/review`,
+                      {
+                        method: 'PUT',
+                        body: { reviewStatus, reviewNote },
+                      }
+                    );
+                    if (res.workspace) setWorkspace(res.workspace);
+                    showToast(
+                      reviewStatus === 'approved'
+                        ? 'Recording approved.'
+                        : 'Recording flagged for review.'
+                    );
+                  }}
                   onCreateGroupPost={handleCreateGroupPost}
                   onAddPinnedResource={handleAddPinnedResource}
                   onSendGroupChat={handleSendGroupChat}
