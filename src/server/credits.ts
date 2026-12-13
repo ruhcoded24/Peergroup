@@ -18,13 +18,14 @@ export const ROOM_MILESTONE_TIERS = [
 
 /**
  * Pure calculation for technical project credits based on Adaption AI score.
- * Anti-spam: projects below 60 receive 0 points.
+ * Anti-spam: projects below 40 receive 0 points.
  */
 export function calculateProjectTechnicalCredits(overallScore: number): number {
-  if (!Number.isFinite(overallScore) || overallScore < 60) return 0;
+  if (!Number.isFinite(overallScore) || overallScore < 40) return 0;
   if (overallScore >= 90) return 50;
   if (overallScore >= 75) return 30;
-  return 15;
+  if (overallScore >= 60) return 15;
+  return 10;
 }
 
 /**
@@ -158,7 +159,7 @@ export async function awardProjectTechnicalCredits(params: {
     category: 'technical',
     sourceType: 'project',
     sourceId: params.projectId,
-    milestoneKey: `ai_verified:${points >= 50 ? '90+' : points >= 30 ? '75+' : '60+'}`,
+    milestoneKey: `ai_verified:${points >= 50 ? '90+' : points >= 30 ? '75+' : points >= 15 ? '60+' : '40+'}`,
     points,
     reason: `AI-verified project "${params.projectTitle}" (score ${params.overallScore}/100)`,
   });

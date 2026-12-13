@@ -886,7 +886,7 @@ export function GroupsView({
                 className="rounded-2xl border border-[#00D9FF]/30 bg-[#071022]/90 p-5 space-y-3"
               >
                 <h3 className="text-xs font-semibold text-white">
-                  Upload technical project to {activeGroup.name} (AI score &ge; 60 earns Technical credits)
+                  Upload technical project to {activeGroup.name} (AI score &ge; 40 earns Technical credits)
                 </h3>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <input

@@ -8,7 +8,9 @@ import {
 
 test('calculateProjectTechnicalCredits enforces anti-spam threshold and tiers', () => {
   assert.equal(calculateProjectTechnicalCredits(0), 0);
-  assert.equal(calculateProjectTechnicalCredits(59), 0);
+  assert.equal(calculateProjectTechnicalCredits(39), 0);
+  assert.equal(calculateProjectTechnicalCredits(40), 10);
+  assert.equal(calculateProjectTechnicalCredits(59), 10);
   assert.equal(calculateProjectTechnicalCredits(60), 15);
   assert.equal(calculateProjectTechnicalCredits(74), 15);
   assert.equal(calculateProjectTechnicalCredits(75), 30);

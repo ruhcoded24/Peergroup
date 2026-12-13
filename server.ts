@@ -2530,38 +2530,42 @@ async function startServer() {
       likedByUserIds: [uid],
     });
 
-    if (d.groupId) {
-      await db.insert(analyticsEvents).values({
-        id: `meta-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
-        eventName: 'item_group',
-        category: 'community_meta',
-        metadata: { itemId: id, groupId: d.groupId },
-      });
-    }
-    if (report) {
-      await db.insert(analyticsEvents).values({
-        id: `rep-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
-        eventName: 'project_ai_report',
-        category: 'community_meta',
-        metadata: { projectId: id, report } as unknown as Record<string, string | number>,
-      });
-    }
-
-    if (report && typeof report.overallScore === 'number') {
-      const explicitKind = d.groupId ? await resolveGroupKind(d.groupId) : null;
-      const creditGroupId =
-        explicitKind === 'institute'
-          ? d.groupId!
-          : await getUserInstituteGroupId(uid);
-      if (creditGroupId) {
-        await awardProjectTechnicalCredits({
-          groupId: creditGroupId,
-          creatorUserId: uid,
-          projectId: id,
-          projectTitle: sanitizeText(d.title, 140),
-          overallScore: report.overallScore,
+    try {
+      if (d.groupId) {
+        await db.insert(analyticsEvents).values({
+          id: `meta-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+          eventName: 'item_group',
+          category: 'community_meta',
+          metadata: { itemId: id, groupId: d.groupId },
         });
       }
+      if (report) {
+        await db.insert(analyticsEvents).values({
+          id: `rep-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+          eventName: 'project_ai_report',
+          category: 'community_meta',
+          metadata: { projectId: id, report } as unknown as Record<string, string | number>,
+        });
+      }
+
+      if (report && typeof report.overallScore === 'number') {
+        const explicitKind = d.groupId ? await resolveGroupKind(d.groupId) : null;
+        const creditGroupId =
+          explicitKind === 'institute'
+            ? d.groupId!
+            : await getUserInstituteGroupId(uid);
+        if (creditGroupId) {
+          await awardProjectTechnicalCredits({
+            groupId: creditGroupId,
+            creatorUserId: uid,
+            projectId: id,
+            projectTitle: sanitizeText(d.title, 140),
+            overallScore: report.overallScore,
+          });
+        }
+      }
+    } catch (metaErr) {
+      console.error('[Project Meta/Credit Error]', metaErr);
     }
 
     const workspace = await buildWorkspaceBootstrap(uid);
