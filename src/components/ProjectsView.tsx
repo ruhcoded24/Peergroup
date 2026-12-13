@@ -58,6 +58,7 @@ interface ProjectsViewProps {
     collaborators: string[];
     learningJourney: string;
     relatedSessionTitle: string;
+    aiVerificationReport?: ProjectVerificationReport | null;
   }) => Promise<string | void>;
   onToggleLikeProject: (projectId: string) => Promise<void>;
   onAddProjectComment: (
@@ -202,6 +203,7 @@ export function ProjectsView({
         collaborators,
         learningJourney: form.learningJourney.trim(),
         relatedSessionTitle: form.relatedSessionTitle.trim(),
+        aiVerificationReport: draftReport ?? undefined,
       });
 
       if (createdId && draftReport) {
@@ -1209,8 +1211,11 @@ export function ProjectsView({
                 {projectVerifyError}
               </p>
             )}
-            {projectReports[selectedProject.id] &&
-              renderVerificationReport(projectReports[selectedProject.id])}
+            {(projectReports[selectedProject.id] ?? selectedProject.aiVerificationReport) &&
+              renderVerificationReport(
+                (projectReports[selectedProject.id] ??
+                  selectedProject.aiVerificationReport)!
+              )}
 
             {/* Learning Journey */}
             <div className="rounded-xl border border-white/10 bg-[#030712]/70 p-4">

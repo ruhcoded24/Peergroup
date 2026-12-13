@@ -314,6 +314,24 @@ export interface PeerProject {
   featured: boolean;
   likesCount: number;
   likedByMe: boolean;
+  groupId?: string | null;
+  aiVerificationReport?: {
+    model: string;
+    verifiedAt: string;
+    githubUrl?: string;
+    filesAnalyzed: string[];
+    overallScore: number;
+    verificationStatus: 'verified' | 'needs_review' | 'flagged';
+    summary: string;
+    categoryScores: Record<string, number>;
+    criticalIssues: Array<{
+      title: string;
+      severity: 'critical' | 'high' | 'medium' | 'low' | 'info';
+      file?: string;
+      description: string;
+      recommendation?: string;
+    }>;
+  } | null;
   comments: ProjectComment[];
   createdAt: string;
 }
@@ -423,8 +441,50 @@ export interface GroupMember {
   userId: string;
   name: string;
   photoUrl: string;
-  role: 'host' | 'moderator' | 'member';
+  role: 'host' | 'admin' | 'moderator' | 'member';
   status: 'member' | 'pending';
+}
+
+export interface CommunityAdminRankingEntry {
+  rank: number;
+  userId: string;
+  name: string;
+  photoUrl: string;
+  role: 'host' | 'admin' | 'moderator' | 'member';
+  totalPoints: number;
+  leadership: number;
+  technical: number;
+  teaching: number;
+  projectsCount: number;
+  sessionsHostedCount: number;
+}
+
+export interface CommunityRecordingItem {
+  id: string;
+  groupId: string;
+  sessionId?: string | null;
+  hostUserId: string;
+  hostName: string;
+  title: string;
+  recordingUrl: string;
+  durationSeconds: number;
+  reviewStatus: 'pending' | 'approved' | 'flagged';
+  reviewNote: string;
+  createdAt: string;
+}
+
+export interface CommunityAdminInsights {
+  rankings: CommunityAdminRankingEntry[];
+  recordings: CommunityRecordingItem[];
+  recentCreditEvents: Array<{
+    id: string;
+    userId: string;
+    userName: string;
+    category: 'leadership' | 'technical' | 'teaching';
+    points: number;
+    reason: string;
+    createdAt: string;
+  }>;
 }
 
 export interface GroupPostItem {
@@ -451,6 +511,7 @@ export interface CommunityGroup {
   creatorName: string;
   name: string;
   category: GroupCategory;
+  groupKind?: 'normal' | 'institute';
   description: string;
   accessType: 'Public' | 'Private';
   locationOrCollege: string;
@@ -459,12 +520,14 @@ export interface CommunityGroup {
   pendingRequests: GroupMember[];
   posts: GroupPostItem[];
   chat: GroupChatItem[];
+  adminInsights?: CommunityAdminInsights | null;
   createdAt: string;
 }
 
 export interface GroupFormInput {
   name: string;
   category: GroupCategory;
+  groupKind?: 'normal' | 'institute';
   description: string;
   accessType: 'Public' | 'Private';
   locationOrCollege: string;

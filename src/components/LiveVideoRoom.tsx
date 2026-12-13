@@ -194,6 +194,9 @@ export function LiveVideoRoom({
     stream: MediaStream;
   } | null>(null);
 
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recordedChunksRef = useRef<BlobPart[]>([]);
+  const recordingStartedAtRef = useRef<number>(0);
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const screenStreamRef = useRef<MediaStream | null>(null);
@@ -308,6 +311,20 @@ export function LiveVideoRoom({
             sizeBytes: uploaded.sizeBytes || file.size,
           },
         });
+        if (config.groupId) {
+          void apiRequest(
+            `/api/groups/${encodeURIComponent(config.groupId)}/recordings`,
+            {
+              method: 'POST',
+              body: {
+                title: config.title,
+                recordingUrl: uploaded.url,
+                sessionId: config.roomId,
+                durationSeconds: result.durationSeconds,
+              },
+            }
+          ).catch(() => undefined);
+        }
         recordingSavedRef.current = true;
         return { saved: true };
       } catch (err) {
@@ -315,7 +332,7 @@ export function LiveVideoRoom({
         return { saved: false, error: msg };
       }
     },
-    [config.roomId, config.title, config.topic]
+    [config.groupId, config.roomId, config.title, config.topic]
   );
 
   const startHostRecorder = useCallback(() => {

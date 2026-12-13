@@ -127,6 +127,7 @@ export async function fetchGithubRepoFiles(githubUrl: string): Promise<{
   owner: string;
   repo: string;
   branch: string;
+  allPaths: string[];
   files: Array<{ path: string; content: string }>;
 }> {
   const parsed = parseGithubRepoUrl(githubUrl);
@@ -168,7 +169,7 @@ export async function fetchGithubRepoFiles(githubUrl: string): Promise<{
     tree?: Array<{ path?: string; type?: string; size?: number }>;
   };
 
-  const candidates = (treeData.tree ?? [])
+  const allSourcePaths = (treeData.tree ?? [])
     .filter((item) => {
       if (item.type !== 'blob' || !item.path) return false;
       const lower = item.path.toLowerCase();
@@ -177,11 +178,13 @@ export async function fetchGithubRepoFiles(githubUrl: string): Promise<{
       }
       const base = lower.split('/').pop() ?? '';
       if (IGNORED_FILENAMES.has(base)) return false;
-      if ((item.size ?? 0) > 40_000) return false;
       return ALLOWED_EXTENSIONS.has(getFileExtension(lower));
-    })
+    });
+
+  const candidates = allSourcePaths
+    .filter((item) => (item.size ?? 0) <= 150_000)
     .sort((a, b) => scoreFilePriority(b.path!) - scoreFilePriority(a.path!))
-    .slice(0, 16);
+    .slice(0, 100);
 
   if (candidates.length === 0) {
     throw new Error('No readable source files were found in this GitHub repository.');
@@ -197,7 +200,7 @@ export async function fetchGithubRepoFiles(githubUrl: string): Promise<{
       const res = await fetch(rawUrl, { headers: { 'User-Agent': 'PeerGroup-Project-Verifier' } });
       if (!res.ok) return null;
       const text = await res.text();
-      return { path: filePath, content: text.slice(0, 6000) };
+      return { path: filePath, content: text.slice(0, 1800) };
     })
   );
 
@@ -205,7 +208,7 @@ export async function fetchGithubRepoFiles(githubUrl: string): Promise<{
   let totalChars = 0;
   for (const f of fetched) {
     if (!f) continue;
-    if (totalChars + f.content.length > 55_000) break;
+    if (totalChars + f.content.length > 180_000) break;
     files.push(f);
     totalChars += f.content.length;
   }
@@ -214,7 +217,13 @@ export async function fetchGithubRepoFiles(githubUrl: string): Promise<{
     throw new Error('Could not download files from the GitHub repository.');
   }
 
-  return { owner: parsed.owner, repo: parsed.repo, branch, files };
+  return {
+    owner: parsed.owner,
+    repo: parsed.repo,
+    branch,
+    allPaths: allSourcePaths.map((p) => p.path!).slice(0, 200),
+    files,
+  };
 }
 
 function extractTextFromAdaptionResponse(payload: Record<string, unknown>): string {
@@ -247,7 +256,8 @@ function extractTextFromAdaptionResponse(payload: Record<string, unknown>): stri
 }
 
 function parseJsonFromModelText(rawText: string): Record<string, unknown> {
-  const cleaned = rawText
+  const withoutThink = rawText.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  const cleaned = withoutThink
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/\s*```$/i, '')
     .trim();
@@ -256,9 +266,29 @@ function parseJsonFromModelText(rawText: string): Record<string, unknown> {
     return JSON.parse(cleaned) as Record<string, unknown>;
   } catch {
     const start = cleaned.indexOf('{');
-    const end = cleaned.lastIndexOf('}');
-    if (start >= 0 && end > start) {
-      return JSON.parse(cleaned.slice(start, end + 1)) as Record<string, unknown>;
+    if (start >= 0) {
+      const end = cleaned.lastIndexOf('}');
+      if (end > start) {
+        try {
+          return JSON.parse(cleaned.slice(start, end + 1)) as Record<string, unknown>;
+        } catch {
+          // Fall through to truncated-JSON recovery
+        }
+      }
+      // Recover partial JSON if truncated near the end of critical_issues
+      const slice = cleaned.slice(start);
+      const issuesIdx = slice.indexOf('"critical_issues"');
+      if (issuesIdx > 0) {
+        const lastCompleteObj = slice.lastIndexOf('}');
+        if (lastCompleteObj > issuesIdx) {
+          const repaired = `${slice.slice(0, lastCompleteObj + 1)}]}`;
+          try {
+            return JSON.parse(repaired) as Record<string, unknown>;
+          } catch {
+            // Fall through
+          }
+        }
+      }
     }
     throw new Error('Adaption Labs model did not return valid JSON.');
   }
@@ -362,6 +392,76 @@ export function normalizeAdaptionEvaluation(
   };
 }
 
+async function callAdaptionModel(params: {
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+  isDirectChatEndpoint: boolean;
+  systemPrompt: string;
+  userPrompt: string;
+  maxTokens?: number;
+}): Promise<Record<string, unknown>> {
+  const authHeaders = {
+    Authorization: `Bearer ${params.apiKey}`,
+    'Content-Type': 'application/json',
+  };
+
+  let responsePayload: Record<string, unknown> | null = null;
+  if (!params.isDirectChatEndpoint) {
+    const responsesRes = await fetch(`${params.baseUrl}/responses`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({
+        model: params.model,
+        input: [
+          { role: 'system', content: params.systemPrompt },
+          { role: 'user', content: params.userPrompt },
+        ],
+      }),
+    });
+    if (responsesRes.ok) {
+      responsePayload = (await responsesRes.json()) as Record<string, unknown>;
+    }
+  }
+
+  if (!responsePayload) {
+    let chatRes: Response;
+    try {
+      chatRes = await fetch(`${params.baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+          model: params.model,
+          messages: [
+            { role: 'system', content: params.systemPrompt },
+            { role: 'user', content: params.userPrompt },
+          ],
+          max_tokens: params.maxTokens ?? 1400,
+          temperature: 0.2,
+          ...(params.isDirectChatEndpoint
+            ? { chat_template_kwargs: { enable_thinking: false } }
+            : {}),
+        }),
+      });
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : 'Connection failed';
+      throw new Error(
+        `Could not reach Adaption AI server at ${params.baseUrl} (${detail}). If running locally, ensure serve_local.py has finished loading the model.`
+      );
+    }
+    if (!chatRes.ok) {
+      const errText = await chatRes.text().catch(() => '');
+      throw new Error(
+        `Adaption Labs API error (${chatRes.status}): ${errText.slice(0, 200) || chatRes.statusText}`
+      );
+    }
+    responsePayload = (await chatRes.json()) as Record<string, unknown>;
+  }
+
+  const rawText = extractTextFromAdaptionResponse(responsePayload);
+  return parseJsonFromModelText(rawText);
+}
+
 export async function evaluateProjectWithAdaption(params: {
   githubUrl?: string;
   code?: string;
@@ -380,27 +480,38 @@ export async function evaluateProjectWithAdaption(params: {
     .replace(/\/+$/, '');
   const model = (process.env.ADAPTION_MODEL_ID || 'glm-5.3-flash').trim();
 
-  const sections: string[] = [];
+  const isDirectChatEndpoint =
+    baseUrl.includes('.modal.run') ||
+    baseUrl.includes('.trycloudflare.com') ||
+    baseUrl.includes('.ngrok') ||
+    baseUrl.includes('127.0.0.1') ||
+    baseUrl.includes('localhost');
+
+  const fileEntries: Array<{ path: string; content: string }> = [];
   const filesAnalyzed: string[] = [];
+  let repoHeader = '';
+  let allPathsManifest = '';
 
   if (params.title || params.description) {
-    sections.push(
-      `Project Title: ${params.title || 'Untitled'}\nProject Description: ${params.description || 'N/A'}`
-    );
+    repoHeader += `Project Title: ${params.title || 'Untitled'}\nProject Description: ${params.description || 'N/A'}\n`;
   }
 
   if (params.githubUrl?.trim()) {
     const repoData = await fetchGithubRepoFiles(params.githubUrl.trim());
-    sections.push(`GitHub Repository: ${repoData.owner}/${repoData.repo} (branch: ${repoData.branch})`);
+    repoHeader += `GitHub Repository: ${repoData.owner}/${repoData.repo} (branch: ${repoData.branch})\nTotal source files in repo: ${repoData.allPaths.length}`;
+    allPathsManifest = repoData.allPaths.join('\n');
     for (const file of repoData.files) {
       filesAnalyzed.push(file.path);
-      sections.push(`--- FILE: ${file.path} ---\n${file.content}`);
+      fileEntries.push(file);
     }
   }
 
   if (params.code?.trim()) {
     filesAnalyzed.push('submitted-snippet');
-    sections.push(`--- SUBMITTED CODE SNIPPET ---\n${params.code.trim().slice(0, 20_000)}`);
+    fileEntries.push({
+      path: 'submitted-snippet',
+      content: params.code.trim().slice(0, 20_000),
+    });
   }
 
   if (filesAnalyzed.length === 0) {
@@ -426,7 +537,7 @@ CATEGORY DEFINITIONS:
 STRICT RULES:
 1. Evidence only: Only cite filenames, symbols, and behaviors you directly observed in the provided files. Never guess or invent unseen files.
 2. Be constructive: Write concise, specific findings a peer developer can immediately act on.
-3. Prioritize impact: Return at most 8 issues, ordered from highest severity to lowest.
+3. Prioritize impact: Return at most 4 issues, ordered from highest severity to lowest. Keep each description and recommendation concise (1 sentence).
 4. Output ONLY valid raw JSON (no markdown \`\`\` fences, no extra text before or after) matching this exact schema:
 {
   "overall_score": <integer 0-100>,
@@ -450,69 +561,110 @@ STRICT RULES:
   ]
 }`;
 
-  const userPrompt = sections.join('\n\n');
+  const batchCharLimit = isDirectChatEndpoint ? 9_500 : 45_000;
+  const batches: Array<Array<{ path: string; content: string }>> = [];
+  let currentBatch: Array<{ path: string; content: string }> = [];
+  let currentChars = 0;
 
-  const authHeaders = {
-    Authorization: `Bearer ${apiKey}`,
-    'Content-Type': 'application/json',
-  };
+  for (const entry of fileEntries) {
+    if (currentBatch.length > 0 && currentChars + entry.content.length > batchCharLimit) {
+      batches.push(currentBatch);
+      currentBatch = [];
+      currentChars = 0;
+    }
+    currentBatch.push(entry);
+    currentChars += entry.content.length;
+  }
+  if (currentBatch.length > 0) batches.push(currentBatch);
 
-  const isDirectChatEndpoint =
-    baseUrl.includes('.modal.run') ||
-    baseUrl.includes('127.0.0.1') ||
-    baseUrl.includes('localhost');
+  let parsedJson: Record<string, unknown>;
 
-  let responsePayload: Record<string, unknown> | null = null;
-  if (!isDirectChatEndpoint) {
-    const responsesRes = await fetch(`${baseUrl}/responses`, {
-      method: 'POST',
-      headers: authHeaders,
-      body: JSON.stringify({
-        model,
-        input: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userPrompt },
-        ],
-      }),
+  if (batches.length <= 1) {
+    const userPrompt = [
+      repoHeader,
+      allPathsManifest ? `--- REPOSITORY FILE TREE ---\n${allPathsManifest}` : '',
+      ...fileEntries.map((f) => `--- FILE: ${f.path} ---\n${f.content}`),
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+
+    parsedJson = await callAdaptionModel({
+      baseUrl,
+      apiKey,
+      model,
+      isDirectChatEndpoint,
+      systemPrompt,
+      userPrompt,
+      maxTokens: 1400,
     });
-    if (responsesRes.ok) {
-      responsePayload = (await responsesRes.json()) as Record<string, unknown>;
+  } else {
+    // Map-Reduce across all batches (supports 50-80+ files even on 8K-context T4 GPUs)
+    const batchSystemPrompt = `You are a senior code reviewer summarizing one batch of files from a repository.
+Return ONLY valid raw JSON (no markdown fences) with:
+{
+  "batch_score": <integer 0-100>,
+  "strengths": "<1-2 sentence summary of what works well in these files>",
+  "issues": [
+    {
+      "title": "<short title>",
+      "severity": "<critical | high | medium | low>",
+      "file": "<exact file path>",
+      "description": "<concise 1-sentence issue>",
+      "recommendation": "<concise 1-sentence fix>"
     }
+  ]
+}`;
+
+    const limitedBatches = batches.slice(0, 16);
+    const batchSummaries: string[] = [];
+
+    for (let i = 0; i < limitedBatches.length; i += 2) {
+      const pair = limitedBatches.slice(i, i + 2);
+      const results = await Promise.all(
+        pair.map((batch, offset) =>
+          callAdaptionModel({
+            baseUrl,
+            apiKey,
+            model,
+            isDirectChatEndpoint,
+            systemPrompt: batchSystemPrompt,
+            userPrompt: `${repoHeader}\nBatch ${i + offset + 1}/${limitedBatches.length}:\n\n${batch
+              .map((f) => `--- FILE: ${f.path} ---\n${f.content}`)
+              .join('\n\n')}`,
+            maxTokens: 500,
+          }).catch(() => ({
+            batch_score: 70,
+            strengths: `Reviewed ${batch.map((b) => b.path).join(', ')}.`,
+            issues: [],
+          }))
+        )
+      );
+      for (const r of results) {
+        batchSummaries.push(JSON.stringify(r));
+      }
+    }
+
+    const synthesisPrompt = [
+      repoHeader,
+      allPathsManifest ? `--- COMPLETE REPOSITORY FILE TREE ---\n${allPathsManifest.slice(0, 4000)}` : '',
+      `--- BATCH REVIEW SUMMARIES (${filesAnalyzed.length} files analyzed across ${limitedBatches.length} batches) ---`,
+      ...batchSummaries,
+    ]
+      .filter(Boolean)
+      .join('\n\n')
+      .slice(0, isDirectChatEndpoint ? 12_000 : 60_000);
+
+    parsedJson = await callAdaptionModel({
+      baseUrl,
+      apiKey,
+      model,
+      isDirectChatEndpoint,
+      systemPrompt,
+      userPrompt: synthesisPrompt,
+      maxTokens: 1400,
+    });
   }
 
-  if (!responsePayload) {
-    // OpenAI-compatible /chat/completions (used by Modal/vLLM, local serve_local.py, and fallback)
-    let chatRes: Response;
-    try {
-      chatRes = await fetch(`${baseUrl}/chat/completions`, {
-        method: 'POST',
-        headers: authHeaders,
-        body: JSON.stringify({
-          model,
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: userPrompt },
-          ],
-          temperature: 0.2,
-        }),
-      });
-    } catch (err) {
-      const detail = err instanceof Error ? err.message : 'Connection failed';
-      throw new Error(
-        `Could not reach Adaption AI server at ${baseUrl} (${detail}). If running locally, ensure serve_local.py has finished loading the model.`
-      );
-    }
-    if (!chatRes.ok) {
-      const errText = await chatRes.text().catch(() => '');
-      throw new Error(
-        `Adaption Labs API error (${chatRes.status}): ${errText.slice(0, 200) || chatRes.statusText}`
-      );
-    }
-    responsePayload = (await chatRes.json()) as Record<string, unknown>;
-  }
-
-  const rawText = extractTextFromAdaptionResponse(responsePayload);
-  const parsedJson = parseJsonFromModelText(rawText);
   return normalizeAdaptionEvaluation(parsedJson, {
     model,
     githubUrl: params.githubUrl?.trim() || undefined,

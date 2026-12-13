@@ -1,5 +1,5 @@
 import { count, eq } from 'drizzle-orm';
-import { db } from './index.ts';
+import { db, pool } from './index.ts';
 import {
   badges,
   comments,
@@ -56,7 +56,21 @@ export async function ensureDatabaseSeeded(): Promise<void> {
   return seedPromise;
 }
 
+async function ensureCommunitySchemaMigrated(): Promise<void> {
+  try {
+    await pool.query(`
+      ALTER TABLE "sessions" ADD COLUMN IF NOT EXISTS "group_id" text;
+      ALTER TABLE "study_rooms" ADD COLUMN IF NOT EXISTS "group_id" text;
+      ALTER TABLE "projects" ADD COLUMN IF NOT EXISTS "group_id" text;
+      ALTER TABLE "projects" ADD COLUMN IF NOT EXISTS "ai_verification_report" jsonb DEFAULT NULL;
+    `);
+  } catch {
+    // Non-owner app user cannot ALTER tables; schema is pushed by SQL_ADMIN_USER
+  }
+}
+
 async function runSeed(): Promise<void> {
+  await ensureCommunitySchemaMigrated();
   const existing = await db
     .select({ value: count() })
     .from(users)

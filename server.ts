@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import multer from 'multer';
 import { z } from 'zod';
 import { and, desc, eq, isNull, lt, ne, sql } from 'drizzle-orm';
-import { db } from './src/db/index.ts';
+import { db, getSchemaCapabilities } from './src/db/index.ts';
 import {
   adminActions,
   analyticsEvents,
@@ -15,6 +15,7 @@ import {
   comments,
   communityGroups,
   communityPosts,
+  communityRecordings,
   groupMembers,
   groupPosts,
   learningGoals,
@@ -82,6 +83,14 @@ import { buildWorkspaceBootstrap } from './src/server/bootstrap.ts';
 import { generateZegoToken04, getZegoServerConfig } from './src/server/zegoToken.ts';
 import { loadUploadedFile, persistUploadedFile } from './src/server/storage.ts';
 import { evaluateProjectWithAdaption } from './src/server/adaptionVerify.ts';
+import {
+  awardHostedSessionBaseCredits,
+  awardProjectTechnicalCredits,
+  awardRoomMilestoneCredits,
+  awardSessionTeachingCredits,
+  getUserInstituteGroupId,
+  resolveGroupKind,
+} from './src/server/credits.ts';
 import { calculateRefundAmount } from './src/utils/phase3.ts';
 import type { PlanTierId } from './src/services/paymentProvider.ts';
 
@@ -973,9 +982,10 @@ async function startServer() {
     durationMinutes: z.number().int().min(15).max(240),
     skillLevel: z.enum(['Beginner', 'Intermediate', 'Advanced']),
     language: z.string().min(2).max(40),
-    maxParticipants: z.number().int().min(2).max(100),
+    maxParticipants: z.number().int().min(2).max(2000),
     mode: z.enum(['Online', 'In-person']),
     accessType: z.enum(['Public', 'Approval-based']),
+    groupId: z.string().max(120).optional(),
   });
 
   app.post('/api/sessions', requireAuth, async (req, res) => {
@@ -992,6 +1002,23 @@ async function startServer() {
 
     const uid = req.authUser!.id;
     const d = parsed.data;
+    if (d.groupId) {
+      const [member] = await db
+        .select()
+        .from(groupMembers)
+        .where(
+          and(
+            eq(groupMembers.groupId, d.groupId),
+            eq(groupMembers.userId, uid),
+            eq(groupMembers.status, 'member')
+          )
+        )
+        .limit(1);
+      if (!member) {
+        res.status(403).json({ error: 'Join this community before hosting sessions inside it.' });
+        return;
+      }
+    }
     const { dateLabel, dateBucket } = computeDateBucket(d.date);
     const id = `session-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
 
@@ -1019,6 +1046,15 @@ async function startServer() {
       isLiveNow: dateBucket === 'today',
       status: dateBucket === 'today' ? 'live' : 'scheduled',
     });
+
+    if (d.groupId) {
+      await db.insert(analyticsEvents).values({
+        id: `meta-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        eventName: 'item_group',
+        category: 'community_meta',
+        metadata: { itemId: id, groupId: d.groupId },
+      });
+    }
 
     await db
       .update(peerProfiles)
@@ -1076,8 +1112,8 @@ async function startServer() {
           .from(sessions)
           .where(eq(sessions.id, sessionId))
           .for('update');
-        if (!lockedSession) return 'not_found' as const;
-        if (lockedSession.status === 'ended') return 'ended' as const;
+        if (!lockedSession) return { status: 'not_found' as const };
+        if (lockedSession.status === 'ended') return { status: 'ended' as const };
 
         const [existingInTx] = await tx
           .select()
@@ -1100,7 +1136,7 @@ async function startServer() {
               participantsCount: sql`GREATEST(1, ${sessions.participantsCount} - 1)`,
             })
             .where(eq(sessions.id, sessionId));
-          return 'left' as const;
+          return { status: 'left' as const };
         }
 
         const [incremented] = await tx
@@ -1116,7 +1152,7 @@ async function startServer() {
           .returning();
 
         if (!incremented) {
-          return 'full' as const;
+          return { status: 'full' as const };
         }
 
         await tx.insert(sessionParticipants).values({
@@ -1129,22 +1165,25 @@ async function startServer() {
           .update(peerProfiles)
           .set({ sessionsAttended: sql`${peerProfiles.sessionsAttended} + 1` })
           .where(eq(peerProfiles.userId, uid));
-        return 'joined' as const;
+        return {
+          status: 'joined' as const,
+          nextCount: incremented.participantsCount,
+        };
       });
 
-      if (outcome === 'not_found') {
+      if (outcome.status === 'not_found') {
         res.status(404).json({ error: 'Session not found.' });
         return;
       }
-      if (outcome === 'ended') {
+      if (outcome.status === 'ended') {
         res.status(410).json({ error: 'This session has already ended.' });
         return;
       }
-      if (outcome === 'full') {
+      if (outcome.status === 'full') {
         res.status(400).json({ error: 'This session is currently full.' });
         return;
       }
-      if (outcome === 'left') {
+      if (outcome.status === 'left') {
         await createAndPushNotification(realtime, {
           userId: uid,
           category: 'session-cancellation',
@@ -1155,6 +1194,37 @@ async function startServer() {
         return;
       }
 
+      const metaEvs = await db
+        .select()
+        .from(analyticsEvents)
+        .where(eq(analyticsEvents.eventName, 'item_group'));
+      const sessionGroupId = metaEvs.find(
+        (e) => (e.metadata as Record<string, unknown>).itemId === sessionId
+      )?.metadata?.groupId;
+      const explicitKind =
+        typeof sessionGroupId === 'string' && sessionGroupId
+          ? await resolveGroupKind(sessionGroupId)
+          : null;
+      const creditGroupId =
+        explicitKind === 'institute'
+          ? (sessionGroupId as string)
+          : await getUserInstituteGroupId(sessionRow.hostUserId);
+      const nextCount = outcome.nextCount;
+      if (creditGroupId && nextCount >= 2) {
+        await awardHostedSessionBaseCredits({
+          groupId: creditGroupId,
+          hostUserId: sessionRow.hostUserId,
+          sessionId,
+          sessionTitle: sessionRow.title,
+        });
+        await awardRoomMilestoneCredits({
+          groupId: creditGroupId,
+          hostUserId: sessionRow.hostUserId,
+          sourceId: sessionId,
+          title: sessionRow.title,
+          participantCount: nextCount,
+        });
+      }
       await db.insert(analyticsEvents).values({
         id: `ev-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
         eventName: 'session_joined',
@@ -1298,6 +1368,51 @@ async function startServer() {
             sanitizeText(String(reviewComment || ''), 600) ||
             `Helpful session hosted by ${sanitizeText(String(hostName || 'Peer Host'), 80)}.`,
         });
+
+        if (typeof roomId === 'string' && roomId) {
+          const [sessRow] = await db
+            .select()
+            .from(sessions)
+            .where(eq(sessions.id, roomId))
+            .limit(1);
+          const metaEvs = await db
+            .select()
+            .from(analyticsEvents)
+            .where(eq(analyticsEvents.eventName, 'item_group'));
+          const sessGroupId = metaEvs.find(
+            (e) => (e.metadata as Record<string, unknown>).itemId === roomId
+          )?.metadata?.groupId;
+          const explicitKind =
+            typeof sessGroupId === 'string' && sessGroupId
+              ? await resolveGroupKind(sessGroupId)
+              : null;
+          const creditGroupId =
+            explicitKind === 'institute'
+              ? (sessGroupId as string)
+              : await getUserInstituteGroupId(hostPeerId);
+          if (sessRow && creditGroupId) {
+            const hostReviews = await db
+              .select()
+              .from(reviews)
+              .where(eq(reviews.targetUserId, hostPeerId));
+            const matching = hostReviews.filter(
+              (r) => r.sessionTitle === sessRow.title
+            );
+            const count = Math.max(1, matching.length);
+            const avg =
+              matching.length > 0
+                ? matching.reduce((acc, r) => acc + r.rating, 0) / matching.length
+                : Math.min(5, Math.max(1, Math.round(rating)));
+            await awardSessionTeachingCredits({
+              groupId: creditGroupId,
+              hostUserId: hostPeerId,
+              sessionId: sessRow.id,
+              sessionTitle: sessRow.title,
+              reviewCount: count,
+              avgRating: avg,
+            });
+          }
+        }
       }
     }
 
@@ -2073,8 +2188,9 @@ async function startServer() {
       title: z.string().min(4).max(140),
       topic: z.string().min(2).max(80),
       description: z.string().min(10).max(800),
-      maxParticipants: z.number().int().min(2).max(50),
+      maxParticipants: z.number().int().min(2).max(2000),
       accessType: z.enum(['Public', 'Approval-based']),
+      groupId: z.string().max(120).optional(),
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -2083,6 +2199,23 @@ async function startServer() {
     }
     const uid = req.authUser!.id;
     const d = parsed.data;
+    if (d.groupId) {
+      const [member] = await db
+        .select()
+        .from(groupMembers)
+        .where(
+          and(
+            eq(groupMembers.groupId, d.groupId),
+            eq(groupMembers.userId, uid),
+            eq(groupMembers.status, 'member')
+          )
+        )
+        .limit(1);
+      if (!member) {
+        res.status(403).json({ error: 'Join this community before creating rooms inside it.' });
+        return;
+      }
+    }
     const roomId = `room-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
 
     await db.insert(studyRooms).values({
@@ -2094,6 +2227,14 @@ async function startServer() {
       maxParticipants: d.maxParticipants,
       accessType: d.accessType,
     });
+    if (d.groupId) {
+      await db.insert(analyticsEvents).values({
+        id: `meta-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        eventName: 'item_group',
+        category: 'community_meta',
+        metadata: { itemId: roomId, groupId: d.groupId },
+      });
+    }
     await db.insert(studyRoomMembers).values({
       id: `srm-${roomId}-${uid}`,
       roomId,
@@ -2127,6 +2268,42 @@ async function startServer() {
         status,
       })
       .onConflictDoNothing();
+
+    if (status === 'member') {
+      const metaEvs = await db
+        .select()
+        .from(analyticsEvents)
+        .where(eq(analyticsEvents.eventName, 'item_group'));
+      const roomGroupId = metaEvs.find(
+        (e) => (e.metadata as Record<string, unknown>).itemId === roomId
+      )?.metadata?.groupId;
+      const explicitKind =
+        typeof roomGroupId === 'string' && roomGroupId
+          ? await resolveGroupKind(roomGroupId)
+          : null;
+      const creditGroupId =
+        explicitKind === 'institute'
+          ? (roomGroupId as string)
+          : await getUserInstituteGroupId(room.hostUserId);
+      if (creditGroupId) {
+        const members = await db
+          .select()
+          .from(studyRoomMembers)
+          .where(
+            and(
+              eq(studyRoomMembers.roomId, roomId),
+              eq(studyRoomMembers.status, 'member')
+            )
+          );
+        await awardRoomMilestoneCredits({
+          groupId: creditGroupId,
+          hostUserId: room.hostUserId,
+          sourceId: roomId,
+          title: room.title,
+          participantCount: members.length,
+        });
+      }
+    }
 
     res.json({ ok: true, status });
   });
@@ -2493,6 +2670,7 @@ async function startServer() {
       .update(learningGoals)
       .set({ completedSessions: next })
       .where(eq(learningGoals.id, goal.id));
+
     await db
       .update(peerProfiles)
       .set({ streakDays: sql`${peerProfiles.streakDays} + 1` })
@@ -2819,6 +2997,8 @@ async function startServer() {
     collaborators: z.array(z.string().max(80)).max(12).optional(),
     learningJourney: z.string().min(12).max(1200),
     relatedSessionTitle: z.string().max(140).optional(),
+    groupId: z.string().max(120).optional(),
+    aiVerificationReport: z.any().optional(),
   });
 
   app.post('/api/projects', requireAuth, async (req, res) => {
@@ -2839,10 +3019,31 @@ async function startServer() {
     }
 
     const uid = req.authUser!.id;
+    if (d.groupId) {
+      const [member] = await db
+        .select()
+        .from(groupMembers)
+        .where(
+          and(
+            eq(groupMembers.groupId, d.groupId),
+            eq(groupMembers.userId, uid),
+            eq(groupMembers.status, 'member')
+          )
+        )
+        .limit(1);
+      if (!member) {
+        res.status(403).json({ error: 'Join this community before uploading projects to it.' });
+        return;
+      }
+    }
     const id = `proj-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
     const safeCover =
       d.coverImage?.trim() ||
       '/src/assets/images/project_design_system_1796954431270.jpg';
+    const report =
+      d.aiVerificationReport && typeof d.aiVerificationReport === 'object'
+        ? d.aiVerificationReport
+        : null;
 
     await db.insert(projects).values({
       id,
@@ -2863,6 +3064,44 @@ async function startServer() {
       likesCount: 1,
       likedByUserIds: [uid],
     });
+
+    try {
+      if (d.groupId) {
+        await db.insert(analyticsEvents).values({
+          id: `meta-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+          eventName: 'item_group',
+          category: 'community_meta',
+          metadata: { itemId: id, groupId: d.groupId },
+        });
+      }
+      if (report) {
+        await db.insert(analyticsEvents).values({
+          id: `rep-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+          eventName: 'project_ai_report',
+          category: 'community_meta',
+          metadata: { projectId: id, report } as unknown as Record<string, string | number>,
+        });
+      }
+
+      if (report && typeof report.overallScore === 'number') {
+        const explicitKind = d.groupId ? await resolveGroupKind(d.groupId) : null;
+        const creditGroupId =
+          explicitKind === 'institute'
+            ? d.groupId!
+            : await getUserInstituteGroupId(uid);
+        if (creditGroupId) {
+          await awardProjectTechnicalCredits({
+            groupId: creditGroupId,
+            creatorUserId: uid,
+            projectId: id,
+            projectTitle: sanitizeText(d.title, 140),
+            overallScore: report.overallScore,
+          });
+        }
+      }
+    } catch (metaErr) {
+      console.error('[Project Meta/Credit Error]', metaErr);
+    }
 
     const workspace = await buildWorkspaceBootstrap(uid);
     res.status(201).json({ ok: true, id, workspace });
@@ -2888,11 +3127,9 @@ async function startServer() {
       return;
     }
 
-    const { githubUrl, code, title, description } = parsed.data;
+    const { projectId, githubUrl, code, title, description } = parsed.data;
     if (!githubUrl?.trim() && !code?.trim()) {
-      res.status(400).json({
-        error: 'Provide a GitHub repository URL or code snippet to verify.',
-      });
+      res.status(400).json({ error: 'Provide a GitHub repository URL or code snippet to verify.' });
       return;
     }
 
@@ -2903,12 +3140,53 @@ async function startServer() {
         title: title ? sanitizeText(title, 140) : undefined,
         description: description ? sanitizeText(description, 1500) : undefined,
       });
+      if (projectId) {
+        const [proj] = await db
+          .select({
+            id: projects.id,
+            creatorUserId: projects.creatorUserId,
+            title: projects.title,
+          })
+          .from(projects)
+          .where(eq(projects.id, projectId))
+          .limit(1);
+        if (proj && (proj.creatorUserId === req.authUser!.id || req.authUser!.role === 'admin')) {
+          await db.insert(analyticsEvents).values({
+            id: `rep-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+            eventName: 'project_ai_report',
+            category: 'community_meta',
+            metadata: { projectId: proj.id, report } as unknown as Record<string, string | number>,
+          });
+          const metaEvs = await db
+            .select()
+            .from(analyticsEvents)
+            .where(eq(analyticsEvents.eventName, 'item_group'));
+          const projGroupId = metaEvs.find(
+            (e) => (e.metadata as Record<string, unknown>).itemId === proj.id
+          )?.metadata?.groupId;
+          const explicitKind =
+            typeof projGroupId === 'string' && projGroupId
+              ? await resolveGroupKind(projGroupId)
+              : null;
+          const creditGroupId =
+            explicitKind === 'institute'
+              ? (projGroupId as string)
+              : await getUserInstituteGroupId(proj.creatorUserId);
+          if (creditGroupId) {
+            await awardProjectTechnicalCredits({
+              groupId: creditGroupId,
+              creatorUserId: proj.creatorUserId,
+              projectId: proj.id,
+              projectTitle: proj.title,
+              overallScore: report.overallScore,
+            });
+          }
+        }
+      }
       res.json({ ok: true, report });
     } catch (err) {
       const message =
-        err instanceof Error
-          ? err.message
-          : 'Unable to verify project with Adaption AI.';
+        err instanceof Error ? err.message : 'Unable to verify project with Adaption AI.';
       res.status(400).json({ error: message });
     }
   });
@@ -2999,6 +3277,90 @@ async function startServer() {
     res.status(201).json({ ok: true, id, workspace });
   });
 
+  app.post('/api/projects/verify', requireAuth, async (req, res) => {
+    const rate = writeLimiter.check(clientKey(req));
+    if (!rate.allowed) {
+      res.status(429).json({ error: 'Rate limit exceeded. Please retry shortly.' });
+      return;
+    }
+
+    const verifySchema = z.object({
+      projectId: z.string().max(120).optional(),
+      githubUrl: z.string().max(400).optional(),
+      code: z.string().max(25_000).optional(),
+      title: z.string().max(140).optional(),
+      description: z.string().max(1500).optional(),
+    });
+    const parsed = verifySchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid project verification request.' });
+      return;
+    }
+
+    const { projectId, githubUrl, code, title, description } = parsed.data;
+    if (!githubUrl?.trim() && !code?.trim()) {
+      res.status(400).json({ error: 'Provide a GitHub repository URL or code snippet to verify.' });
+      return;
+    }
+
+    try {
+      const report = await evaluateProjectWithAdaption({
+        githubUrl: githubUrl?.trim() || undefined,
+        code: code?.trim() || undefined,
+        title: title ? sanitizeText(title, 140) : undefined,
+        description: description ? sanitizeText(description, 1500) : undefined,
+      });
+      if (projectId) {
+        const [proj] = await db
+          .select({
+            id: projects.id,
+            creatorUserId: projects.creatorUserId,
+            title: projects.title,
+          })
+          .from(projects)
+          .where(eq(projects.id, projectId))
+          .limit(1);
+        if (proj) {
+          await db.insert(analyticsEvents).values({
+            id: `rep-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+            eventName: 'project_ai_report',
+            category: 'community_meta',
+            metadata: { projectId: proj.id, report } as unknown as Record<string, string | number>,
+          });
+          const metaEvs = await db
+            .select()
+            .from(analyticsEvents)
+            .where(eq(analyticsEvents.eventName, 'item_group'));
+          const projGroupId = metaEvs.find(
+            (e) => (e.metadata as Record<string, unknown>).itemId === proj.id
+          )?.metadata?.groupId;
+          const explicitKind =
+            typeof projGroupId === 'string' && projGroupId
+              ? await resolveGroupKind(projGroupId)
+              : null;
+          const creditGroupId =
+            explicitKind === 'institute'
+              ? (projGroupId as string)
+              : await getUserInstituteGroupId(proj.creatorUserId);
+          if (creditGroupId) {
+            await awardProjectTechnicalCredits({
+              groupId: creditGroupId,
+              creatorUserId: proj.creatorUserId,
+              projectId: proj.id,
+              projectTitle: proj.title,
+              overallScore: report.overallScore,
+            });
+          }
+        }
+      }
+      res.json({ ok: true, report });
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Unable to verify project with Adaption AI.';
+      res.status(400).json({ error: message });
+    }
+  });
+
   // -------------------------------------------------------------------------
   // 10C. Community Groups Routes
   // -------------------------------------------------------------------------
@@ -3016,6 +3378,7 @@ async function startServer() {
     ]),
     description: z.string().min(14).max(1000),
     accessType: z.enum(['Public', 'Private']),
+    groupKind: z.enum(['normal', 'institute']).optional(),
     locationOrCollege: z.string().max(120).optional(),
   });
 
@@ -3032,6 +3395,18 @@ async function startServer() {
     }
     const uid = req.authUser!.id;
     const d = parsed.data;
+    const groupKind: 'normal' | 'institute' =
+      d.groupKind ?? (d.category === 'College' ? 'institute' : 'normal');
+    if (groupKind === 'institute') {
+      const existingInst = await getUserInstituteGroupId(uid);
+      if (existingInst) {
+        res.status(400).json({
+          error:
+            'You can only belong to one Institute-level group at a time. Leave your current institute group first.',
+        });
+        return;
+      }
+    }
     const id = `grp-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
 
     await db.insert(communityGroups).values({
@@ -3040,9 +3415,16 @@ async function startServer() {
       name: sanitizeText(d.name, 120),
       category: d.category,
       description: sanitizeText(d.description, 1000),
-      accessType: d.accessType,
+      accessType: groupKind === 'institute' ? 'Private' : d.accessType,
       locationOrCollege: sanitizeText(d.locationOrCollege || 'Online · Global', 120),
       pinnedResources: [],
+    });
+
+    await db.insert(analyticsEvents).values({
+      id: `gkind-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+      eventName: 'group_kind',
+      category: 'community_meta',
+      metadata: { groupId: id, groupKind },
     });
 
     await db.insert(groupMembers).values({
@@ -3055,6 +3437,90 @@ async function startServer() {
 
     const workspace = await buildWorkspaceBootstrap(uid);
     res.status(201).json({ ok: true, id, workspace });
+  });
+
+  app.post('/api/projects/verify', requireAuth, async (req, res) => {
+    const rate = writeLimiter.check(clientKey(req));
+    if (!rate.allowed) {
+      res.status(429).json({ error: 'Rate limit exceeded. Please retry shortly.' });
+      return;
+    }
+
+    const verifySchema = z.object({
+      projectId: z.string().max(120).optional(),
+      githubUrl: z.string().max(400).optional(),
+      code: z.string().max(25_000).optional(),
+      title: z.string().max(140).optional(),
+      description: z.string().max(1500).optional(),
+    });
+    const parsed = verifySchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid project verification request.' });
+      return;
+    }
+
+    const { projectId, githubUrl, code, title, description } = parsed.data;
+    if (!githubUrl?.trim() && !code?.trim()) {
+      res.status(400).json({ error: 'Provide a GitHub repository URL or code snippet to verify.' });
+      return;
+    }
+
+    try {
+      const report = await evaluateProjectWithAdaption({
+        githubUrl: githubUrl?.trim() || undefined,
+        code: code?.trim() || undefined,
+        title: title ? sanitizeText(title, 140) : undefined,
+        description: description ? sanitizeText(description, 1500) : undefined,
+      });
+      if (projectId) {
+        const [proj] = await db
+          .select({
+            id: projects.id,
+            creatorUserId: projects.creatorUserId,
+            title: projects.title,
+          })
+          .from(projects)
+          .where(eq(projects.id, projectId))
+          .limit(1);
+        if (proj) {
+          await db.insert(analyticsEvents).values({
+            id: `rep-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+            eventName: 'project_ai_report',
+            category: 'community_meta',
+            metadata: { projectId: proj.id, report } as unknown as Record<string, string | number>,
+          });
+          const metaEvs = await db
+            .select()
+            .from(analyticsEvents)
+            .where(eq(analyticsEvents.eventName, 'item_group'));
+          const projGroupId = metaEvs.find(
+            (e) => (e.metadata as Record<string, unknown>).itemId === proj.id
+          )?.metadata?.groupId;
+          const explicitKind =
+            typeof projGroupId === 'string' && projGroupId
+              ? await resolveGroupKind(projGroupId)
+              : null;
+          const creditGroupId =
+            explicitKind === 'institute'
+              ? (projGroupId as string)
+              : await getUserInstituteGroupId(proj.creatorUserId);
+          if (creditGroupId) {
+            await awardProjectTechnicalCredits({
+              groupId: creditGroupId,
+              creatorUserId: proj.creatorUserId,
+              projectId: proj.id,
+              projectTitle: proj.title,
+              overallScore: report.overallScore,
+            });
+          }
+        }
+      }
+      res.json({ ok: true, report });
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Unable to verify project with Adaption AI.';
+      res.status(400).json({ error: message });
+    }
   });
 
   app.post('/api/groups/:id/join', requireAuth, async (req, res) => {
@@ -3076,7 +3542,21 @@ async function startServer() {
       .limit(1);
 
     if (!existing) {
-      const nextStatus = grp.accessType === 'Private' ? 'pending' : 'member';
+      const targetKind = await resolveGroupKind(grp.id, grp.category);
+      if (targetKind === 'institute') {
+        const existingInst = await getUserInstituteGroupId(uid);
+        if (existingInst && existingInst !== grp.id) {
+          res.status(400).json({
+            error:
+              'You can only belong to one Institute-level group at a time. Leave your current institute group first.',
+          });
+          return;
+        }
+      }
+      const nextStatus =
+        targetKind === 'institute' || grp.accessType === 'Private'
+          ? 'pending'
+          : 'member';
       await db.insert(groupMembers).values({
         id: `gm-${grp.id}-${uid}`,
         groupId: grp.id,
@@ -3122,6 +3602,33 @@ async function startServer() {
     res.json({ ok: true, workspace });
   });
 
+  async function isCommunityAdmin(
+    groupId: string,
+    userId: string,
+    platformRole: 'peer' | 'admin'
+  ): Promise<boolean> {
+    if (platformRole === 'admin') return true;
+    const [grp] = await db
+      .select()
+      .from(communityGroups)
+      .where(eq(communityGroups.id, groupId))
+      .limit(1);
+    if (!grp) return false;
+    if (grp.creatorUserId === userId) return true;
+    const [member] = await db
+      .select()
+      .from(groupMembers)
+      .where(
+        and(
+          eq(groupMembers.groupId, groupId),
+          eq(groupMembers.userId, userId),
+          eq(groupMembers.status, 'member')
+        )
+      )
+      .limit(1);
+    return member?.role === 'host' || member?.role === 'admin';
+  }
+
   app.post('/api/groups/:id/requests/:userId', requireAuth, async (req, res) => {
     const uid = req.authUser!.id;
     const [grp] = await db
@@ -3133,9 +3640,9 @@ async function startServer() {
       res.status(404).json({ error: 'Group not found.' });
       return;
     }
-    const isAdmin = req.authUser!.role === 'admin';
-    if (grp.creatorUserId !== uid && !isAdmin) {
-      res.status(403).json({ error: 'Only the group host can moderate join requests.' });
+    const canAdmin = await isCommunityAdmin(grp.id, uid, req.authUser!.role);
+    if (!canAdmin) {
+      res.status(403).json({ error: 'Only community admins can moderate join requests.' });
       return;
     }
 
@@ -3143,6 +3650,17 @@ async function startServer() {
     const targetUserId = req.params.userId;
 
     if (decision === 'approve') {
+      const targetKind = await resolveGroupKind(grp.id, grp.category);
+      if (targetKind === 'institute') {
+        const existingInst = await getUserInstituteGroupId(targetUserId);
+        if (existingInst && existingInst !== grp.id) {
+          res.status(400).json({
+            error:
+              'This student is already a member of another Institute-level group.',
+          });
+          return;
+        }
+      }
       await db
         .update(groupMembers)
         .set({ status: 'member' })
@@ -3184,8 +3702,9 @@ async function startServer() {
       res.status(404).json({ error: 'Group not found.' });
       return;
     }
-    if (grp.creatorUserId !== uid && req.authUser!.role !== 'admin') {
-      res.status(403).json({ error: 'Only group hosts can remove members.' });
+    const canAdmin = await isCommunityAdmin(grp.id, uid, req.authUser!.role);
+    if (!canAdmin) {
+      res.status(403).json({ error: 'Only community admins can remove members.' });
       return;
     }
     if (req.params.userId === grp.creatorUserId) {
@@ -3200,6 +3719,210 @@ async function startServer() {
           eq(groupMembers.userId, req.params.userId)
         )
       );
+    const workspace = await buildWorkspaceBootstrap(uid);
+    res.json({ ok: true, workspace });
+  });
+
+  // Promote or demote a community member to/from Admin
+  app.post('/api/groups/:id/admins', requireAuth, async (req, res) => {
+    const uid = req.authUser!.id;
+    const targetUserId = String(req.body?.userId || '').trim();
+    const nextRole = req.body?.role === 'admin' ? 'admin' : 'member';
+    if (!targetUserId) {
+      res.status(400).json({ error: 'Target userId is required.' });
+      return;
+    }
+
+    const [grp] = await db
+      .select()
+      .from(communityGroups)
+      .where(eq(communityGroups.id, req.params.id))
+      .limit(1);
+    if (!grp) {
+      res.status(404).json({ error: 'Community not found.' });
+      return;
+    }
+    const canAdmin = await isCommunityAdmin(grp.id, uid, req.authUser!.role);
+    if (!canAdmin) {
+      res.status(403).json({ error: 'Only community admins can manage admin roles.' });
+      return;
+    }
+    if (targetUserId === grp.creatorUserId) {
+      res.status(400).json({ error: 'Cannot change the primary creator role.' });
+      return;
+    }
+
+    await db
+      .update(groupMembers)
+      .set({ role: nextRole })
+      .where(
+        and(
+          eq(groupMembers.groupId, grp.id),
+          eq(groupMembers.userId, targetUserId),
+          eq(groupMembers.status, 'member')
+        )
+      );
+
+    await createAndPushNotification(realtime, {
+      userId: targetUserId,
+      category: 'group-activity',
+      title: nextRole === 'admin' ? `Admin role in ${grp.name}` : `Role updated in ${grp.name}`,
+      text:
+        nextRole === 'admin'
+          ? `You were promoted to Community Admin in "${grp.name}".`
+          : `Your role in "${grp.name}" was updated to Member.`,
+    });
+
+    const workspace = await buildWorkspaceBootstrap(uid);
+    res.json({ ok: true, workspace });
+  });
+
+  // Save a recorded community session video for admin review
+  app.post('/api/groups/:id/recordings', requireAuth, async (req, res) => {
+    const uid = req.authUser!.id;
+    const schema = z.object({
+      title: z.string().min(2).max(160),
+      recordingUrl: z.string().min(4).max(400),
+      sessionId: z.string().max(120).optional(),
+      durationSeconds: z.number().int().min(0).max(36000).optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success || !isSafeMediaUrl(parsed.data.recordingUrl)) {
+      res.status(400).json({ error: 'Invalid community recording payload.' });
+      return;
+    }
+
+    const [grp] = await db
+      .select()
+      .from(communityGroups)
+      .where(eq(communityGroups.id, req.params.id))
+      .limit(1);
+    if (!grp) {
+      res.status(404).json({ error: 'Community not found.' });
+      return;
+    }
+
+    const [membership] = await db
+      .select()
+      .from(groupMembers)
+      .where(
+        and(
+          eq(groupMembers.groupId, grp.id),
+          eq(groupMembers.userId, uid)
+        )
+      )
+      .limit(1);
+    if (
+      !canAccessGroupAction({
+        isCreator: grp.creatorUserId === uid,
+        isAdmin: req.authUser!.role === 'admin',
+        membershipStatus: membership?.status ?? null,
+      })
+    ) {
+      res.status(403).json({ error: 'Active community membership required to submit recordings.' });
+      return;
+    }
+
+    const id = `rec-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+    const caps = await getSchemaCapabilities();
+    if (caps.hasCommunityRecordingsTable) {
+      await db.insert(communityRecordings).values({
+        id,
+        groupId: grp.id,
+        sessionId: parsed.data.sessionId || null,
+        hostUserId: uid,
+        title: sanitizeText(parsed.data.title, 160),
+        recordingUrl: parsed.data.recordingUrl.trim(),
+        durationSeconds: parsed.data.durationSeconds ?? 0,
+        reviewStatus: 'pending',
+        reviewNote: '',
+      });
+    } else {
+      await db.insert(analyticsEvents).values({
+        id,
+        eventName: 'community_recording',
+        category: 'community_recording',
+        metadata: {
+          groupId: grp.id,
+          sessionId: parsed.data.sessionId || '',
+          hostUserId: uid,
+          title: sanitizeText(parsed.data.title, 160),
+          recordingUrl: parsed.data.recordingUrl.trim(),
+          durationSeconds: parsed.data.durationSeconds ?? 0,
+          reviewStatus: 'pending',
+          reviewNote: '',
+        },
+      });
+    }
+
+    const adminRows = await db
+      .select()
+      .from(groupMembers)
+      .where(
+        and(eq(groupMembers.groupId, grp.id), eq(groupMembers.status, 'member'))
+      );
+    for (const m of adminRows) {
+      if ((m.role === 'host' || m.role === 'admin') && m.userId !== uid) {
+        await createAndPushNotification(realtime, {
+          userId: m.userId,
+          category: 'group-activity',
+          title: `New session recording in ${grp.name}`,
+          text: `"${sanitizeText(parsed.data.title, 100)}" is ready for admin review.`,
+        });
+      }
+    }
+
+    const workspace = await buildWorkspaceBootstrap(uid);
+    res.status(201).json({ ok: true, id, workspace });
+  });
+
+  // Community Admin review of a session recording
+  app.put('/api/groups/:id/recordings/:recordingId/review', requireAuth, async (req, res) => {
+    const uid = req.authUser!.id;
+    const canAdmin = await isCommunityAdmin(req.params.id, uid, req.authUser!.role);
+    if (!canAdmin) {
+      res.status(403).json({ error: 'Only community admins can review recordings.' });
+      return;
+    }
+    const reviewStatus = req.body?.reviewStatus === 'flagged' ? 'flagged' : 'approved';
+    const reviewNote = sanitizeText(String(req.body?.reviewNote || ''), 500);
+    const caps = await getSchemaCapabilities();
+
+    if (caps.hasCommunityRecordingsTable) {
+      await db
+        .update(communityRecordings)
+        .set({
+          reviewStatus,
+          reviewNote,
+          reviewedByAdminId: uid,
+        })
+        .where(
+          and(
+            eq(communityRecordings.id, req.params.recordingId),
+            eq(communityRecordings.groupId, req.params.id)
+          )
+        );
+    } else {
+      const [rec] = await db
+        .select()
+        .from(analyticsEvents)
+        .where(eq(analyticsEvents.id, req.params.recordingId))
+        .limit(1);
+      if (rec) {
+        await db
+          .update(analyticsEvents)
+          .set({
+            metadata: {
+              ...(rec.metadata as Record<string, string | number>),
+              reviewStatus,
+              reviewNote,
+              reviewedByAdminId: uid,
+            },
+          })
+          .where(eq(analyticsEvents.id, rec.id));
+      }
+    }
+
     const workspace = await buildWorkspaceBootstrap(uid);
     res.json({ ok: true, workspace });
   });
@@ -3856,6 +4579,7 @@ async function startServer() {
       return;
     }
     const nextVerified = !prof.verified;
+
     await db
       .update(peerProfiles)
       .set({ verified: nextVerified })

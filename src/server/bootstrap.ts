@@ -1,13 +1,15 @@
 import { desc, eq, or } from 'drizzle-orm';
-import { db } from '../db/index.ts';
+import { db, getSchemaCapabilities } from '../db/index.ts';
 import {
   adminActions,
   analyticsEvents,
   badges,
   bookings,
   comments,
+  communityCreditEvents,
   communityGroups,
   communityPosts,
+  communityRecordings,
   groupMembers,
   groupPosts,
   learningGoals,
@@ -47,7 +49,13 @@ import type {
   RichNotificationCategory,
   StudyRoom,
 } from '../utils/phase3.ts';
-import type { CommunityGroup, GroupCategory, PeerProject, ProjectStatus } from '../utils/matching.ts';
+import type {
+  CommunityAdminInsights,
+  CommunityGroup,
+  GroupCategory,
+  PeerProject,
+  ProjectStatus,
+} from '../utils/matching.ts';
 import type { PlanTierId } from '../services/paymentProvider.ts';
 
 function formatRelativeTime(date: Date): string {
@@ -156,6 +164,7 @@ export interface HydratedWorkspacePayload {
 export async function buildWorkspaceBootstrap(
   currentUserId: string
 ): Promise<HydratedWorkspacePayload | null> {
+  const caps = await getSchemaCapabilities();
   const [
     allUsers,
     allProfiles,
@@ -183,6 +192,9 @@ export async function buildWorkspaceBootstrap(
     allGroupPosts,
     groupChatMessages,
     allRecordings,
+    allCreditEvents,
+    allCommunityRecordings,
+    communityMetaEvents,
   ] = await Promise.all([
     db.select().from(users),
     db.select().from(peerProfiles),
@@ -259,7 +271,85 @@ export async function buildWorkspaceBootstrap(
       .from(sessionRecordings)
       .orderBy(desc(sessionRecordings.createdAt))
       .limit(40),
+    caps.hasCommunityCreditTable
+      ? db.select().from(communityCreditEvents).orderBy(desc(communityCreditEvents.createdAt))
+      : db
+          .select()
+          .from(analyticsEvents)
+          .where(eq(analyticsEvents.eventName, 'community_credit'))
+          .orderBy(desc(analyticsEvents.createdAt))
+          .then((rows) =>
+            rows.map((r) => {
+              const m = r.metadata as Record<string, unknown>;
+              return {
+                id: r.id,
+                groupId: String(m.groupId || ''),
+                userId: String(m.userId || ''),
+                category: String(m.creditCategory || 'leadership'),
+                sourceType: String(m.sourceType || 'milestone'),
+                sourceId: String(m.sourceId || ''),
+                milestoneKey: String(m.milestoneKey || ''),
+                points: Number(m.points || 0),
+                reason: String(m.reason || ''),
+                createdAt: r.createdAt,
+              };
+            })
+          ),
+    caps.hasCommunityRecordingsTable
+      ? db.select().from(communityRecordings).orderBy(desc(communityRecordings.createdAt))
+      : db
+          .select()
+          .from(analyticsEvents)
+          .where(eq(analyticsEvents.eventName, 'community_recording'))
+          .orderBy(desc(analyticsEvents.createdAt))
+          .then((rows) =>
+            rows.map((r) => {
+              const m = r.metadata as Record<string, unknown>;
+              return {
+                id: r.id,
+                groupId: String(m.groupId || ''),
+                sessionId: m.sessionId ? String(m.sessionId) : null,
+                hostUserId: String(m.hostUserId || ''),
+                title: String(m.title || 'Recorded Session'),
+                recordingUrl: String(m.recordingUrl || ''),
+                durationSeconds: Number(m.durationSeconds || 0),
+                reviewedByAdminId: m.reviewedByAdminId ? String(m.reviewedByAdminId) : null,
+                reviewStatus: String(m.reviewStatus || 'pending'),
+                reviewNote: String(m.reviewNote || ''),
+                createdAt: r.createdAt,
+              };
+            })
+          ),
+    db
+      .select()
+      .from(analyticsEvents)
+      .where(eq(analyticsEvents.category, 'community_meta'))
+      .orderBy(desc(analyticsEvents.createdAt)),
   ]);
+
+  // Resolve community group links, group kinds, & AI verification reports from community_meta
+  const metaGroupMap = new Map<string, string>();
+  const metaGroupKindMap = new Map<string, 'normal' | 'institute'>();
+  const metaReportMap = new Map<string, PeerProject['aiVerificationReport']>();
+  for (const ev of communityMetaEvents) {
+    const m = ev.metadata as Record<string, unknown>;
+    if (ev.eventName === 'item_group' && m.itemId && m.groupId) {
+      metaGroupMap.set(String(m.itemId), String(m.groupId));
+    }
+    if (
+      ev.eventName === 'group_kind' &&
+      m.groupId &&
+      (m.groupKind === 'institute' || m.groupKind === 'normal')
+    ) {
+      metaGroupKindMap.set(String(m.groupId), m.groupKind);
+    }
+    if (ev.eventName === 'project_ai_report' && m.projectId && m.report && !metaReportMap.has(String(m.projectId))) {
+      metaReportMap.set(
+        String(m.projectId),
+        m.report as unknown as PeerProject['aiVerificationReport']
+      );
+    }
+  }
 
   const currentUserRow = allUsers.find((u) => u.id === currentUserId);
   const currentProfileRow = allProfiles.find((p) => p.userId === currentUserId);
@@ -306,6 +396,45 @@ export async function buildWorkspaceBootstrap(
     return Math.round((arr.reduce((a, b) => a + b, 0) / arr.length) * 10) / 10;
   };
 
+  const groupNameMap = new Map(allCommunityGroups.map((g) => [g.id, g.name]));
+  const creditsByUserGroup = new Map<
+    string,
+    Map<
+      string,
+      {
+        groupId: string;
+        groupName: string;
+        totalPoints: number;
+        leadership: number;
+        technical: number;
+        teaching: number;
+      }
+    >
+  >();
+  for (const ev of allCreditEvents) {
+    let byGroup = creditsByUserGroup.get(ev.userId);
+    if (!byGroup) {
+      byGroup = new Map();
+      creditsByUserGroup.set(ev.userId, byGroup);
+    }
+    let entry = byGroup.get(ev.groupId);
+    if (!entry) {
+      entry = {
+        groupId: ev.groupId,
+        groupName: groupNameMap.get(ev.groupId) ?? 'Community',
+        totalPoints: 0,
+        leadership: 0,
+        technical: 0,
+        teaching: 0,
+      };
+      byGroup.set(ev.groupId, entry);
+    }
+    entry.totalPoints += ev.points;
+    if (ev.category === 'leadership') entry.leadership += ev.points;
+    else if (ev.category === 'technical') entry.technical += ev.points;
+    else if (ev.category === 'teaching') entry.teaching += ev.points;
+  }
+
   const toPeerProfile = (uid: string): PeerUserProfile | null => {
     const u = userMap.get(uid);
     const p = profileMap.get(uid);
@@ -338,6 +467,9 @@ export async function buildWorkspaceBootstrap(
       sessionsAttended: p.sessionsAttended,
       ratingPlaceholder: `${avg.toFixed(1)} / 5.0 · Peer verified`,
       badges: badgesByUser.get(uid) ?? ['Founding Peer'],
+      communityCredits: Array.from(creditsByUserGroup.get(uid)?.values() ?? []).sort(
+        (a, b) => b.totalPoints - a.totalPoints
+      ),
       onboardingCompleted: p.onboardingCompleted,
     };
   };
@@ -375,6 +507,7 @@ export async function buildWorkspaceBootstrap(
         priceType: s.priceType as PeerSession['priceType'],
         priceLabel: s.priceLabel,
         isLiveNow: s.isLiveNow,
+        groupId: metaGroupMap.get(s.id) ?? null,
       };
     });
 
@@ -510,6 +643,7 @@ export async function buildWorkspaceBootstrap(
       hostName: profileMap.get(room.hostUserId)?.name ?? 'Peer Host',
       maxParticipants: room.maxParticipants,
       accessType: room.accessType as StudyRoom['accessType'],
+      groupId: metaGroupMap.get(room.id) ?? null,
       participants: members.map((m) => {
         const prof = profileMap.get(m.userId);
         return {
@@ -736,6 +870,8 @@ export async function buildWorkspaceBootstrap(
       featured: proj.featured,
       likesCount: proj.likesCount,
       likedByMe: (proj.likedByUserIds ?? []).includes(currentUserId),
+      groupId: metaGroupMap.get(proj.id) ?? null,
+      aiVerificationReport: metaReportMap.get(proj.id) ?? null,
       comments: projComments,
       createdAt: formatRelativeTime(proj.createdAt),
     };
@@ -752,7 +888,7 @@ export async function buildWorkspaceBootstrap(
           userId: m.userId,
           name: mp?.name ?? 'Peer Member',
           photoUrl: mp?.photoUrl ?? '',
-          role: (m.role as 'host' | 'moderator' | 'member') || 'member',
+          role: (m.role as 'host' | 'admin' | 'moderator' | 'member') || 'member',
           status: 'member' as const,
         };
       });
@@ -789,12 +925,84 @@ export async function buildWorkspaceBootstrap(
         timestamp: formatClock(m.createdAt),
       }));
 
+    const groupKind: 'normal' | 'institute' =
+      metaGroupKindMap.get(grp.id) ??
+      (grp.category === 'College' ? 'institute' : 'normal');
+
+    const isGroupAdmin =
+      grp.creatorUserId === currentUserId ||
+      members.some(
+        (m) =>
+          m.userId === currentUserId &&
+          (m.role === 'host' || m.role === 'admin')
+      );
+
+    let adminInsights: CommunityAdminInsights | null = null;
+    if (groupKind === 'institute' && isGroupAdmin) {
+      const grpEvents = allCreditEvents.filter((e) => e.groupId === grp.id);
+      const grpProjects = allProjects.filter((p) => metaGroupMap.get(p.id) === grp.id);
+      const grpSessions = allSessions.filter((s) => metaGroupMap.get(s.id) === grp.id);
+
+      const rankings = members
+        .map((m) => {
+          const credit = creditsByUserGroup.get(m.userId)?.get(grp.id);
+          return {
+            rank: 0,
+            userId: m.userId,
+            name: m.name,
+            photoUrl: m.photoUrl,
+            role: m.role,
+            totalPoints: credit?.totalPoints ?? 0,
+            leadership: credit?.leadership ?? 0,
+            technical: credit?.technical ?? 0,
+            teaching: credit?.teaching ?? 0,
+            projectsCount: grpProjects.filter((p) => p.creatorUserId === m.userId).length,
+            sessionsHostedCount: grpSessions.filter((s) => s.hostUserId === m.userId).length,
+          };
+        })
+        .sort((a, b) => b.totalPoints - a.totalPoints)
+        .map((entry, idx) => ({ ...entry, rank: idx + 1 }));
+
+      const recordings = allCommunityRecordings
+        .filter((r) => r.groupId === grp.id)
+        .map((r) => ({
+          id: r.id,
+          groupId: r.groupId,
+          sessionId: r.sessionId ?? null,
+          hostUserId: r.hostUserId,
+          hostName: profileMap.get(r.hostUserId)?.name ?? 'Peer Host',
+          title: r.title,
+          recordingUrl: r.recordingUrl,
+          durationSeconds: r.durationSeconds,
+          reviewStatus: (r.reviewStatus as 'pending' | 'approved' | 'flagged') || 'pending',
+          reviewNote: r.reviewNote,
+          createdAt: formatRelativeTime(r.createdAt),
+        }));
+
+      const recentCreditEvents = grpEvents.slice(0, 20).map((e) => ({
+        id: e.id,
+        userId: e.userId,
+        userName: profileMap.get(e.userId)?.name ?? 'Peer Member',
+        category: (e.category as 'leadership' | 'technical' | 'teaching') || 'leadership',
+        points: e.points,
+        reason: e.reason,
+        createdAt: formatRelativeTime(e.createdAt),
+      }));
+
+      adminInsights = {
+        rankings,
+        recordings,
+        recentCreditEvents,
+      };
+    }
+
     return {
       id: grp.id,
       creatorPeerId: grp.creatorUserId,
       creatorName: creator?.name ?? 'Peer Host',
       name: grp.name,
       category: (grp.category as GroupCategory) || 'Skills',
+      groupKind,
       description: grp.description,
       accessType: grp.accessType === 'Private' ? 'Private' : 'Public',
       locationOrCollege: grp.locationOrCollege,
@@ -803,6 +1011,7 @@ export async function buildWorkspaceBootstrap(
       pendingRequests,
       posts,
       chat,
+      adminInsights,
       createdAt: formatRelativeTime(grp.createdAt),
     };
   });

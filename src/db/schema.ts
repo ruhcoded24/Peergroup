@@ -576,3 +576,52 @@ export const sessionRecordings = pgTable('session_recordings', {
   createdAt: timestamp('created_at').notNull().defaultNow(),
 });
 
+// 25. Community Credit Events (Scoped per community, idempotent per milestone/project/session)
+export const communityCreditEvents = pgTable(
+  'community_credit_events',
+  {
+    id: text('id').primaryKey(),
+    groupId: text('group_id')
+      .notNull()
+      .references(() => communityGroups.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    category: text('category').notNull(), // 'leadership' | 'technical' | 'teaching'
+    sourceType: text('source_type').notNull(), // 'milestone' | 'project' | 'session_review'
+    sourceId: text('source_id').notNull(),
+    milestoneKey: text('milestone_key').notNull(),
+    points: integer('points').notNull(),
+    reason: text('reason').notNull(),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('community_credit_unique_idx').on(
+      table.groupId,
+      table.userId,
+      table.sourceType,
+      table.sourceId,
+      table.milestoneKey
+    ),
+  ]
+);
+
+// 26. Community Session Recordings (Sent to community admins for review)
+export const communityRecordings = pgTable('community_recordings', {
+  id: text('id').primaryKey(),
+  groupId: text('group_id')
+    .notNull()
+    .references(() => communityGroups.id, { onDelete: 'cascade' }),
+  sessionId: text('session_id'),
+  hostUserId: text('host_user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  recordingUrl: text('recording_url').notNull(),
+  durationSeconds: integer('duration_seconds').notNull().default(0),
+  reviewedByAdminId: text('reviewed_by_admin_id'),
+  reviewStatus: text('review_status').notNull().default('pending'), // 'pending' | 'approved' | 'flagged'
+  reviewNote: text('review_note').notNull().default(''),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+});
+

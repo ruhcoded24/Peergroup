@@ -57,6 +57,14 @@ export interface PeerUserProfile {
   ratingPlaceholder: string;
   badges: string[];
   certificates?: PeerCertificate[];
+  communityCredits?: Array<{
+    groupId: string;
+    groupName: string;
+    totalPoints: number;
+    leadership: number;
+    technical: number;
+    teaching: number;
+  }>;
   onboardingCompleted: boolean;
 }
 
@@ -83,6 +91,7 @@ export interface PeerSession {
   priceType: SessionPriceType;
   priceLabel: string;
   isLiveNow?: boolean;
+  groupId?: string | null;
 }
 
 export interface PeerMessage {
