@@ -1,20 +1,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import {
+  AlertTriangle,
+  Captions,
   Check,
   Circle,
   Clock,
   Copy,
+  FileText,
   Link2,
+  Loader2,
   Lock,
   MessageSquare,
   Mic,
   MicOff,
   MonitorUp,
   PhoneOff,
+  RefreshCw,
   Send,
   Share2,
   Shield,
   Smile,
+  Sparkles,
   Star,
   Unlock,
   UserCheck,
@@ -38,6 +44,11 @@ import { StudyAvatar3D } from './StudyAvatar3D';
 import { ThemeToggle } from './ThemeToggle';
 import { apiRequest, uploadMediaFile } from '../services/apiClient';
 import { RoomRecorder, type RecordedSessionResult } from '../utils/roomRecorder';
+import { MeetingAudioTranscriber } from '../utils/meetingTranscriber';
+import type {
+  TranscriptProcessingState,
+  TranscriptSegmentItem,
+} from '../server/transcription';
 import { ZegoExpressEngine } from 'zego-express-engine-webrtc';
 import {
   buildZegoMainStreamId,
@@ -63,6 +74,8 @@ interface LiveVideoRoomProps {
     endSession?: boolean;
     recordingSaved?: boolean;
     recordingError?: string;
+    openSummary?: boolean;
+    transcriptSegments?: TranscriptSegmentItem[];
   }) => void;
 }
 
@@ -189,6 +202,8 @@ export function LiveVideoRoom({
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [shareCopiedKind, setShareCopiedKind] = useState<'link' | 'invite' | null>(null);
   const [remoteStreams, setRemoteStreams] = useState<Record<string, MediaStream>>({});
+  const remoteStreamsRef = useRef(remoteStreams);
+  remoteStreamsRef.current = remoteStreams;
   const [remoteScreenShare, setRemoteScreenShare] = useState<{
     peerId: string;
     peerName: string;
@@ -239,10 +254,23 @@ export function LiveVideoRoom({
   const reactionItemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const reactionTimersRef = useRef<number[]>([]);
 
-  const [sidePanel, setSidePanel] = useState<'chat' | 'participants' | 'host'>('chat');
+  const [sidePanel, setSidePanel] = useState<'chat' | 'transcript' | 'participants' | 'host'>('chat');
   const [sidePanelOpen, setSidePanelOpen] = useState(true);
   const [unreadChatCount, setUnreadChatCount] = useState(0);
+  const [unreadTranscriptCount, setUnreadTranscriptCount] = useState(0);
   const [endedByHostName, setEndedByHostName] = useState<string | null>(null);
+
+  // Real-time Wispr-Flow-style transcription state (text-only; zero audio stored)
+  const [transcriptEnabled, setTranscriptEnabled] = useState(false);
+  const [transcriptStatus, setTranscriptStatus] = useState<TranscriptProcessingState>('idle');
+  const [transcriptError, setTranscriptError] = useState<string | null>(null);
+  const [transcriptSegments, setTranscriptSegments] = useState<TranscriptSegmentItem[]>([]);
+  const [transcriptAudioLevel, setTranscriptAudioLevel] = useState(0);
+  const transcriberRef = useRef<MeetingAudioTranscriber | null>(null);
+  const transcriptEndRef = useRef<HTMLDivElement | null>(null);
+  const hadTranscriptionActivityRef = useRef(false);
+  const transcriptEnabledRef = useRef(transcriptEnabled);
+  transcriptEnabledRef.current = transcriptEnabled;
   const sidePanelOpenRef = useRef(sidePanelOpen);
   const sidePanelTabRef = useRef(sidePanel);
   sidePanelOpenRef.current = sidePanelOpen;
@@ -273,8 +301,11 @@ export function LiveVideoRoom({
     if (sidePanelOpen && sidePanel === 'chat') {
       setUnreadChatCount(0);
       chatMessagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } else if (sidePanelOpen && sidePanel === 'transcript') {
+      setUnreadTranscriptCount(0);
+      transcriptEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
-  }, [messages.length, sidePanelOpen, sidePanel]);
+  }, [messages.length, transcriptSegments.length, sidePanelOpen, sidePanel]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -372,16 +403,18 @@ export function LiveVideoRoom({
   }, [config.title, config.topic, currentUser.name, uploadAndSaveRecording]);
 
   useEffect(() => {
-    if (!isRoomHost || !RoomRecorder.isSupported()) return;
-    startHostRecorder();
     return () => {
       const current = roomRecorderRef.current;
       roomRecorderRef.current = null;
       if (current) {
         void current.stop();
       }
+      if (transcriberRef.current) {
+        transcriberRef.current.stop(false);
+        transcriberRef.current = null;
+      }
     };
-  }, [isRoomHost, config.roomId, startHostRecorder]);
+  }, [config.roomId]);
 
   useEffect(() => {
     roomRecorderRef.current?.updateSources({
@@ -421,9 +454,163 @@ export function LiveVideoRoom({
     }
   };
 
+  const buildParticipantNameMap = useCallback(() => {
+    const map: Record<string, string> = {};
+    for (const p of participantsRef.current) {
+      map[p.id] = p.name.replace(/\s*\(You\)$/i, '');
+    }
+    return map;
+  }, []);
+
+  const stopAudioTranscriber = useCallback(() => {
+    if (transcriberRef.current) {
+      transcriberRef.current.stop(false);
+      transcriberRef.current = null;
+    }
+    setTranscriptAudioLevel(0);
+  }, []);
+
+  const startAudioTranscriber = useCallback(() => {
+    if (!MeetingAudioTranscriber.isSupported()) {
+      setTranscriptStatus('failed');
+      setTranscriptError('Web Audio transcription is not supported in this browser.');
+      return false;
+    }
+    if (transcriberRef.current?.running) return true;
+
+    const transcriber = new MeetingAudioTranscriber({
+      localUserId: currentUser.id,
+      localUserName: currentUser.name,
+      onAudioLevel: (lvl) => setTranscriptAudioLevel(lvl),
+      onChunkReady: (chunk) => {
+        if (!transcriptEnabledRef.current) return;
+        realtimeClient.send({
+          type: 'transcript:audio-chunk',
+          roomId: config.roomId,
+          ...chunk,
+        });
+      },
+    });
+    const ok = transcriber.start({
+      localStream: localStreamRef.current,
+      screenStream: screenStreamRef.current,
+      remoteStreams: remoteStreamsRef.current,
+      remoteScreenStream: remoteScreenShare?.stream ?? null,
+      remoteScreenPeerId: remoteScreenShare?.peerId ?? null,
+      participantNames: buildParticipantNameMap(),
+    });
+    if (!ok) {
+      setTranscriptStatus('failed');
+      setTranscriptError('Unable to initialize meeting audio mixer for transcription.');
+      return false;
+    }
+    transcriberRef.current = transcriber;
+    return true;
+  }, [
+    buildParticipantNameMap,
+    config.roomId,
+    currentUser.id,
+    currentUser.name,
+    remoteScreenShare?.peerId,
+    remoteScreenShare?.stream,
+  ]);
+
+  useEffect(() => {
+    if (!transcriberRef.current?.running) return;
+    transcriberRef.current.updateSources({
+      localStream,
+      screenStream,
+      remoteStreams,
+      remoteScreenStream: remoteScreenShare?.stream ?? null,
+      remoteScreenPeerId: remoteScreenShare?.peerId ?? null,
+      participantNames: buildParticipantNameMap(),
+    });
+  }, [
+    localStream,
+    screenStream,
+    remoteStreams,
+    remoteScreenShare,
+    participants,
+    micOn,
+    cameraOn,
+    screenSharing,
+    buildParticipantNameMap,
+  ]);
+
+  const handleToggleTranscription = async () => {
+    if (!isRoomHost) {
+      setSidePanelOpen(true);
+      setSidePanel('transcript');
+      setUnreadTranscriptCount(0);
+      return;
+    }
+
+    const nextEnabled = !transcriptEnabled;
+    if (nextEnabled) {
+      hadTranscriptionActivityRef.current = true;
+      setTranscriptError(null);
+      setTranscriptEnabled(true);
+      setTranscriptStatus('active');
+      setSidePanelOpen(true);
+      setSidePanel('transcript');
+      setUnreadTranscriptCount(0);
+      startAudioTranscriber();
+      realtimeClient.send({
+        type: 'transcript:control',
+        roomId: config.roomId,
+        action: 'start',
+      });
+      apiRequest(`/api/meetings/${encodeURIComponent(config.roomId)}/transcript/control`, {
+        method: 'POST',
+        body: { action: 'start' },
+      }).catch(() => {});
+      setHostNotice('Real-time transcription started (no audio is recorded or saved).');
+    } else {
+      setTranscriptEnabled(false);
+      setTranscriptStatus('disabled');
+      stopAudioTranscriber();
+      realtimeClient.send({
+        type: 'transcript:control',
+        roomId: config.roomId,
+        action: 'disable',
+      });
+      apiRequest(`/api/meetings/${encodeURIComponent(config.roomId)}/transcript/control`, {
+        method: 'POST',
+        body: { action: 'disable' },
+      }).catch(() => {});
+      setHostNotice('Real-time transcription disabled.');
+    }
+  };
+
+  const handleRetryTranscription = () => {
+    setTranscriptError(null);
+    if (isRoomHost) {
+      hadTranscriptionActivityRef.current = true;
+      setTranscriptEnabled(true);
+      setTranscriptStatus('active');
+      startAudioTranscriber();
+      realtimeClient.send({
+        type: 'transcript:control',
+        roomId: config.roomId,
+        action: 'start',
+      });
+    }
+  };
+
   const handleHostLeaveOrEnd = async (shouldEndSession: boolean) => {
     if (endingSession) return;
     setEndingSession(true);
+    stopAudioTranscriber();
+    setTranscriptEnabled(false);
+    const shouldFinalizeNotes =
+      shouldEndSession &&
+      (hadTranscriptionActivityRef.current ||
+        transcriptSegments.length > 0 ||
+        transcriptEnabled);
+    if (shouldFinalizeNotes) {
+      setTranscriptStatus('finalizing');
+    }
+
     let saveResult: { saved: boolean; error?: string } = {
       saved: recordingSavedRef.current,
     };
@@ -450,6 +637,8 @@ export function LiveVideoRoom({
       endSession: shouldEndSession,
       recordingSaved: saveResult.saved,
       recordingError: saveResult.error,
+      openSummary: shouldFinalizeNotes,
+      transcriptSegments: shouldFinalizeNotes ? transcriptSegments : undefined,
     });
   };
 
@@ -1222,12 +1411,69 @@ export function LiveVideoRoom({
           setMicOn(false);
           setHostNotice('The session host muted participants.');
         } else if (event.action === 'end-session' && !isRoomHost) {
+          stopAudioTranscriber();
+          setTranscriptEnabled(false);
           localStreamRef.current?.getTracks().forEach((t) => t.stop());
           screenStreamRef.current?.getTracks().forEach((t) => t.stop());
           setCameraOn(false);
           setMicOn(false);
           setScreenSharing(false);
           setEndedByHostName(String(event.fromPeerName || config.hostName || 'Session host'));
+        }
+      } else if (event.type === 'transcript:sync') {
+        const enabled = Boolean(event.enabled);
+        const status = (event.status as TranscriptProcessingState) || 'idle';
+        const segments = Array.isArray(event.segments)
+          ? (event.segments as TranscriptSegmentItem[])
+          : [];
+        if (segments.length > 0 || enabled) {
+          hadTranscriptionActivityRef.current = true;
+        }
+        setTranscriptEnabled(enabled);
+        setTranscriptStatus(status);
+        setTranscriptError(
+          typeof event.errorMessage === 'string' && event.errorMessage
+            ? event.errorMessage
+            : null
+        );
+        if (segments.length > 0) {
+          setTranscriptSegments(segments);
+        }
+      } else if (event.type === 'transcript:status') {
+        const enabled = Boolean(event.enabled);
+        const status = (event.status as TranscriptProcessingState) || 'idle';
+        if (enabled) {
+          hadTranscriptionActivityRef.current = true;
+          setTranscriptError(null);
+        } else {
+          stopAudioTranscriber();
+        }
+        setTranscriptEnabled(enabled);
+        setTranscriptStatus(status);
+        if (typeof event.error === 'string' && event.error) {
+          setTranscriptError(event.error);
+        }
+      } else if (event.type === 'transcript:segment') {
+        const seg = event.segment as TranscriptSegmentItem | undefined;
+        if (seg && seg.id && seg.text) {
+          hadTranscriptionActivityRef.current = true;
+          setTranscriptSegments((prev) =>
+            prev.some((p) => p.id === seg.id) ? prev : [...prev, seg]
+          );
+          if (!sidePanelOpenRef.current || sidePanelTabRef.current !== 'transcript') {
+            setUnreadTranscriptCount((n) => n + 1);
+          }
+        }
+      } else if (event.type === 'transcript:error') {
+        const errText =
+          typeof event.error === 'string'
+            ? event.error
+            : 'Real-time transcription failed.';
+        setTranscriptStatus('failed');
+        setTranscriptError(errText);
+        if (event.fatal) {
+          setTranscriptEnabled(false);
+          stopAudioTranscriber();
         }
       } else if (event.type === 'room:reaction') {
         const peerId = String(event.peerId || '');
@@ -1880,6 +2126,12 @@ export function LiveVideoRoom({
         </div>
 
         <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-xs">
+          {transcriptStatus === 'active' && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#0284C7]/40 dark:border-[#00D9FF]/45 bg-sky-50 dark:bg-[#00D9FF]/12 px-2.5 py-0.5 font-mono-num font-semibold text-[#0284C7] dark:text-[#00D9FF]">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-[#0284C7] dark:bg-[#00D9FF]" />
+              Live transcript
+            </span>
+          )}
           {isRecording && (
             <span className="inline-flex items-center gap-1.5 font-mono-num font-semibold text-rose-600 dark:text-rose-300">
               <Circle className="h-2.5 w-2.5 animate-pulse fill-rose-500 text-rose-500 dark:fill-rose-400 dark:text-rose-400" />
@@ -2152,7 +2404,7 @@ export function LiveVideoRoom({
             className="flex h-80 w-full shrink-0 flex-col border-t border-slate-200 dark:border-white/10 bg-white dark:bg-[#050C1B] lg:h-auto lg:w-96 lg:border-t-0 lg:border-l"
           >
             <div className="flex items-center gap-1 border-b border-slate-200 dark:border-white/10 p-2">
-              <div className={`grid flex-1 gap-1 ${isRoomHost ? 'grid-cols-3' : 'grid-cols-2'}`}>
+              <div className={`grid flex-1 gap-1 ${isRoomHost ? 'grid-cols-4' : 'grid-cols-3'}`}>
                 <button
                   type="button"
                   onClick={() => {
@@ -2166,6 +2418,25 @@ export function LiveVideoRoom({
                   }`}
                 >
                   Chat
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSidePanel('transcript');
+                    setUnreadTranscriptCount(0);
+                  }}
+                  className={`relative min-h-[38px] rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    sidePanel === 'transcript'
+                      ? 'bg-sky-50 text-[#0284C7] dark:bg-[#00D9FF]/16 dark:text-white'
+                      : 'text-slate-600 hover:text-slate-950 dark:text-[#94A3B8] dark:hover:text-white'
+                  }`}
+                >
+                  <span>Transcript</span>
+                  {unreadTranscriptCount > 0 && (
+                    <span className="ml-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#0284C7] dark:bg-[#00D9FF] px-1 font-mono-num text-[9px] font-bold text-white dark:text-[#030712]">
+                      {unreadTranscriptCount}
+                    </span>
+                  )}
                 </button>
                 <button
                   type="button"
@@ -2245,6 +2516,135 @@ export function LiveVideoRoom({
             </div>
           )}
 
+          {sidePanel === 'transcript' && (
+            <div className="flex min-h-0 flex-1 flex-col">
+              <div className="border-b border-slate-200 dark:border-white/10 p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                      transcriptStatus === 'active'
+                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                        : transcriptStatus === 'finalizing' || transcriptStatus === 'generating_notes'
+                        ? 'bg-sky-500/15 text-[#0284C7] dark:text-[#7DD3FC]'
+                        : transcriptStatus === 'ready'
+                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                        : transcriptStatus === 'failed'
+                        ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                        : 'bg-slate-100 text-slate-600 dark:bg-white/[0.06] dark:text-[#94A3B8]'
+                    }`}
+                  >
+                    {transcriptStatus === 'active' && (
+                      <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500 dark:bg-emerald-300" />
+                    )}
+                    {(transcriptStatus === 'finalizing' || transcriptStatus === 'generating_notes') && (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    )}
+                    <span>
+                      {transcriptStatus === 'active'
+                        ? 'Transcription active'
+                        : transcriptStatus === 'disabled'
+                        ? 'Transcription disabled'
+                        : transcriptStatus === 'finalizing'
+                        ? 'Finalizing transcript'
+                        : transcriptStatus === 'generating_notes'
+                        ? 'Generating notes'
+                        : transcriptStatus === 'ready'
+                        ? 'Notes ready'
+                        : transcriptStatus === 'failed'
+                        ? 'Processing failed'
+                        : 'Ready to transcribe'}
+                    </span>
+                  </span>
+
+                  {isRoomHost && (
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleTranscription()}
+                      className={`min-h-[30px] rounded-lg border px-2.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+                        transcriptEnabled
+                          ? 'border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-200'
+                          : 'border-[#0284C7]/45 bg-[#0284C7]/10 text-[#0284C7] hover:bg-[#0284C7]/20 dark:border-[#00D9FF]/45 dark:bg-[#00D9FF]/12 dark:text-[#00D9FF]'
+                      }`}
+                    >
+                      {transcriptEnabled ? 'Disable' : 'Start'}
+                    </button>
+                  )}
+                </div>
+
+                {transcriptStatus === 'active' && (
+                  <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-[#94A3B8]">
+                    <span>Audio wave</span>
+                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200 dark:bg-white/10">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-[#0284C7] to-[#00D9FF] transition-all duration-150"
+                        style={{ width: `${Math.max(12, Math.round(transcriptAudioLevel * 100))}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {transcriptError && (
+                  <div
+                    role="alert"
+                    className="flex items-start justify-between gap-2 rounded-xl border border-rose-300 dark:border-rose-500/40 bg-rose-50 dark:bg-rose-500/10 p-2.5 text-[11px] text-rose-700 dark:text-rose-200"
+                  >
+                    <span className="inline-flex items-start gap-1.5">
+                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>{transcriptError}</span>
+                    </span>
+                    {isRoomHost && (
+                      <button
+                        type="button"
+                        onClick={handleRetryTranscription}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-md border border-rose-400/50 px-2 py-0.5 font-semibold hover:bg-rose-500/20 cursor-pointer"
+                      >
+                        <RefreshCw className="h-3 w-3" />
+                        Retry
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                <p className="text-[11px] text-slate-500 dark:text-[#64748B]">
+                  Audio chunks are transcribed in memory and discarded immediately — no audio is recorded or saved.
+                </p>
+              </div>
+
+              <div className="flex-1 space-y-2.5 overflow-y-auto p-4">
+                {transcriptSegments.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-slate-200 dark:border-white/12 p-4 text-center text-xs text-slate-500 dark:text-[#94A3B8]">
+                    <Sparkles className="mx-auto mb-2 h-4 w-4 text-[#0284C7] dark:text-[#00D9FF]" aria-hidden="true" />
+                    {transcriptEnabled
+                      ? 'Listening to room audio… Spoken lines will appear here live.'
+                      : isRoomHost
+                      ? 'Click “Start transcription” below to capture live captions and generate AI lecture notes when the session ends.'
+                      : 'The host has not enabled live transcription yet.'}
+                  </div>
+                ) : (
+                  transcriptSegments.map((seg) => (
+                    <div
+                      key={seg.id}
+                      className="rounded-xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#030712]/70 p-3 text-xs"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-[#0284C7] dark:text-[#7DD3FC]">
+                          {seg.speakerName}
+                        </span>
+                        <span className="font-mono-num text-[11px] text-slate-400 dark:text-[#64748B]">
+                          {seg.timestampLabel}
+                        </span>
+                      </div>
+                      <p className="mt-1 leading-relaxed text-slate-800 dark:text-[#E2E8F0]">
+                        {seg.text}
+                      </p>
+                    </div>
+                  ))
+                )}
+                <div ref={transcriptEndRef} />
+              </div>
+            </div>
+          )}
+
           {sidePanel === 'participants' && (
             <div className="flex-1 overflow-y-auto p-4 space-y-3">
               <p className="text-xs text-slate-600 dark:text-[#94A3B8]">
@@ -2320,6 +2720,16 @@ export function LiveVideoRoom({
                     </span>
                     <span className="font-semibold text-slate-950 dark:text-white">
                       {roomLocked ? 'Locked' : 'Open'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleTranscription()}
+                    className="flex min-h-[40px] items-center justify-between rounded-xl border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-white/[0.03] px-3 text-xs text-slate-700 dark:text-[#E2E8F0] hover:border-[#0284C7] dark:hover:border-[#00D9FF]/50 cursor-pointer"
+                  >
+                    <span>Live transcription</span>
+                    <span className={`font-semibold ${transcriptEnabled ? 'text-emerald-600 dark:text-emerald-300' : 'text-[#0284C7] dark:text-[#7DD3FC]'}`}>
+                      {transcriptEnabled ? 'Active' : 'Off'}
                     </span>
                   </button>
                   <button
@@ -2507,6 +2917,43 @@ export function LiveVideoRoom({
             <span>Reactions</span>
           </button>
         </div>
+
+        <button
+          type="button"
+          onClick={() => void handleToggleTranscription()}
+          aria-pressed={isRoomHost ? transcriptEnabled : sidePanelOpen && sidePanel === 'transcript'}
+          aria-label={
+            isRoomHost
+              ? transcriptEnabled
+                ? 'Disable live transcription'
+                : 'Start transcription'
+              : 'Toggle live transcript panel'
+          }
+          title={
+            isRoomHost
+              ? transcriptEnabled
+                ? 'Stop streaming room audio and disable transcription'
+                : 'Capture live room audio into real-time transcript and AI lecture notes'
+              : 'View live meeting transcript'
+          }
+          className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-4 text-xs font-semibold transition-colors cursor-pointer ${
+            transcriptEnabled
+              ? 'border-[#0284C7] bg-sky-50 text-[#0369A1] dark:border-[#00D9FF] dark:bg-[#00D9FF]/20 dark:text-white'
+              : 'border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.06] text-slate-900 dark:text-white hover:border-[#0284C7] dark:hover:border-[#00D9FF]/50'
+          }`}
+        >
+          <Captions className="h-4 w-4 text-[#0284C7] dark:text-[#00D9FF]" aria-hidden="true" />
+          <span>
+            {isRoomHost
+              ? transcriptEnabled
+                ? 'Disable transcription'
+                : 'Start transcription'
+              : 'Transcript'}
+          </span>
+          {transcriptEnabled && (
+            <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500 dark:bg-emerald-300" />
+          )}
+        </button>
 
         <button
           type="button"
@@ -2836,7 +3283,23 @@ export function LiveVideoRoom({
             <p className="text-xs leading-relaxed text-slate-600 dark:text-[#CBD5E1]">
               <strong className="text-slate-950 dark:text-white">{endedByHostName}</strong> ended this live session.
             </p>
-            <div className="flex justify-end pt-1">
+            <div className="flex flex-wrap justify-end gap-2 pt-1">
+              {(transcriptSegments.length > 0 || transcriptStatus !== 'idle') && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onLeave({
+                      markCompleted: false,
+                      openSummary: true,
+                      transcriptSegments,
+                    })
+                  }
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#0284C7]/45 dark:border-[#00D9FF]/45 bg-sky-50 dark:bg-[#00D9FF]/12 px-4 text-xs font-semibold text-[#0284C7] dark:text-[#7DD3FC] hover:bg-sky-100 dark:hover:bg-[#00D9FF]/20 cursor-pointer"
+                >
+                  <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>View Meeting Summary</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => onLeave({ markCompleted: false })}

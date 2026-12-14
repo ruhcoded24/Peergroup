@@ -21,6 +21,7 @@ import {
   groupPosts,
   learningGoals,
   masterclasses,
+  meetingSummaries,
   messages,
   notifications,
   payments,
@@ -52,6 +53,7 @@ import {
 } from './src/middleware/auth.ts';
 import {
   canAccessGroupAction,
+  canAccessMeetingTranscript,
   canDeleteMessage,
   canUpdatePrivateBookingStatus,
   canViewGroupScopedSession,
@@ -92,6 +94,14 @@ import { buildWorkspaceBootstrap } from './src/server/bootstrap.ts';
 import { generateZegoToken04, getZegoServerConfig } from './src/server/zegoToken.ts';
 import { loadUploadedFile, persistUploadedFile } from './src/server/storage.ts';
 import { evaluateProjectWithAdaption } from './src/server/adaptionVerify.ts';
+import {
+  generateStructuredLectureNotes,
+  getNotesAiStatus,
+  getSttProviderStatus,
+  roomTranscriptMemory,
+  type MeetingSummaryRecord,
+  type TranscriptSegmentItem,
+} from './src/server/transcription.ts';
 import {
   awardHostedSessionBaseCredits,
   awardProjectTechnicalCredits,
@@ -1616,6 +1626,7 @@ async function startServer() {
       .limit(1);
 
     realtime.markRoomEnded(sessionId);
+    roomTranscriptMemory.setEnabled(sessionId, false);
     realtime.broadcastRoomEvent(sessionId, {
       type: 'room:control',
       roomId: sessionId,
@@ -1625,6 +1636,643 @@ async function startServer() {
     });
 
     res.json({ ok: true });
+  });
+
+  // -------------------------------------------------------------------------
+  // Real-time Meeting Transcription & AI Lecture Notes (Zero Audio Stored)
+  // -------------------------------------------------------------------------
+  const meetingSummaryCache = new Map<string, MeetingSummaryRecord>();
+
+  async function resolveMeetingAccessContext(roomId: string, uid: string, role: 'peer' | 'admin') {
+    let title = 'Live Peer Session';
+    let topic = 'Peer Learning';
+    let hostUserId = '';
+    let hostName = 'Session host';
+    let groupId: string | null = null;
+    const participantIds = new Set<string>();
+
+    const [sessionRow] = await db
+      .select()
+      .from(sessions)
+      .where(eq(sessions.id, roomId))
+      .limit(1);
+
+    if (sessionRow) {
+      title = sessionRow.title;
+      topic = sessionRow.topic;
+      hostUserId = sessionRow.hostUserId;
+      participantIds.add(sessionRow.hostUserId);
+      const spRows = await db
+        .select({ userId: sessionParticipants.userId })
+        .from(sessionParticipants)
+        .where(eq(sessionParticipants.sessionId, roomId));
+      for (const sp of spRows) participantIds.add(sp.userId);
+    }
+
+    const [roomRow] = !sessionRow
+      ? await db.select().from(studyRooms).where(eq(studyRooms.id, roomId)).limit(1)
+      : [undefined];
+    if (roomRow) {
+      title = roomRow.title;
+      topic = roomRow.topic;
+      hostUserId = roomRow.hostUserId;
+      participantIds.add(roomRow.hostUserId);
+      const rmRows = await db
+        .select({ userId: studyRoomMembers.userId })
+        .from(studyRoomMembers)
+        .where(eq(studyRoomMembers.roomId, roomId));
+      for (const rm of rmRows) participantIds.add(rm.userId);
+    }
+
+    const [mcRow] =
+      !sessionRow && !roomRow
+        ? await db.select().from(masterclasses).where(eq(masterclasses.id, roomId)).limit(1)
+        : [undefined];
+    if (mcRow) {
+      title = mcRow.title;
+      topic = mcRow.topic;
+      hostUserId = mcRow.hostUserId;
+      participantIds.add(mcRow.hostUserId);
+      const bkRows = await db
+        .select({ guestUserId: bookings.guestUserId, status: bookings.status })
+        .from(bookings)
+        .where(eq(bookings.targetId, roomId));
+      for (const bk of bkRows) {
+        if (bk.status !== 'cancelled') participantIds.add(bk.guestUserId);
+      }
+    }
+
+    const [bookingRow] =
+      !sessionRow && !roomRow && !mcRow
+        ? await db.select().from(bookings).where(eq(bookings.id, roomId)).limit(1)
+        : [undefined];
+    if (bookingRow) {
+      title = bookingRow.title;
+      topic = bookingRow.topic;
+      hostUserId = bookingRow.hostUserId;
+      participantIds.add(bookingRow.hostUserId);
+      participantIds.add(bookingRow.guestUserId);
+    }
+
+    const memState = roomTranscriptMemory.getRoomState(roomId);
+    if (memState) {
+      if (!hostUserId && memState.hostUserId) hostUserId = memState.hostUserId;
+      for (const pid of memState.participantIds) participantIds.add(pid);
+    }
+
+    const caps = await getSchemaCapabilities();
+    let persistedRow: MeetingSummaryRecord | null = meetingSummaryCache.get(roomId) ?? null;
+    if (caps.hasMeetingSummariesTable) {
+      const [dbRow] = await db
+        .select()
+        .from(meetingSummaries)
+        .where(eq(meetingSummaries.roomId, roomId))
+        .limit(1);
+      if (dbRow) {
+        persistedRow = {
+          roomId: dbRow.roomId,
+          title: dbRow.title,
+          topic: dbRow.topic,
+          hostUserId: dbRow.hostUserId,
+          hostName: dbRow.hostName,
+          groupId: dbRow.groupId ?? null,
+          participantIds: dbRow.participantIds ?? [],
+          status: dbRow.status as MeetingSummaryRecord['status'],
+          transcriptSegments: dbRow.transcriptSegments ?? [],
+          fullTranscript: dbRow.fullTranscript ?? '',
+          lectureNotes: dbRow.lectureNotes ?? null,
+          aiModel: dbRow.aiModel ?? '',
+          errorMessage: dbRow.errorMessage ?? '',
+          sharedWithParticipantsAt: dbRow.sharedWithParticipantsAt
+            ? dbRow.sharedWithParticipantsAt.toISOString()
+            : null,
+          endedAt: dbRow.endedAt ? dbRow.endedAt.toISOString() : null,
+          updatedAt: dbRow.updatedAt.toISOString(),
+          createdAt: dbRow.createdAt.toISOString(),
+        };
+        meetingSummaryCache.set(roomId, persistedRow);
+      }
+    }
+
+    if (persistedRow) {
+      title = persistedRow.title || title;
+      topic = persistedRow.topic || topic;
+      if (!hostUserId) hostUserId = persistedRow.hostUserId;
+      hostName = persistedRow.hostName || hostName;
+      groupId = persistedRow.groupId ?? groupId;
+      for (const pid of persistedRow.participantIds) participantIds.add(pid);
+    }
+
+    if (hostUserId) {
+      const [hp] = await db
+        .select({ name: peerProfiles.name })
+        .from(peerProfiles)
+        .where(eq(peerProfiles.userId, hostUserId))
+        .limit(1);
+      if (hp?.name) hostName = hp.name;
+    }
+
+    // Check optional group scoping via analyticsEvents ('item_group')
+    if (!groupId) {
+      const groupEvents = await db
+        .select()
+        .from(analyticsEvents)
+        .where(eq(analyticsEvents.eventName, 'item_group'));
+      const matched = groupEvents.find((ev) => ev.metadata?.itemId === roomId);
+      if (typeof matched?.metadata?.groupId === 'string') {
+        groupId = matched.metadata.groupId;
+      }
+    }
+
+    let isGroupMember = false;
+    if (groupId) {
+      const [gm] = await db
+        .select({ id: groupMembers.id })
+        .from(groupMembers)
+        .where(
+          and(
+            eq(groupMembers.groupId, groupId),
+            eq(groupMembers.userId, uid),
+            eq(groupMembers.status, 'member')
+          )
+        )
+        .limit(1);
+      isGroupMember = Boolean(gm);
+    }
+
+    const allowed = canAccessMeetingTranscript({
+      actorUserId: uid,
+      actorRole: role,
+      hostUserId,
+      participantIds: Array.from(participantIds),
+      isGroupMember,
+    });
+
+    return {
+      title,
+      topic,
+      hostUserId,
+      hostName,
+      groupId,
+      participantIds: Array.from(participantIds),
+      persistedRow,
+      allowed,
+    };
+  }
+
+  async function saveMeetingSummaryRecord(record: MeetingSummaryRecord): Promise<void> {
+    meetingSummaryCache.set(record.roomId, record);
+    const caps = await getSchemaCapabilities();
+    if (!caps.hasMeetingSummariesTable) return;
+    await db
+      .insert(meetingSummaries)
+      .values({
+        roomId: record.roomId,
+        title: record.title,
+        topic: record.topic,
+        hostUserId: record.hostUserId,
+        hostName: record.hostName,
+        groupId: record.groupId ?? null,
+        participantIds: record.participantIds,
+        status: record.status,
+        transcriptSegments: record.transcriptSegments,
+        fullTranscript: record.fullTranscript,
+        lectureNotes: record.lectureNotes,
+        aiModel: record.aiModel,
+        errorMessage: record.errorMessage,
+        sharedWithParticipantsAt: record.sharedWithParticipantsAt
+          ? new Date(record.sharedWithParticipantsAt)
+          : null,
+        endedAt: record.endedAt ? new Date(record.endedAt) : null,
+        updatedAt: new Date(record.updatedAt),
+        createdAt: new Date(record.createdAt),
+      })
+      .onConflictDoUpdate({
+        target: meetingSummaries.roomId,
+        set: {
+          title: record.title,
+          topic: record.topic,
+          hostUserId: record.hostUserId,
+          hostName: record.hostName,
+          groupId: record.groupId ?? null,
+          participantIds: record.participantIds,
+          status: record.status,
+          transcriptSegments: record.transcriptSegments,
+          fullTranscript: record.fullTranscript,
+          lectureNotes: record.lectureNotes,
+          aiModel: record.aiModel,
+          errorMessage: record.errorMessage,
+          sharedWithParticipantsAt: record.sharedWithParticipantsAt
+            ? new Date(record.sharedWithParticipantsAt)
+            : null,
+          endedAt: record.endedAt ? new Date(record.endedAt) : null,
+          updatedAt: new Date(record.updatedAt),
+        },
+      });
+  }
+
+  app.get('/api/transcripts/config', requireAuth, (_req, res) => {
+    const stt = getSttProviderStatus();
+    const ai = getNotesAiStatus();
+    res.json({
+      sttConfigured: stt.configured,
+      sttProvider: stt.provider,
+      aiConfigured: ai.configured,
+    });
+  });
+
+  app.post('/api/meetings/:roomId/transcript/control', requireAuth, async (req, res) => {
+    const uid = req.authUser!.id;
+    const roomId = req.params.roomId;
+    const action = req.body?.action === 'start' || req.body?.action === 'disable' ? req.body.action : null;
+    if (!action) {
+      res.status(400).json({ error: 'Invalid transcription control action.' });
+      return;
+    }
+
+    const ctx = await resolveMeetingAccessContext(roomId, uid, req.authUser!.role);
+    const isHost =
+      (ctx.hostUserId ? ctx.hostUserId === uid : true) || req.authUser!.role === 'admin';
+    if (!isHost) {
+      res.status(403).json({ error: 'Only the session host can enable or disable transcription.' });
+      return;
+    }
+
+    const enabled = action === 'start';
+    const state = roomTranscriptMemory.setEnabled(roomId, enabled, ctx.hostUserId || uid);
+    for (const pid of ctx.participantIds) {
+      state.participantIds.add(pid);
+    }
+
+    realtime.broadcastRoomEvent(roomId, {
+      type: 'transcript:status',
+      roomId,
+      enabled,
+      status: state.status,
+      byPeerId: uid,
+      byPeerName: ctx.hostName,
+    });
+
+    res.json({
+      ok: true,
+      enabled,
+      status: state.status,
+    });
+  });
+
+  app.get('/api/meetings/summaries', requireAuth, async (req, res) => {
+    const uid = req.authUser!.id;
+    const role = req.authUser!.role;
+    const caps = await getSchemaCapabilities();
+
+    const byRoomId = new Map<string, MeetingSummaryRecord>();
+    for (const item of meetingSummaryCache.values()) {
+      byRoomId.set(item.roomId, item);
+    }
+
+    if (caps.hasMeetingSummariesTable) {
+      const dbRows = await db
+        .select()
+        .from(meetingSummaries)
+        .orderBy(desc(meetingSummaries.updatedAt));
+      for (const r of dbRows) {
+        byRoomId.set(r.roomId, {
+          roomId: r.roomId,
+          title: r.title,
+          topic: r.topic,
+          hostUserId: r.hostUserId,
+          hostName: r.hostName,
+          groupId: r.groupId ?? null,
+          participantIds: r.participantIds ?? [],
+          status: r.status as MeetingSummaryRecord['status'],
+          transcriptSegments: r.transcriptSegments ?? [],
+          fullTranscript: r.fullTranscript ?? '',
+          lectureNotes: r.lectureNotes ?? null,
+          aiModel: r.aiModel ?? '',
+          errorMessage: r.errorMessage ?? '',
+          sharedWithParticipantsAt: r.sharedWithParticipantsAt
+            ? r.sharedWithParticipantsAt.toISOString()
+            : null,
+          endedAt: r.endedAt ? r.endedAt.toISOString() : null,
+          updatedAt: r.updatedAt.toISOString(),
+          createdAt: r.createdAt.toISOString(),
+        });
+      }
+    }
+
+    const myGroupRows = await db
+      .select({ groupId: groupMembers.groupId })
+      .from(groupMembers)
+      .where(and(eq(groupMembers.userId, uid), eq(groupMembers.status, 'member')));
+    const myGroupIds = new Set(myGroupRows.map((g) => g.groupId));
+
+    const accessible = Array.from(byRoomId.values())
+      .filter((item) =>
+        canAccessMeetingTranscript({
+          actorUserId: uid,
+          actorRole: role,
+          hostUserId: item.hostUserId,
+          participantIds: item.participantIds,
+          isGroupMember: item.groupId ? myGroupIds.has(item.groupId) : false,
+        })
+      )
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+
+    res.json({ summaries: accessible });
+  });
+
+  app.get('/api/meetings/:roomId/summary', requireAuth, async (req, res) => {
+    const uid = req.authUser!.id;
+    const roomId = req.params.roomId;
+    const ctx = await resolveMeetingAccessContext(roomId, uid, req.authUser!.role);
+    if (!ctx.allowed) {
+      res.status(403).json({
+        error: 'Only meeting participants and the host can access this meeting transcript and notes.',
+      });
+      return;
+    }
+
+    if (ctx.persistedRow) {
+      res.json({ summary: ctx.persistedRow });
+      return;
+    }
+
+    const liveState = roomTranscriptMemory.getRoomState(roomId);
+    if (liveState) {
+      res.json({
+        summary: {
+          roomId,
+          title: ctx.title,
+          topic: ctx.topic,
+          hostUserId: ctx.hostUserId || uid,
+          hostName: ctx.hostName,
+          groupId: ctx.groupId,
+          participantIds: ctx.participantIds,
+          status: liveState.status,
+          transcriptSegments: liveState.segments,
+          fullTranscript: roomTranscriptMemory.formatTranscriptLines(liveState.segments),
+          lectureNotes: null,
+          aiModel: '',
+          errorMessage: liveState.errorMessage,
+          sharedWithParticipantsAt: null,
+          endedAt: null,
+          updatedAt: new Date().toISOString(),
+          createdAt: liveState.startedAt,
+        } satisfies MeetingSummaryRecord,
+      });
+      return;
+    }
+
+    res.status(404).json({ error: 'No meeting transcript or summary exists for this session yet.' });
+  });
+
+  app.post('/api/meetings/:roomId/transcript/finalize', requireAuth, async (req, res) => {
+    const uid = req.authUser!.id;
+    const roomId = req.params.roomId;
+    const ctx = await resolveMeetingAccessContext(roomId, uid, req.authUser!.role);
+
+    if (!ctx.allowed) {
+      res.status(403).json({ error: 'Only the host or meeting participants can finalize this transcript.' });
+      return;
+    }
+
+    // Stop streaming immediately
+    roomTranscriptMemory.setEnabled(roomId, false, ctx.hostUserId || uid);
+    roomTranscriptMemory.setStatus(roomId, 'finalizing');
+    realtime.broadcastRoomEvent(roomId, {
+      type: 'transcript:status',
+      roomId,
+      enabled: false,
+      status: 'finalizing',
+      byPeerId: uid,
+      byPeerName: ctx.hostName,
+    });
+
+    const title = sanitizeText(String(req.body?.title || ctx.title || 'Live Peer Session'), 180);
+    const topic = sanitizeText(String(req.body?.topic || ctx.topic || ''), 120);
+    const hostName = sanitizeText(String(req.body?.hostName || ctx.hostName || 'Host'), 120);
+    const groupId = typeof req.body?.groupId === 'string' && req.body.groupId ? req.body.groupId : ctx.groupId;
+
+    const liveState = roomTranscriptMemory.getRoomState(roomId);
+    const serverSegments = liveState?.segments ?? [];
+
+    // Accept sanitized text segments only if client sends any missing lines (zero audio allowed)
+    const rawFallbackSegments = Array.isArray(req.body?.segments) ? req.body.segments : [];
+    const mergedMap = new Map<string, TranscriptSegmentItem>();
+    for (const seg of serverSegments) mergedMap.set(seg.id, seg);
+    if (mergedMap.size === 0 && rawFallbackSegments.length > 0) {
+      for (const rawSeg of rawFallbackSegments.slice(0, 1500)) {
+        if (!rawSeg || typeof rawSeg !== 'object') continue;
+        const r = rawSeg as Record<string, unknown>;
+        const text = sanitizeText(String(r.text ?? ''), 1500);
+        if (!text) continue;
+        const id = sanitizeText(String(r.id || `tseg-${Date.now()}-${mergedMap.size}`), 80);
+        mergedMap.set(id, {
+          id,
+          speakerId: sanitizeText(String(r.speakerId || uid), 80),
+          speakerName: sanitizeText(String(r.speakerName || 'Peer'), 80) || 'Peer',
+          text,
+          timestampMs:
+            typeof r.timestampMs === 'number' && Number.isFinite(r.timestampMs)
+              ? Math.max(0, Math.round(r.timestampMs))
+              : 0,
+          timestampLabel: sanitizeText(String(r.timestampLabel || '00:00'), 16) || '00:00',
+          createdAt: typeof r.createdAt === 'string' ? r.createdAt : new Date().toISOString(),
+        });
+      }
+    }
+
+    const finalSegments = Array.from(mergedMap.values()).sort(
+      (a, b) => a.timestampMs - b.timestampMs || a.createdAt.localeCompare(b.createdAt)
+    );
+    const fullTranscript = roomTranscriptMemory.formatTranscriptLines(finalSegments);
+
+    const participantSet = new Set<string>([
+      ...ctx.participantIds,
+      ...(liveState ? Array.from(liveState.participantIds) : []),
+      uid,
+    ]);
+    if (ctx.hostUserId) participantSet.add(ctx.hostUserId);
+
+    const nowIso = new Date().toISOString();
+    const record: MeetingSummaryRecord = {
+      roomId,
+      title,
+      topic,
+      hostUserId: ctx.hostUserId || uid,
+      hostName,
+      groupId,
+      participantIds: Array.from(participantSet),
+      status: 'generating_notes',
+      transcriptSegments: finalSegments,
+      fullTranscript,
+      lectureNotes: ctx.persistedRow?.lectureNotes ?? null,
+      aiModel: ctx.persistedRow?.aiModel ?? '',
+      errorMessage: '',
+      sharedWithParticipantsAt: ctx.persistedRow?.sharedWithParticipantsAt ?? null,
+      endedAt: nowIso,
+      updatedAt: nowIso,
+      createdAt: ctx.persistedRow?.createdAt ?? nowIso,
+    };
+
+    await saveMeetingSummaryRecord(record);
+    roomTranscriptMemory.clearRoom(roomId);
+
+    realtime.broadcastRoomEvent(roomId, {
+      type: 'transcript:status',
+      roomId,
+      enabled: false,
+      status: 'generating_notes',
+    });
+
+    try {
+      const { notes, model } = await generateStructuredLectureNotes({
+        title,
+        topic,
+        hostName,
+        fullTranscript,
+        segments: finalSegments,
+      });
+
+      const readyRecord: MeetingSummaryRecord = {
+        ...record,
+        status: 'ready',
+        lectureNotes: notes,
+        aiModel: model,
+        errorMessage: '',
+        updatedAt: new Date().toISOString(),
+      };
+      await saveMeetingSummaryRecord(readyRecord);
+
+      realtime.broadcastRoomEvent(roomId, {
+        type: 'transcript:status',
+        roomId,
+        enabled: false,
+        status: 'ready',
+      });
+
+      res.json({ ok: true, summary: readyRecord });
+    } catch (err) {
+      const errMsg =
+        err instanceof Error ? err.message : 'Unable to generate AI lecture notes.';
+      const failedRecord: MeetingSummaryRecord = {
+        ...record,
+        status: 'failed',
+        errorMessage: errMsg,
+        updatedAt: new Date().toISOString(),
+      };
+      await saveMeetingSummaryRecord(failedRecord);
+
+      realtime.broadcastRoomEvent(roomId, {
+        type: 'transcript:status',
+        roomId,
+        enabled: false,
+        status: 'failed',
+        error: errMsg,
+      });
+
+      res.status(502).json({
+        error: errMsg,
+        summary: failedRecord,
+      });
+    }
+  });
+
+  app.post('/api/meetings/:roomId/summary/retry', requireAuth, async (req, res) => {
+    const uid = req.authUser!.id;
+    const roomId = req.params.roomId;
+    const ctx = await resolveMeetingAccessContext(roomId, uid, req.authUser!.role);
+    if (!ctx.allowed) {
+      res.status(403).json({ error: 'Only meeting participants and the host can retry lecture notes.' });
+      return;
+    }
+    if (!ctx.persistedRow) {
+      res.status(404).json({ error: 'No finalized transcript found for this meeting.' });
+      return;
+    }
+
+    const baseRecord: MeetingSummaryRecord = {
+      ...ctx.persistedRow,
+      status: 'generating_notes',
+      errorMessage: '',
+      updatedAt: new Date().toISOString(),
+    };
+    await saveMeetingSummaryRecord(baseRecord);
+
+    try {
+      const { notes, model } = await generateStructuredLectureNotes({
+        title: baseRecord.title,
+        topic: baseRecord.topic,
+        hostName: baseRecord.hostName,
+        fullTranscript: baseRecord.fullTranscript,
+        segments: baseRecord.transcriptSegments,
+      });
+
+      const readyRecord: MeetingSummaryRecord = {
+        ...baseRecord,
+        status: 'ready',
+        lectureNotes: notes,
+        aiModel: model,
+        errorMessage: '',
+        updatedAt: new Date().toISOString(),
+      };
+      await saveMeetingSummaryRecord(readyRecord);
+      res.json({ ok: true, summary: readyRecord });
+    } catch (err) {
+      const errMsg =
+        err instanceof Error ? err.message : 'Retry failed while generating lecture notes.';
+      const failedRecord: MeetingSummaryRecord = {
+        ...baseRecord,
+        status: 'failed',
+        errorMessage: errMsg,
+        updatedAt: new Date().toISOString(),
+      };
+      await saveMeetingSummaryRecord(failedRecord);
+      res.status(502).json({ error: errMsg, summary: failedRecord });
+    }
+  });
+
+  app.post('/api/meetings/:roomId/summary/share', requireAuth, async (req, res) => {
+    const uid = req.authUser!.id;
+    const roomId = req.params.roomId;
+    const ctx = await resolveMeetingAccessContext(roomId, uid, req.authUser!.role);
+    if (!ctx.allowed) {
+      res.status(403).json({ error: 'Only meeting participants and the host can share notes.' });
+      return;
+    }
+    if (!ctx.persistedRow) {
+      res.status(404).json({ error: 'Meeting notes have not been finalized yet.' });
+      return;
+    }
+
+    const recipients = Array.from(
+      new Set([ctx.persistedRow.hostUserId, ...ctx.persistedRow.participantIds, ...ctx.participantIds])
+    ).filter((pid) => pid && pid !== uid);
+
+    for (const recipientId of recipients) {
+      await createAndPushNotification(realtime, {
+        userId: recipientId,
+        category: 'session-booking',
+        conversationId: `meeting-summary:${roomId}`,
+        title: `Lecture notes ready: ${ctx.persistedRow.title}`,
+        preview: ctx.persistedRow.lectureNotes?.shortSummary?.slice(0, 140) || 'View AI lecture notes and full transcript.',
+        text: `${ctx.hostName} shared lecture notes and transcript for "${ctx.persistedRow.title}". Open Meeting Notes to view.`,
+      });
+    }
+
+    const sharedAt = new Date().toISOString();
+    const updatedRecord: MeetingSummaryRecord = {
+      ...ctx.persistedRow,
+      sharedWithParticipantsAt: sharedAt,
+      updatedAt: sharedAt,
+    };
+    await saveMeetingSummaryRecord(updatedRecord);
+
+    res.json({
+      ok: true,
+      sharedCount: recipients.length,
+      summary: updatedRecord,
+    });
   });
 
   app.post('/api/recordings', requireAuth, async (req, res) => {

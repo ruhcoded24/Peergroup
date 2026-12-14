@@ -73,9 +73,14 @@ export interface SchemaCapabilities {
   hasProjectReportColumn: boolean;
   hasCommunityCreditTable: boolean;
   hasCommunityRecordingsTable: boolean;
+  hasMeetingSummariesTable: boolean;
 }
 
 let capabilitiesPromise: Promise<SchemaCapabilities> | null = null;
+
+export function resetSchemaCapabilitiesCache(): void {
+  capabilitiesPromise = null;
+}
 
 export function getSchemaCapabilities(): Promise<SchemaCapabilities> {
   if (!capabilitiesPromise) {
@@ -90,6 +95,7 @@ export function getSchemaCapabilities(): Promise<SchemaCapabilities> {
                OR (table_name = 'projects' AND column_name = 'ai_verification_report')
                OR (table_name = 'community_credit_events' AND column_name = 'id')
                OR (table_name = 'community_recordings' AND column_name = 'id')
+               OR (table_name = 'meeting_summaries' AND column_name = 'room_id')
              )`
         );
         const rows = res.rows;
@@ -108,6 +114,9 @@ export function getSchemaCapabilities(): Promise<SchemaCapabilities> {
           hasCommunityRecordingsTable: rows.some(
             (r) => r.table_name === 'community_recordings'
           ),
+          hasMeetingSummariesTable: rows.some(
+            (r) => r.table_name === 'meeting_summaries'
+          ),
         };
       } catch {
         return {
@@ -115,6 +124,7 @@ export function getSchemaCapabilities(): Promise<SchemaCapabilities> {
           hasProjectReportColumn: false,
           hasCommunityCreditTable: false,
           hasCommunityRecordingsTable: false,
+          hasMeetingSummariesTable: false,
         };
       }
     })();

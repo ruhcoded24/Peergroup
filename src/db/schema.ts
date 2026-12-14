@@ -642,3 +642,50 @@ export const communityRecordings = pgTable('community_recordings', {
   createdAt: timestamp('created_at').notNull().defaultNow(),
 });
 
+// 27. Meeting Transcripts & AI Lecture Notes (Text-only; zero audio/video stored)
+export const meetingSummaries = pgTable('meeting_summaries', {
+  roomId: text('room_id').primaryKey(),
+  title: text('title').notNull(),
+  topic: text('topic').notNull().default(''),
+  hostUserId: text('host_user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  hostName: text('host_name').notNull(),
+  groupId: text('group_id'),
+  participantIds: jsonb('participant_ids').$type<string[]>().notNull().default([]),
+  status: text('status').notNull().default('ready'), // 'active' | 'disabled' | 'finalizing' | 'generating_notes' | 'ready' | 'failed'
+  transcriptSegments: jsonb('transcript_segments')
+    .$type<
+      Array<{
+        id: string;
+        speakerId: string;
+        speakerName: string;
+        text: string;
+        timestampMs: number;
+        timestampLabel: string;
+        createdAt: string;
+      }>
+    >()
+    .notNull()
+    .default([]),
+  fullTranscript: text('full_transcript').notNull().default(''),
+  lectureNotes: jsonb('lecture_notes')
+    .$type<{
+      meetingTitle: string;
+      shortSummary: string;
+      mainTopics: string[];
+      keyPoints: string[];
+      importantTerms: Array<{ term: string; definition: string }>;
+      questionsDiscussed: string[];
+      actionItems: string[];
+      followUpTopics: string[];
+    } | null>()
+    .default(null),
+  aiModel: text('ai_model').notNull().default(''),
+  errorMessage: text('error_message').notNull().default(''),
+  sharedWithParticipantsAt: timestamp('shared_with_participants_at'),
+  endedAt: timestamp('ended_at'),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+});
+

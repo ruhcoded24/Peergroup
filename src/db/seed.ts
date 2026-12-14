@@ -63,6 +63,25 @@ async function ensureCommunitySchemaMigrated(): Promise<void> {
       ALTER TABLE "study_rooms" ADD COLUMN IF NOT EXISTS "group_id" text;
       ALTER TABLE "projects" ADD COLUMN IF NOT EXISTS "group_id" text;
       ALTER TABLE "projects" ADD COLUMN IF NOT EXISTS "ai_verification_report" jsonb DEFAULT NULL;
+      CREATE TABLE IF NOT EXISTS "meeting_summaries" (
+        "room_id" text PRIMARY KEY,
+        "title" text NOT NULL,
+        "topic" text NOT NULL DEFAULT '',
+        "host_user_id" text NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+        "host_name" text NOT NULL,
+        "group_id" text,
+        "participant_ids" jsonb NOT NULL DEFAULT '[]'::jsonb,
+        "status" text NOT NULL DEFAULT 'ready',
+        "transcript_segments" jsonb NOT NULL DEFAULT '[]'::jsonb,
+        "full_transcript" text NOT NULL DEFAULT '',
+        "lecture_notes" jsonb DEFAULT NULL,
+        "ai_model" text NOT NULL DEFAULT '',
+        "error_message" text NOT NULL DEFAULT '',
+        "shared_with_participants_at" timestamp,
+        "ended_at" timestamp,
+        "updated_at" timestamp NOT NULL DEFAULT now(),
+        "created_at" timestamp NOT NULL DEFAULT now()
+      );
     `);
   } catch {
     // Non-owner app user cannot ALTER tables; schema is pushed by SQL_ADMIN_USER

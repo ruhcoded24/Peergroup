@@ -4,6 +4,13 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { db } from '../db/index.ts';
 import { bookings, masterclasses, sessions, studyRooms } from '../db/schema.ts';
 import { sanitizeText, verifyRealtimeAuthToken } from './security.ts';
+import {
+  SttConfigurationError,
+  formatTranscriptTimestamp,
+  roomTranscriptMemory,
+  transcribeAudioChunkInMemory,
+  type TranscriptSegmentItem,
+} from './transcription.ts';
 
 interface PeerSocket extends WebSocket {
   userId?: string;
@@ -62,13 +69,23 @@ interface RealtimeBus {
 export interface RealtimeServerOptions {
   isRoomHost?: (roomId: string, userId?: string) => Promise<boolean>;
   onUserOnline?: (userId: string) => void | Promise<void>;
+  transcribeAudioChunk?: (params: {
+    buffer: Buffer;
+    mimeType: string;
+    speakerName?: string;
+    language?: string;
+  }) => Promise<{ text: string; provider: string }>;
 }
 
 export function attachRealtimeServer(
   httpServer: HttpServer,
   options: RealtimeServerOptions = {}
 ): RealtimeBus {
-  const wss = new WebSocketServer({ server: httpServer, path: '/ws' });
+  const wss = new WebSocketServer({
+    server: httpServer,
+    path: '/ws',
+    maxPayload: 2 * 1024 * 1024,
+  });
   const userSockets = new Map<string, Set<PeerSocket>>();
   const roomSockets = new Map<string, Set<PeerSocket>>();
   const endedRooms = new Set<string>();
@@ -353,6 +370,21 @@ export function attachRealtimeServer(
           roomSockets.set(roomId, new Set());
         }
         roomSockets.get(roomId)!.add(ws);
+        if (ws.userId) {
+          roomTranscriptMemory.addParticipant(roomId, ws.userId);
+        }
+
+        const existingTranscript = roomTranscriptMemory.getRoomState(roomId);
+        if (existingTranscript) {
+          safeSend(ws, {
+            type: 'transcript:sync',
+            roomId,
+            enabled: existingTranscript.enabled,
+            status: existingTranscript.status,
+            errorMessage: existingTranscript.errorMessage,
+            segments: existingTranscript.segments,
+          });
+        }
 
         broadcastRoomEvent(
           roomId,
@@ -469,6 +501,136 @@ export function attachRealtimeServer(
           },
           ws
         );
+        return;
+      }
+
+      // Live room real-time transcription toggle (host only)
+      if (type === 'transcript:control') {
+        const roomId = typeof msg.roomId === 'string' ? msg.roomId.slice(0, 120) : '';
+        const action = msg.action === 'start' || msg.action === 'disable' ? msg.action : '';
+        if (!ws.userId || !roomId || !ws.rooms.has(roomId) || !action) return;
+        const allowed = await isRoomHostUser(roomId, ws.userId);
+        if (!allowed) {
+          safeSend(ws, {
+            type: 'transcript:error',
+            roomId,
+            status: 'failed',
+            error: 'Only the session host can control live transcription.',
+            retryable: false,
+          });
+          return;
+        }
+        const enabled = action === 'start';
+        const state = roomTranscriptMemory.setEnabled(roomId, enabled, ws.userId);
+        const members = roomSockets.get(roomId);
+        if (members) {
+          for (const member of members) {
+            if (member.userId) state.participantIds.add(member.userId);
+          }
+        }
+        broadcastRoomEvent(roomId, {
+          type: 'transcript:status',
+          roomId,
+          enabled,
+          status: state.status,
+          byPeerId: ws.userId,
+          byPeerName: ws.userName || 'Host',
+        });
+        return;
+      }
+
+      // Ephemeral audio chunk streaming over WebSocket -> STT -> immediate buffer wipe
+      if (type === 'transcript:audio-chunk') {
+        const roomId = typeof msg.roomId === 'string' ? msg.roomId.slice(0, 120) : '';
+        if (!ws.userId || !roomId || !ws.rooms.has(roomId)) return;
+        const state = roomTranscriptMemory.getRoomState(roomId);
+        if (!state || !state.enabled) {
+          return;
+        }
+        const rawBase64 = typeof msg.audioBase64 === 'string' ? msg.audioBase64 : '';
+        if (!rawBase64 || rawBase64.length > 750_000) {
+          return;
+        }
+
+        const mimeType =
+          typeof msg.mimeType === 'string' ? msg.mimeType.slice(0, 64) : 'audio/wav';
+        const speakerId =
+          typeof msg.speakerId === 'string' && msg.speakerId.trim()
+            ? msg.speakerId.slice(0, 80)
+            : ws.userId;
+        const speakerName =
+          sanitizeText(String(msg.speakerName || ws.userName || 'Peer'), 80) || 'Peer';
+        const timestampMs =
+          typeof msg.timestampMs === 'number' && Number.isFinite(msg.timestampMs)
+            ? Math.max(0, Math.round(msg.timestampMs))
+            : 0;
+        const seq = typeof msg.seq === 'number' ? msg.seq : 0;
+
+        let audioBuffer: Buffer | null = Buffer.from(rawBase64, 'base64');
+        msg.audioBase64 = '';
+        if (!audioBuffer.length) {
+          audioBuffer = null;
+          return;
+        }
+
+        const language =
+          typeof msg.language === 'string' ? msg.language.slice(0, 16) : 'en';
+
+        try {
+          const transcribeFn =
+            options.transcribeAudioChunk ?? transcribeAudioChunkInMemory;
+          const result = await transcribeFn({
+            buffer: audioBuffer,
+            mimeType,
+            speakerName,
+            language,
+          });
+          // Re-check enabled state in case host disabled transcription mid-flight
+          if (!roomTranscriptMemory.getRoomState(roomId)?.enabled) {
+            return;
+          }
+          if (result.text) {
+            const segment: TranscriptSegmentItem = {
+              id: `tseg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+              speakerId,
+              speakerName,
+              text: result.text,
+              timestampMs,
+              timestampLabel: formatTranscriptTimestamp(timestampMs),
+              createdAt: new Date().toISOString(),
+            };
+            roomTranscriptMemory.appendSegment(roomId, segment);
+            broadcastRoomEvent(roomId, {
+              type: 'transcript:segment',
+              roomId,
+              segment,
+            });
+          }
+        } catch (err) {
+          const message =
+            err instanceof Error
+              ? err.message
+              : 'Real-time transcription processing failed.';
+          const isConfigErr = err instanceof SttConfigurationError;
+          if (isConfigErr) {
+            roomTranscriptMemory.setEnabled(roomId, false);
+            roomTranscriptMemory.setStatus(roomId, 'failed', message);
+          }
+          broadcastRoomEvent(roomId, {
+            type: 'transcript:error',
+            roomId,
+            status: 'failed',
+            error: message,
+            seq,
+            fatal: isConfigErr,
+            retryable: true,
+          });
+        } finally {
+          if (audioBuffer && Buffer.isBuffer(audioBuffer)) {
+            audioBuffer.fill(0);
+          }
+          audioBuffer = null;
+        }
         return;
       }
 

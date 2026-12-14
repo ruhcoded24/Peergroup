@@ -5,6 +5,7 @@ import {
   Crown,
   DoorOpen,
   ExternalLink,
+  FileText,
   FolderKanban,
   GraduationCap,
   LayoutDashboard,
@@ -40,6 +41,7 @@ export type WorkspaceTab =
   | 'groups'
   | 'community'
   | 'messages'
+  | 'meeting-notes'
   | 'earnings'
   | 'plans'
   | 'my-profile'
@@ -94,6 +96,7 @@ const NAV_GROUPS: readonly NavGroup[] = [
       { id: 'projects', label: 'Projects', icon: FolderKanban },
       { id: 'groups', label: 'Groups', icon: Network },
       { id: 'messages', label: 'Messages', icon: Mail },
+      { id: 'meeting-notes', label: 'Meeting notes', icon: FileText },
       { id: 'community', label: 'Community', icon: MessagesSquare },
       { id: 'earnings', label: 'Earnings', icon: Wallet },
       { id: 'plans', label: 'Premium plans', icon: Crown },

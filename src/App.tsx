@@ -143,6 +143,11 @@ const LiveVideoRoom = lazy(() =>
     default: m.LiveVideoRoom,
   }))
 );
+const MeetingSummaryView = lazy(() =>
+  import('./components/MeetingSummaryView').then((m) => ({
+    default: m.MeetingSummaryView,
+  }))
+);
 const MatchingView = lazy(() =>
   import('./components/MatchingView').then((m) => ({
     default: m.MatchingView,
@@ -272,6 +277,13 @@ export default function App() {
   const [activeLiveRoom, setActiveLiveRoom] = useState<LiveRoomConfig | null>(
     null
   );
+  const [summaryRoomId, setSummaryRoomId] = useState<string | null>(null);
+  const [summaryProcessingState, setSummaryProcessingState] = useState<{
+    roomId: string;
+    title: string;
+    status: 'finalizing' | 'generating_notes' | 'ready' | 'failed';
+    error?: string;
+  } | null>(null);
 
   // Drawers, Modals & Global Feedback
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -865,11 +877,33 @@ export default function App() {
     endSession?: boolean;
     recordingSaved?: boolean;
     recordingError?: string;
+    openSummary?: boolean;
+    transcriptSegments?: Array<{
+      id: string;
+      speakerId: string;
+      speakerName: string;
+      text: string;
+      timestampMs: number;
+      timestampLabel: string;
+      createdAt: string;
+    }>;
   }) => {
     const room = activeLiveRoom;
     setActiveLiveRoom(null);
     setView('workspace');
     window.scrollTo({ top: 0 });
+
+    if (room && completionSummary?.openSummary) {
+      setSummaryRoomId(room.roomId);
+      setWorkspaceTab('meeting-notes');
+      if (completionSummary.endSession) {
+        setSummaryProcessingState({
+          roomId: room.roomId,
+          title: room.title,
+          status: 'finalizing',
+        });
+      }
+    }
 
     if (room && completionSummary?.endSession) {
       try {
@@ -878,6 +912,41 @@ export default function App() {
         });
       } catch {
         // Best-effort end broadcast
+      }
+
+      if (completionSummary.openSummary) {
+        setSummaryProcessingState({
+          roomId: room.roomId,
+          title: room.title,
+          status: 'generating_notes',
+        });
+        try {
+          await apiRequest(`/api/meetings/${encodeURIComponent(room.roomId)}/transcript/finalize`, {
+            method: 'POST',
+            body: {
+              title: room.title,
+              topic: room.topic,
+              hostName: room.hostName,
+              groupId: room.groupId ?? undefined,
+              segments: completionSummary.transcriptSegments ?? [],
+            },
+          });
+          setSummaryProcessingState({
+            roomId: room.roomId,
+            title: room.title,
+            status: 'ready',
+          });
+        } catch (err) {
+          setSummaryProcessingState({
+            roomId: room.roomId,
+            title: room.title,
+            status: 'failed',
+            error:
+              err instanceof Error
+                ? err.message
+                : 'Failed to generate AI lecture notes.',
+          });
+        }
       }
     }
 
@@ -1584,7 +1653,13 @@ export default function App() {
     (notif: RichNotification) => {
       handleMarkSingleNotificationRead(notif.id);
       setNotificationsOpen(false);
-      if (notif.conversationId && workspace?.user) {
+      if (notif.conversationId?.startsWith('meeting-summary:')) {
+        const targetRoomId = notif.conversationId.slice('meeting-summary:'.length);
+        if (targetRoomId) {
+          setSummaryRoomId(targetRoomId);
+        }
+        setWorkspaceTab('meeting-notes');
+      } else if (notif.conversationId && workspace?.user) {
         const peerId = notif.conversationId
           .split('__')
           .find((part) => part !== workspace.user.id);
@@ -2602,6 +2677,23 @@ export default function App() {
                       targetType: 'user',
                     })
                   }
+                />
+              </Suspense>
+            )}
+
+            {workspaceTab === 'meeting-notes' && (
+              <Suspense fallback={<WorkspacePanelFallback />}>
+                <MeetingSummaryView
+                  initialRoomId={summaryRoomId}
+                  liveProcessingState={summaryProcessingState}
+                  onClearInitialRoom={() => {
+                    setSummaryRoomId(null);
+                    setSummaryProcessingState(null);
+                  }}
+                  onBackToDashboard={() => {
+                    setWorkspaceTab('dashboard');
+                    window.scrollTo({ top: 0 });
+                  }}
                 />
               </Suspense>
             )}

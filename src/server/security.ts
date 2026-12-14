@@ -659,3 +659,18 @@ export function mapNotificationCategoryToType(
   }
   return 'session';
 }
+
+export function canAccessMeetingTranscript(params: {
+  actorUserId: string;
+  actorRole: 'peer' | 'admin';
+  hostUserId: string;
+  participantIds: readonly string[];
+  isGroupMember?: boolean;
+}): boolean {
+  if (!params.actorUserId) return false;
+  if (params.actorRole === 'admin') return true;
+  if (params.actorUserId === params.hostUserId) return true;
+  if (params.participantIds.includes(params.actorUserId)) return true;
+  if (params.isGroupMember) return true;
+  return false;
+}
