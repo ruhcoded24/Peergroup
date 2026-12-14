@@ -371,6 +371,16 @@ export function CertificatesSection({
     }
   };
 
+  const totalSuggestedCredits = certificates.reduce((sum, cert) => {
+    if (
+      cert.evaluation?.status === 'Suggested' &&
+      typeof cert.evaluation.suggestedCredits === 'number'
+    ) {
+      return sum + cert.evaluation.suggestedCredits;
+    }
+    return sum;
+  }, 0);
+
   const containerClass = embedded
     ? 'rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#071022]/85 p-6 shadow-sm dark:shadow-none'
     : 'rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#071022]/85 p-6 shadow-sm dark:shadow-none';
@@ -383,9 +393,14 @@ export function CertificatesSection({
           <h2 className="font-display text-base font-semibold text-slate-950 dark:text-white">
             Certificates & AI credit evaluator
           </h2>
-          <span className="rounded-full border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-white/[0.04] px-2 py-0.5 font-mono-num text-[11px] text-[#0284C7] dark:text-[#7DD3FC]">
-            {certificates.length}
+          <span className="rounded-full border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-white/[0.04] px-2.5 py-0.5 font-mono-num text-[11px] text-[#0284C7] dark:text-[#7DD3FC]">
+            {certificates.length} {certificates.length === 1 ? 'certificate' : 'certificates'}
           </span>
+          {totalSuggestedCredits > 0 && (
+            <span className="rounded-full border border-emerald-500/35 bg-emerald-500/12 px-2.5 py-0.5 font-mono-num text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+              {totalSuggestedCredits} suggested {totalSuggestedCredits === 1 ? 'credit' : 'credits'} (advisory)
+            </span>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
