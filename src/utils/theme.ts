@@ -1,4 +1,4 @@
-export type ThemePreference = 'light' | 'dark' | 'system';
+export type ThemePreference = 'light' | 'dark';
 export type ResolvedTheme = 'light' | 'dark';
 
 export const THEME_STORAGE_KEY = 'peergroup-theme-preference';
@@ -23,32 +23,22 @@ export const THEME_OPTIONS: readonly ThemeOptionMeta[] = [
     shortLabel: 'Dark',
     description: 'Deep navy surfaces with cyan accents',
   },
-  {
-    id: 'system',
-    label: 'System default',
-    shortLabel: 'System',
-    description: 'Matches your device appearance automatically',
-  },
 ] as const;
 
 export function parseStoredThemePreference(
   raw: string | null | undefined,
   fallback: ThemePreference = 'dark'
 ): ThemePreference {
-  if (raw === 'light' || raw === 'dark' || raw === 'system') {
+  if (raw === 'light' || raw === 'dark') {
     return raw;
   }
   return fallback;
 }
 
 export function resolveThemePreference(
-  preference: ThemePreference,
-  systemPrefersDark: boolean
+  preference: ThemePreference
 ): ResolvedTheme {
-  if (preference === 'system') {
-    return systemPrefersDark ? 'dark' : 'light';
-  }
-  return preference;
+  return preference === 'light' ? 'light' : 'dark';
 }
 
 export function getThemeMetaColor(resolved: ResolvedTheme): string {

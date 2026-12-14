@@ -9,11 +9,7 @@
         try {
           var key = 'peergroup-theme-preference';
           var stored = window.localStorage.getItem(key);
-          var pref = stored === 'light' || stored === 'dark' || stored === 'system' ? stored : 'dark';
-          var prefersDark =
-            typeof window.matchMedia === 'function' &&
-            window.matchMedia('(prefers-color-scheme: dark)').matches;
-          var resolved = pref === 'system' ? (prefersDark ? 'dark' : 'light') : pref;
+          var resolved = stored === 'light' ? 'light' : 'dark';
           var root = document.documentElement;
           root.classList.toggle('dark', resolved === 'dark');
           root.dataset.theme = resolved;

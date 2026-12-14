@@ -215,7 +215,7 @@ export function AccountSettingsModal({
             Theme & appearance
           </p>
           <p className="text-[11px] text-slate-600 dark:text-[#94A3B8]">
-            Choose Light mode, Dark mode, or follow your device’s System default.
+            Switch between Light mode and Dark mode across the workspace.
           </p>
           <ThemeToggle variant="segmented" />
         </section>

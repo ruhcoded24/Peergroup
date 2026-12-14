@@ -20,18 +20,10 @@ import {
 interface ThemeContextValue {
   preference: ThemePreference;
   resolvedTheme: ResolvedTheme;
-  systemTheme: ResolvedTheme;
   setPreference: (next: ThemePreference) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
-
-function getSystemPrefersDark(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-    return true;
-  }
-  return window.matchMedia('(prefers-color-scheme: dark)').matches;
-}
 
 function readStoredPreference(): ThemePreference {
   if (typeof window === 'undefined') return 'dark';
@@ -56,33 +48,13 @@ export function applyResolvedThemeToDocument(resolved: ResolvedTheme): void {
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [preference, setPreferenceState] = useState<ThemePreference>(readStoredPreference);
-  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(getSystemPrefersDark);
   const hasMountedRef = useRef(false);
   const transitionTimerRef = useRef<number | null>(null);
 
-  const systemTheme: ResolvedTheme = systemPrefersDark ? 'dark' : 'light';
   const resolvedTheme = useMemo(
-    () => resolveThemePreference(preference, systemPrefersDark),
-    [preference, systemPrefersDark]
+    () => resolveThemePreference(preference),
+    [preference]
   );
-
-  // Sync OS prefers-color-scheme changes live
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-      return;
-    }
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const onChange = (e: MediaQueryListEvent) => {
-      setSystemPrefersDark(e.matches);
-    };
-    setSystemPrefersDark(mq.matches);
-    if (typeof mq.addEventListener === 'function') {
-      mq.addEventListener('change', onChange);
-      return () => mq.removeEventListener('change', onChange);
-    }
-    mq.addListener(onChange);
-    return () => mq.removeListener(onChange);
-  }, []);
 
   // Sync theme across browser tabs
   useEffect(() => {
@@ -124,10 +96,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const setPreference = useCallback((next: ThemePreference) => {
-    setPreferenceState(next);
+    const valid = parseStoredThemePreference(next);
+    setPreferenceState(valid);
     if (typeof window !== 'undefined') {
       try {
-        window.localStorage.setItem(THEME_STORAGE_KEY, next);
+        window.localStorage.setItem(THEME_STORAGE_KEY, valid);
       } catch {
         // Ignore storage quota or private-browsing errors
       }
@@ -138,10 +111,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     () => ({
       preference,
       resolvedTheme,
-      systemTheme,
       setPreference,
     }),
-    [preference, resolvedTheme, systemTheme, setPreference]
+    [preference, resolvedTheme, setPreference]
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
@@ -153,7 +125,6 @@ export function useTheme(): ThemeContextValue {
     return {
       preference: 'dark',
       resolvedTheme: 'dark',
-      systemTheme: 'dark',
       setPreference: () => {},
     };
   }

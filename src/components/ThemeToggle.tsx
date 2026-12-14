@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { Check, ChevronDown, Monitor, Moon, Sun } from 'lucide-react';
+import { Check, ChevronDown, Moon, Sun } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
 import { THEME_OPTIONS, type ThemePreference } from '../utils/theme';
 
@@ -18,8 +18,7 @@ function ThemeIcon({
   className?: string;
 }) {
   if (id === 'light') return <Sun className={className} aria-hidden="true" />;
-  if (id === 'dark') return <Moon className={className} aria-hidden="true" />;
-  return <Monitor className={className} aria-hidden="true" />;
+  return <Moon className={className} aria-hidden="true" />;
 }
 
 export function ThemeToggle({
@@ -28,7 +27,7 @@ export function ThemeToggle({
   compactLabel = false,
   className = '',
 }: ThemeToggleProps) {
-  const { preference, resolvedTheme, systemTheme, setPreference } = useTheme();
+  const { preference, setPreference } = useTheme();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -61,17 +60,12 @@ export function ThemeToggle({
   const currentOption =
     THEME_OPTIONS.find((opt) => opt.id === preference) ?? THEME_OPTIONS[1];
 
-  const resolvedLabel =
-    preference === 'system'
-      ? `System (${resolvedTheme === 'dark' ? 'Dark' : 'Light'})`
-      : currentOption.label;
-
   if (variant === 'segmented') {
     return (
       <div
         role="radiogroup"
         aria-label="Theme appearance"
-        className={`grid grid-cols-3 gap-1 rounded-xl border border-slate-300/80 bg-slate-100/90 p-1 dark:border-white/12 dark:bg-white/[0.04] ${className}`}
+        className={`grid grid-cols-2 gap-1 rounded-xl border border-slate-300/80 bg-slate-100/90 p-1 dark:border-white/12 dark:bg-white/[0.04] ${className}`}
       >
         {THEME_OPTIONS.map((opt) => {
           const active = preference === opt.id;
@@ -82,11 +76,7 @@ export function ThemeToggle({
               role="radio"
               aria-checked={active}
               title={`${opt.label} — ${opt.description}`}
-              aria-label={
-                opt.id === 'system'
-                  ? `${opt.label} (device is ${systemTheme})`
-                  : opt.label
-              }
+              aria-label={opt.label}
               onClick={() => setPreference(opt.id)}
               className={`inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7] dark:focus-visible:ring-[#00D9FF] cursor-pointer ${
                 active
@@ -144,8 +134,8 @@ export function ThemeToggle({
         }}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`Change color theme (current: ${resolvedLabel})`}
-        title={`Theme: ${resolvedLabel}`}
+        aria-label={`Change color theme (current: ${currentOption.label})`}
+        title={`Theme: ${currentOption.label}`}
         className="inline-flex h-9 sm:h-9 items-center gap-1.5 rounded-lg border border-slate-300/90 bg-white/85 px-2.5 text-xs font-semibold text-slate-800 shadow-xs transition-colors hover:border-[#0284C7]/60 hover:text-[#0284C7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7] dark:border-white/15 dark:bg-white/[0.05] dark:text-[#E2E8F0] dark:hover:border-[#00D9FF]/50 dark:hover:text-[#00D9FF] dark:focus-visible:ring-[#00D9FF] cursor-pointer"
       >
         <ThemeIcon
@@ -168,7 +158,7 @@ export function ThemeToggle({
           role="menu"
           aria-label="Theme options"
           onKeyDown={handleMenuKeyDown}
-          className={`absolute top-full mt-2 z-50 w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-white/15 dark:bg-[#071022] ${
+          className={`absolute top-full mt-2 z-50 w-48 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-white/15 dark:bg-[#071022] ${
             align === 'left' ? 'left-0' : 'right-0'
           }`}
         >
@@ -203,14 +193,7 @@ export function ThemeToggle({
                         : 'text-slate-500 dark:text-[#94A3B8]'
                     }`}
                   />
-                  <span className="min-w-0">
-                    <span className="block truncate">{opt.label}</span>
-                    {opt.id === 'system' && (
-                      <span className="block text-[10px] font-normal text-slate-500 dark:text-[#94A3B8]">
-                        Device: {systemTheme === 'dark' ? 'Dark' : 'Light'}
-                      </span>
-                    )}
-                  </span>
+                  <span className="truncate">{opt.label}</span>
                 </span>
                 {selected && (
                   <Check
