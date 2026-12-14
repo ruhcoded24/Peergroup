@@ -295,7 +295,7 @@ export async function evaluateCertificateWithAI(
   const adaptionKey = (env.ADAPTION_API_KEY || '').trim();
 
   if (deps.geminiEvaluateFn) {
-    usedModel = (env.GEMINI_CERT_MODEL || 'gemini-2.5-flash').trim();
+    usedModel = (env.GEMINI_CERT_MODEL || 'gemini-3.5-flash-lite').trim();
     rawModelText = await deps.geminiEvaluateFn({
       apiKey: geminiKey || 'test-key',
       base64Data: params.buffer ? params.buffer.toString('base64') : undefined,
@@ -303,27 +303,44 @@ export async function evaluateCertificateWithAI(
       prompt,
     });
   } else if (geminiKey && params.buffer && params.mimeType) {
-    usedModel = (env.GEMINI_CERT_MODEL || 'gemini-2.5-flash').trim();
+    const preferredModel = (env.GEMINI_CERT_MODEL || 'gemini-3.5-flash-lite').trim();
+    const candidates = Array.from(
+      new Set([preferredModel, 'gemini-3.5-flash-lite', 'gemini-flash-latest'])
+    );
     const ai = new GoogleGenAI({ apiKey: geminiKey });
-    const response = await ai.models.generateContent({
-      model: usedModel,
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            { text: prompt },
+    let lastErr: unknown;
+    for (const modelName of candidates) {
+      try {
+        const response = await ai.models.generateContent({
+          model: modelName,
+          contents: [
             {
-              inlineData: {
-                mimeType: params.mimeType,
-                data: params.buffer.toString('base64'),
-              },
+              role: 'user',
+              parts: [
+                { text: prompt },
+                {
+                  inlineData: {
+                    mimeType: params.mimeType,
+                    data: params.buffer.toString('base64'),
+                  },
+                },
+              ],
             },
           ],
-        },
-      ],
-      config: { responseMimeType: 'application/json' },
-    });
-    rawModelText = response.text || '';
+          config: { responseMimeType: 'application/json' },
+        });
+        usedModel = modelName;
+        rawModelText = response.text || '';
+        break;
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    if (!rawModelText) {
+      throw lastErr instanceof Error
+        ? lastErr
+        : new Error('Gemini certificate evaluation failed.');
+    }
   } else if (adaptionKey) {
     const baseUrl = (
       env.ADAPTION_API_BASE_URL || 'https://api.prod.adaptionlabs.ai/api/v1'
@@ -360,7 +377,7 @@ export async function evaluateCertificateWithAI(
     };
     rawModelText = payload.output_text || payload.choices?.[0]?.message?.content || '';
   } else if (geminiKey) {
-    usedModel = (env.GEMINI_CERT_MODEL || 'gemini-2.5-flash').trim();
+    usedModel = (env.GEMINI_CERT_MODEL || 'gemini-3.5-flash-lite').trim();
     const ai = new GoogleGenAI({ apiKey: geminiKey });
     const response = await ai.models.generateContent({
       model: usedModel,

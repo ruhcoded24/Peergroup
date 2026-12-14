@@ -263,7 +263,7 @@ export async function transcribeAudioChunkInMemory(
 
     const ai = new GoogleGenAI({ apiKey: geminiKey });
     const response = await ai.models.generateContent({
-      model: (env.GEMINI_STT_MODEL || 'gemini-2.5-flash').trim(),
+      model: (env.GEMINI_STT_MODEL || 'gemini-3.5-flash-lite').trim(),
       contents: [
         {
           role: 'user',
@@ -665,7 +665,7 @@ export async function generateStructuredLectureNotes(
   const geminiKey = (env.GEMINI_API_KEY || '').trim();
   if (geminiKey) {
     const ai = new GoogleGenAI({ apiKey: geminiKey });
-    const model = (env.GEMINI_NOTES_MODEL || 'gemini-2.5-flash').trim();
+    const model = (env.GEMINI_NOTES_MODEL || 'gemini-3.5-flash-lite').trim();
     const response = await ai.models.generateContent({
       model,
       contents: `${systemPrompt}\n\n${userPrompt}`,
