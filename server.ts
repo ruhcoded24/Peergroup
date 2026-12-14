@@ -102,6 +102,7 @@ import {
   type MeetingSummaryRecord,
   type TranscriptSegmentItem,
 } from './src/server/transcription.ts';
+import { evaluateCertificateWithAI } from './src/server/certificateEvaluator.ts';
 import {
   awardHostedSessionBaseCredits,
   awardProjectTechnicalCredits,
@@ -124,6 +125,7 @@ const authLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 25 });
 const writeLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 60 });
 const reportLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 10 });
 const uploadLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 15 });
+const certEvalLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 12 });
 
 const uploadMiddleware = multer({
   storage: multer.memoryStorage(),
@@ -909,6 +911,13 @@ async function startServer() {
           fileUrl: z.string().min(1).max(300),
           fileName: z.string().min(1).max(160),
           mimeType: z.string().min(1).max(80),
+          learnerName: z.string().max(120).optional(),
+          durationHours: z.number().min(0).max(5000).nullable().optional(),
+          certificateId: z.string().max(100).optional(),
+          assessmentType: z.string().max(160).optional(),
+          department: z.string().max(160).optional(),
+          contentFingerprint: z.string().max(128).optional(),
+          evaluation: z.record(z.string(), z.unknown()).optional(),
         })
       )
       .max(20)
@@ -997,6 +1006,15 @@ async function startServer() {
           fileUrl: cleanFileUrl,
           fileName: sanitizeText(cert.fileName, 160),
           mimeType: sanitizeText(cert.mimeType, 80),
+          learnerName: cert.learnerName ? sanitizeText(cert.learnerName, 120) : undefined,
+          durationHours: cert.durationHours ?? undefined,
+          certificateId: cert.certificateId ? sanitizeText(cert.certificateId, 100) : undefined,
+          assessmentType: cert.assessmentType ? sanitizeText(cert.assessmentType, 160) : undefined,
+          department: cert.department ? sanitizeText(cert.department, 160) : undefined,
+          contentFingerprint: cert.contentFingerprint
+            ? sanitizeText(cert.contentFingerprint, 128)
+            : undefined,
+          evaluation: cert.evaluation,
         });
       }
       updateFields.certificates = cleanCertificates;
@@ -5360,6 +5378,159 @@ async function startServer() {
         mimeType: file.mimetype,
         sizeBytes: file.size,
       });
+    }
+  );
+
+  app.post(
+    '/api/certificates/evaluate',
+    requireAuth,
+    uploadMiddleware.single('file'),
+    async (req, res) => {
+      const rate = certEvalLimiter.check(clientKey(req));
+      if (!rate.allowed) {
+        res.status(429).json({
+          error: 'Certificate evaluation rate limit reached. Please wait a minute and try again.',
+        });
+        return;
+      }
+
+      const uid = req.authUser!.id;
+      const file = req.file;
+      let fileBuffer: Buffer | null = null;
+      let fileMimeType = typeof req.body?.mimeType === 'string' ? req.body.mimeType : '';
+      let fileOriginalName = typeof req.body?.fileName === 'string' ? req.body.fileName : '';
+      let uploadedFileMeta:
+        | { url: string; name: string; mimeType: string; sizeBytes: number }
+        | undefined;
+
+      if (file) {
+        const check = validateUploadFile({
+          kind: 'certificate',
+          mimeType: file.mimetype,
+          sizeBytes: file.size,
+          originalName: file.originalname,
+        });
+        if (!check.valid || !check.safeExt) {
+          res.status(400).json({ error: check.error || 'Unsupported certificate file.' });
+          return;
+        }
+        const filename = `certificate-${Date.now()}-${crypto
+          .randomBytes(6)
+          .toString('hex')}${check.safeExt}`;
+        const safePath = resolveConfinedPath(UPLOADS_DIR, filename);
+        if (!safePath) {
+          res.status(400).json({ error: 'Invalid upload destination.' });
+          return;
+        }
+        const safeOriginalName = sanitizeText(file.originalname, 120);
+        await persistUploadedFile({
+          uploadsDir: UPLOADS_DIR,
+          filename,
+          uploaderUserId: uid,
+          kind: 'certificate',
+          mimeType: file.mimetype,
+          originalName: safeOriginalName,
+          sizeBytes: file.size,
+          buffer: file.buffer,
+        });
+        fileBuffer = file.buffer;
+        fileMimeType = file.mimetype;
+        fileOriginalName = safeOriginalName;
+        uploadedFileMeta = {
+          url: `/uploads/${filename}`,
+          name: safeOriginalName,
+          mimeType: file.mimetype,
+          sizeBytes: file.size,
+        };
+      } else if (typeof req.body?.fileUrl === 'string' && req.body.fileUrl.startsWith('/uploads/')) {
+        const existingFilename = path.basename(req.body.fileUrl);
+        const loaded = await loadUploadedFile({
+          uploadsDir: UPLOADS_DIR,
+          filename: existingFilename,
+        });
+        if (loaded && 'buffer' in loaded) {
+          fileBuffer = loaded.buffer;
+          fileMimeType = loaded.mimeType || fileMimeType || 'application/pdf';
+        } else if (loaded && 'localPath' in loaded) {
+          fileBuffer = await fs.readFile(loaded.localPath).catch(() => null);
+        }
+      }
+
+      const [profileRow] = await db
+        .select()
+        .from(peerProfiles)
+        .where(eq(peerProfiles.userId, uid))
+        .limit(1);
+      const userSkills = await db
+        .select({ name: skills.name })
+        .from(skills)
+        .where(eq(skills.userId, uid));
+
+      const rawDuration = req.body?.durationHours;
+      const parsedDuration =
+        rawDuration !== undefined && rawDuration !== '' && rawDuration !== null
+          ? Number(rawDuration)
+          : null;
+
+      try {
+        const result = await evaluateCertificateWithAI({
+          buffer: fileBuffer,
+          mimeType: fileMimeType,
+          fileName: fileOriginalName,
+          departmentOrCourse:
+            typeof req.body?.departmentOrCourse === 'string'
+              ? req.body.departmentOrCourse
+              : profileRow?.college || '',
+          studentSkills: userSkills.map((s) => s.name),
+          overrides: {
+            learnerName: typeof req.body?.learnerName === 'string' ? req.body.learnerName : undefined,
+            title: typeof req.body?.title === 'string' ? req.body.title : undefined,
+            issuer: typeof req.body?.issuer === 'string' ? req.body.issuer : undefined,
+            issuedDate: typeof req.body?.issuedDate === 'string' ? req.body.issuedDate : undefined,
+            durationHours: Number.isFinite(parsedDuration) ? parsedDuration : undefined,
+            certificateId: typeof req.body?.certificateId === 'string' ? req.body.certificateId : undefined,
+            credentialUrl: typeof req.body?.credentialUrl === 'string' ? req.body.credentialUrl : undefined,
+            assessmentType: typeof req.body?.assessmentType === 'string' ? req.body.assessmentType : undefined,
+            departmentOrCourse:
+              typeof req.body?.departmentOrCourse === 'string'
+                ? req.body.departmentOrCourse
+                : undefined,
+          },
+          existingCertificates: Array.isArray(profileRow?.certificates)
+            ? (profileRow.certificates as Array<{
+                id: string;
+                title: string;
+                issuer: string;
+                issuedDate: string;
+                fileUrl: string;
+                fileName: string;
+                mimeType: string;
+                certificateId?: string;
+                contentFingerprint?: string;
+              }>)
+            : [],
+          excludeCertId:
+            typeof req.body?.certId === 'string' ? req.body.certId : undefined,
+        });
+
+        res.json({
+          ok: true,
+          file: uploadedFileMeta,
+          extracted: result.extracted,
+          evaluation: result.evaluation,
+          contentFingerprint: result.contentFingerprint,
+        });
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Unable to evaluate certificate right now. Please try again.';
+        const status = msg.includes('not configured') ? 503 : 502;
+        res.status(status).json({
+          error: msg,
+          file: uploadedFileMeta,
+        });
+      }
     }
   );
 

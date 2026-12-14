@@ -1,5 +1,9 @@
 import { getActiveFirebaseIdToken } from '../lib/firebase';
 import type { HydratedWorkspacePayload } from '../server/bootstrap';
+import type {
+  CertificateEvaluation,
+  CertificateExtractedDetails,
+} from '../utils/certificateRubric';
 
 // Held strictly in JS memory (never written to localStorage/sessionStorage)
 let inMemoryAuthToken: string | null = null;
@@ -121,6 +125,103 @@ export async function uploadMediaFile(
 
 export async function fetchWorkspaceBootstrap(): Promise<HydratedWorkspacePayload> {
   return apiRequest<HydratedWorkspacePayload>('/api/bootstrap');
+}
+
+export interface CertificateEvalResponse {
+  ok: boolean;
+  file?: { url: string; name: string; mimeType: string; sizeBytes: number };
+  extracted: CertificateExtractedDetails;
+  evaluation: CertificateEvaluation;
+  contentFingerprint?: string;
+}
+
+export async function evaluateCertificateWithProgress(params: {
+  file: File;
+  departmentOrCourse?: string;
+  learnerName?: string;
+  title?: string;
+  issuer?: string;
+  issuedDate?: string;
+  durationHours?: number | null;
+  certificateId?: string;
+  credentialUrl?: string;
+  onProgress?: (pct: number) => void;
+}): Promise<CertificateEvalResponse> {
+  const headers = await buildAuthHeaders();
+  const formData = new FormData();
+  formData.append('file', params.file);
+  if (params.departmentOrCourse) formData.append('departmentOrCourse', params.departmentOrCourse);
+  if (params.learnerName) formData.append('learnerName', params.learnerName);
+  if (params.title) formData.append('title', params.title);
+  if (params.issuer) formData.append('issuer', params.issuer);
+  if (params.issuedDate) formData.append('issuedDate', params.issuedDate);
+  if (params.durationHours !== undefined && params.durationHours !== null) {
+    formData.append('durationHours', String(params.durationHours));
+  }
+  if (params.certificateId) formData.append('certificateId', params.certificateId);
+  if (params.credentialUrl) formData.append('credentialUrl', params.credentialUrl);
+
+  return new Promise<CertificateEvalResponse>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/certificates/evaluate');
+    xhr.withCredentials = true;
+    for (const [key, val] of Object.entries(headers)) {
+      xhr.setRequestHeader(key, val);
+    }
+
+    xhr.upload.onprogress = (ev) => {
+      if (ev.lengthComputable && params.onProgress) {
+        params.onProgress(Math.round((ev.loaded / ev.total) * 100));
+      }
+    };
+
+    xhr.onload = () => {
+      try {
+        const parsed = JSON.parse(xhr.responseText || '{}') as Partial<CertificateEvalResponse> & {
+          error?: string;
+        };
+        if (xhr.status >= 200 && xhr.status < 300 && parsed.evaluation && parsed.extracted) {
+          resolve(parsed as CertificateEvalResponse);
+        } else {
+          reject(
+            new ApiError(
+              parsed.error || 'Could not evaluate certificate. Please check the file and try again.',
+              xhr.status || 500
+            )
+          );
+        }
+      } catch {
+        reject(new ApiError('Invalid response from certificate evaluator.', xhr.status || 500));
+      }
+    };
+
+    xhr.onerror = () => {
+      reject(new ApiError('Network error while uploading certificate.', 0));
+    };
+
+    xhr.send(formData);
+  });
+}
+
+export async function reEvaluateCertificateDetails(params: {
+  certId: string;
+  fileUrl: string;
+  fileName: string;
+  mimeType: string;
+  departmentOrCourse?: string;
+  learnerName?: string;
+  title?: string;
+  issuer?: string;
+  issuedDate?: string;
+  durationHours?: number | null;
+  certificateId?: string;
+  credentialUrl?: string;
+  assessmentType?: string;
+}): Promise<CertificateEvalResponse> {
+  return apiRequest<CertificateEvalResponse>('/api/certificates/evaluate', {
+    method: 'POST',
+    body: params,
+  });
 }
 
 export function trackAnalyticsEvent(

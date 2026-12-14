@@ -1,4 +1,5 @@
 import type { ParticipationFocus } from './peergroup';
+import type { CertificateEvaluation } from './certificateRubric';
 
 export type SkillLevel = 'Beginner' | 'Intermediate' | 'Advanced';
 export type SessionModePreference = 'Online' | 'In-person' | 'Both';
@@ -15,6 +16,13 @@ export interface PeerCertificate {
   fileUrl: string;
   fileName: string;
   mimeType: string;
+  learnerName?: string;
+  durationHours?: number | null;
+  certificateId?: string;
+  assessmentType?: string;
+  department?: string;
+  contentFingerprint?: string;
+  evaluation?: CertificateEvaluation;
 }
 
 export interface SessionRecordingRecord {

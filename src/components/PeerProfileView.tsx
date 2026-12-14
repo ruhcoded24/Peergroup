@@ -518,6 +518,9 @@ export function PeerProfileView({
           certificates={peer.certificates ?? []}
           editable={isOwnProfile && Boolean(onUpdateCertificates)}
           ownerName={peer.name}
+          studentDepartment={
+            peer.skillsToLearn.slice(0, 3).join(', ') || peer.college || ''
+          }
           onUpdate={onUpdateCertificates}
         />
       )}

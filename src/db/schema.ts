@@ -10,6 +10,8 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
+import type { CertificateEvaluation } from '../utils/certificateRubric';
+
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({
   dataType() {
     return 'bytea';
@@ -82,6 +84,13 @@ export const peerProfiles = pgTable('peer_profiles', {
         fileUrl: string;
         fileName: string;
         mimeType: string;
+        learnerName?: string;
+        durationHours?: number | null;
+        certificateId?: string;
+        assessmentType?: string;
+        department?: string;
+        contentFingerprint?: string;
+        evaluation?: CertificateEvaluation;
       }>
     >()
     .notNull()
