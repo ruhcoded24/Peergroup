@@ -1042,19 +1042,40 @@ export function calculateRefundAmount(
 }
 
 /**
- * Computes peer reputation score (0-100 scale) from reviews, hosted/joined counts, and followers.
+ * Computes peer reputation score (0-100 scale) from reviews, hosted/joined counts,
+ * followers, AI-suggested certificate credits, and AI-verified project scores.
  */
 export function computeReputationScore(params: {
   averageRating: number;
   sessionsHosted: number;
   sessionsJoined: number;
   followersCount: number;
+  certificateCredits?: number;
+  projectScore?: number;
 }): number {
-  const ratingPoints = Math.min(50, Math.max(0, params.averageRating * 10));
-  const hostedPoints = Math.min(25, Math.max(0, params.sessionsHosted * 1.5));
-  const joinedPoints = Math.min(15, Math.max(0, params.sessionsJoined * 0.8));
-  const followerPoints = Math.min(10, Math.max(0, params.followersCount * 0.5));
-  return Math.round(Math.min(100, ratingPoints + hostedPoints + joinedPoints + followerPoints));
+  const ratingPoints = Math.min(45, Math.max(0, params.averageRating * 9));
+  const hostedPoints = Math.min(20, Math.max(0, params.sessionsHosted * 1.5));
+  const joinedPoints = Math.min(10, Math.max(0, params.sessionsJoined * 0.8));
+  const followerPoints = Math.min(5, Math.max(0, params.followersCount * 0.4));
+  const certificatePoints = Math.min(
+    10,
+    Math.max(0, (params.certificateCredits ?? 0) * 2.5)
+  );
+  const projectPoints = Math.min(
+    10,
+    Math.max(0, ((params.projectScore ?? 0) / 100) * 10)
+  );
+  return Math.round(
+    Math.min(
+      100,
+      ratingPoints +
+        hostedPoints +
+        joinedPoints +
+        followerPoints +
+        certificatePoints +
+        projectPoints
+    )
+  );
 }
 
 /**

@@ -79,13 +79,24 @@ test('calculateCommissionSplit adjusts platform fee by plan tier', () => {
 });
 
 test('computeReputationScore and computeEarnedBadges reflect real peer activity', () => {
-  const score = computeReputationScore({
+  const baseScore = computeReputationScore({
     averageRating: 4.9,
     sessionsHosted: 10,
     sessionsJoined: 8,
     followersCount: 12,
   });
-  assert.ok(score >= 70 && score <= 100);
+  assert.ok(baseScore >= 70 && baseScore <= 100);
+
+  const boostedScore = computeReputationScore({
+    averageRating: 4.9,
+    sessionsHosted: 10,
+    sessionsJoined: 8,
+    followersCount: 12,
+    certificateCredits: 2,
+    projectScore: 55,
+  });
+  assert.equal(boostedScore, baseScore + 11);
+  assert.ok(boostedScore <= 100);
 
   const badges = computeEarnedBadges({
     sessionsHosted: 3,

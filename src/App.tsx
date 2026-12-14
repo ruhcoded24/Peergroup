@@ -1968,11 +1968,40 @@ export default function App() {
           ? 14 + followedPeerIds.length
           : 26 + (followedPeerIds.includes(peer.id) ? 1 : 0);
 
+      const certificateCredits = (peer.certificates ?? []).reduce((sum, cert) => {
+        if (
+          cert.evaluation?.status === 'Suggested' &&
+          typeof cert.evaluation.suggestedCredits === 'number' &&
+          Number.isFinite(cert.evaluation.suggestedCredits)
+        ) {
+          return sum + Math.max(0, cert.evaluation.suggestedCredits);
+        }
+        return sum;
+      }, 0);
+
+      const verifiedProjectScores = (workspace?.projects ?? [])
+        .filter(
+          (p) =>
+            p.creatorPeerId === peer.id &&
+            typeof p.aiVerificationReport?.overallScore === 'number' &&
+            Number.isFinite(p.aiVerificationReport.overallScore)
+        )
+        .map((p) =>
+          Math.max(0, Math.min(100, p.aiVerificationReport!.overallScore))
+        );
+      const projectScore =
+        verifiedProjectScores.length > 0
+          ? verifiedProjectScores.reduce((sum, s) => sum + s, 0) /
+            verifiedProjectScores.length
+          : 0;
+
       const score = computeReputationScore({
         averageRating,
         sessionsHosted: peer.sessionsHosted,
         sessionsJoined: peer.sessionsAttended,
         followersCount: baseFollowers,
+        certificateCredits,
+        projectScore,
       });
 
       const badges = computeEarnedBadges({
