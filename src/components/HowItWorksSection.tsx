@@ -5,16 +5,16 @@ export function HowItWorksSection() {
     <section
       id="how-it-works"
       aria-labelledby="how-it-works-heading"
-      className="relative border-t border-white/10 bg-[#050A14] py-24 sm:py-28 lg:py-32"
+      className="relative border-t border-slate-200 bg-white py-24 sm:py-28 lg:py-32 dark:border-white/10 dark:bg-[#050A14]"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="max-w-2xl">
-          <p className="font-mono-num text-xs font-medium tracking-[0.2em] text-[#7DD3FC] uppercase">
+          <p className="font-mono-num text-xs font-medium tracking-[0.2em] text-[#0369A1] dark:text-[#7DD3FC] uppercase">
             How it works
           </p>
           <h2
             id="how-it-works-heading"
-            className="mt-4 font-display text-3xl font-bold tracking-tight text-[#F8FAFC] sm:text-4xl lg:text-5xl"
+            className="mt-4 font-display text-3xl font-bold tracking-tight text-slate-950 dark:text-[#F8FAFC] sm:text-4xl lg:text-5xl"
             style={{ textWrap: 'balance' }}
           >
             One peer profile to learn, share, and host.
@@ -25,25 +25,25 @@ export function HowItWorksSection() {
           {HOW_IT_WORKS_STEPS.map((step, index) => (
             <li
               key={step.number}
-              className="group relative flex flex-col border-t border-white/15 pt-8 transition-colors hover:border-[#00D9FF]/60"
+              className="group relative flex flex-col border-t border-slate-200 pt-8 transition-colors hover:border-[#0284C7] dark:border-white/15 dark:hover:border-[#00D9FF]/60"
             >
               <div className="flex items-baseline gap-3">
-                <span className="font-mono-num text-sm font-semibold text-[#00D9FF]">
+                <span className="font-mono-num text-sm font-semibold text-[#0284C7] dark:text-[#00D9FF]">
                   {step.number}
                 </span>
-                <span className="text-[#94A3B8]" aria-hidden="true">
+                <span className="text-slate-400 dark:text-[#94A3B8]" aria-hidden="true">
                   —
                 </span>
-                <h3 className="font-display text-2xl font-bold tracking-tight text-[#F8FAFC]">
+                <h3 className="font-display text-2xl font-bold tracking-tight text-slate-950 dark:text-[#F8FAFC]">
                   {step.title}
                 </h3>
               </div>
 
-              <p className="mt-4 text-base leading-relaxed text-[#94A3B8]">
+              <p className="mt-4 text-base leading-relaxed text-slate-600 dark:text-[#94A3B8]">
                 {step.description}
               </p>
 
-              <div className="mt-8 flex items-center gap-2 text-xs text-[#7DD3FC]/70">
+              <div className="mt-8 flex items-center gap-2 text-xs text-[#0369A1] dark:text-[#7DD3FC]/70">
                 <span className="font-mono-num">Step 0{index + 1}</span>
                 <span aria-hidden="true">·</span>
                 <span>{step.detail}</span>

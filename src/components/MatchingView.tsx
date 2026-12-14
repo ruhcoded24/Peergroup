@@ -100,13 +100,13 @@ export function MatchingView({
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-mono-num text-[11px] uppercase tracking-[0.18em] text-[#7DD3FC]">
+          <p className="font-mono-num text-[11px] uppercase tracking-[0.18em] text-[#0284C7] dark:text-[#7DD3FC]">
             Peer matching engine
           </p>
-          <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
+          <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-slate-950 dark:text-white sm:text-3xl">
             Discover matching peers
           </h1>
-          <p className="mt-1.5 max-w-2xl text-sm text-[#94A3B8]">
+          <p className="mt-1.5 max-w-2xl text-sm text-slate-600 dark:text-[#94A3B8]">
             Matched by reciprocal skills to learn and share, learning goals, availability, languages, and project interests.
           </p>
         </div>
@@ -114,9 +114,9 @@ export function MatchingView({
         <button
           type="button"
           onClick={onEditProfile}
-          className="inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-4 text-xs font-semibold text-[#E2E8F0] transition-colors hover:border-[#00D9FF]/50 hover:text-white cursor-pointer whitespace-nowrap"
+          className="inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-white/[0.04] px-4 text-xs font-semibold text-slate-700 dark:text-[#E2E8F0] transition-colors hover:border-[#0284C7] dark:hover:border-[#00D9FF]/50 hover:text-slate-950 dark:hover:text-white cursor-pointer whitespace-nowrap"
         >
-          <SlidersHorizontal className="h-3.5 w-3.5 text-[#00D9FF]" aria-hidden="true" />
+          <SlidersHorizontal className="h-3.5 w-3.5 text-[#0284C7] dark:text-[#00D9FF]" aria-hidden="true" />
           <span>Update matching preferences</span>
         </button>
       </div>
@@ -124,12 +124,12 @@ export function MatchingView({
       {/* Filters Bar */}
       <section
         aria-label="Filter matching peers"
-        className="rounded-2xl border border-white/10 bg-[#071022]/85 p-4"
+        className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#071022]/85 p-4 shadow-sm dark:shadow-none"
       >
         <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
           <div className="relative md:col-span-5">
             <Search
-              className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#64748B]"
+              className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-[#64748B]"
               aria-hidden="true"
             />
             <input
@@ -138,7 +138,7 @@ export function MatchingView({
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search user by name, college, skills, or timezone…"
               aria-label="Search matching peers"
-              className="min-h-[42px] w-full rounded-xl border border-white/12 bg-white/[0.03] pl-10 pr-4 text-sm text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none"
+              className="min-h-[42px] w-full rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-white/[0.03] pl-10 pr-4 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
             />
           </div>
 
@@ -147,7 +147,7 @@ export function MatchingView({
               value={minScore}
               onChange={(e) => setMinScore(Number(e.target.value))}
               aria-label="Minimum match strength"
-              className="min-h-[42px] w-full rounded-xl border border-white/12 bg-[#030712] px-3 text-xs font-medium text-white focus:border-[#00D9FF] focus:outline-none"
+              className="min-h-[42px] w-full rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#030712] px-3 text-xs font-medium text-slate-900 dark:text-white focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
             >
               <option value={0}>Any match strength</option>
               <option value={70}>70%+ strong matches</option>
@@ -164,7 +164,7 @@ export function MatchingView({
                 )
               }
               aria-label="Learning format"
-              className="min-h-[42px] w-full rounded-xl border border-white/12 bg-[#030712] px-3 text-xs font-medium text-white focus:border-[#00D9FF] focus:outline-none"
+              className="min-h-[42px] w-full rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#030712] px-3 text-xs font-medium text-slate-900 dark:text-white focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
             >
               <option value="all">All formats</option>
               <option value="Online">Online</option>
@@ -178,7 +178,7 @@ export function MatchingView({
               value={languageFilter}
               onChange={(e) => setLanguageFilter(e.target.value)}
               aria-label="Language"
-              className="min-h-[42px] w-full rounded-xl border border-white/12 bg-[#030712] px-3 text-xs font-medium text-white focus:border-[#00D9FF] focus:outline-none"
+              className="min-h-[42px] w-full rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#030712] px-3 text-xs font-medium text-slate-900 dark:text-white focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
             >
               <option value="all">All languages</option>
               {availableLanguages.map((lang) => (
@@ -189,10 +189,10 @@ export function MatchingView({
             </select>
           </div>
         </div>
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#94A3B8]">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-[#94A3B8]">
           <span>
-            Showing <strong className="text-white">{rankedMatches.length}</strong> of{' '}
-            <strong className="text-white">{peers.filter((p) => p.id !== currentUser.id).length}</strong>{' '}
+            Showing <strong className="text-slate-950 dark:text-white">{rankedMatches.length}</strong> of{' '}
+            <strong className="text-slate-950 dark:text-white">{peers.filter((p) => p.id !== currentUser.id).length}</strong>{' '}
             peer profiles with real match percentages
           </span>
           {(query || minScore > 0 || modeFilter !== 'all' || languageFilter !== 'all') && (
@@ -204,7 +204,7 @@ export function MatchingView({
                 setModeFilter('all');
                 setLanguageFilter('all');
               }}
-              className="text-xs font-medium text-[#7DD3FC] hover:text-white cursor-pointer"
+              className="text-xs font-medium text-[#0284C7] hover:text-slate-950 dark:text-[#7DD3FC] dark:hover:text-white cursor-pointer"
             >
               Clear filters
             </button>
@@ -216,16 +216,16 @@ export function MatchingView({
       {incomingRequests.length > 0 && (
         <section
           aria-label="Incoming connection requests"
-          className="rounded-2xl border border-[#00D9FF]/45 bg-[#081A36]/90 p-5 space-y-3"
+          className="rounded-2xl border border-sky-200 dark:border-[#00D9FF]/45 bg-sky-50/80 dark:bg-[#081A36]/90 p-5 space-y-3"
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <BellRing className="h-4 w-4 text-[#00D9FF]" aria-hidden="true" />
-              <h2 className="font-display text-sm font-bold text-white">
+              <BellRing className="h-4 w-4 text-[#0284C7] dark:text-[#00D9FF]" aria-hidden="true" />
+              <h2 className="font-display text-sm font-bold text-slate-950 dark:text-white">
                 Connection requests ({incomingRequests.length})
               </h2>
             </div>
-            <span className="text-[11px] text-[#7DD3FC]">
+            <span className="text-[11px] text-[#0284C7] dark:text-[#7DD3FC]">
               Accept a request to connect with this peer
             </span>
           </div>
@@ -234,7 +234,7 @@ export function MatchingView({
             {incomingRequests.map((req) => (
               <div
                 key={req.peerId}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/12 bg-[#050C1B]/90 p-3.5"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#050C1B]/90 p-3.5"
               >
                 <div className="flex min-w-0 items-center gap-3">
                   <PeerAvatar src={req.peer.photoUrl} name={req.peer.name} size="sm" />
@@ -242,11 +242,11 @@ export function MatchingView({
                     <button
                       type="button"
                       onClick={() => onSelectPeer(req.peerId)}
-                      className="truncate text-left font-display text-sm font-bold text-white hover:text-[#00D9FF] cursor-pointer"
+                      className="truncate text-left font-display text-sm font-bold text-slate-950 hover:text-[#0284C7] dark:text-white dark:hover:text-[#00D9FF] cursor-pointer"
                     >
                       {req.peer.name}
                     </button>
-                    <p className="truncate text-[11px] text-[#7DD3FC]">
+                    <p className="truncate text-[11px] text-[#0284C7] dark:text-[#7DD3FC]">
                       {req.score}% real match · wants to connect with you
                     </p>
                   </div>
@@ -260,7 +260,7 @@ export function MatchingView({
                         ? onRespondConnectRequest(req.peerId, 'accept')
                         : onToggleConnectPeer(req.peerId)
                     }
-                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#00D9FF] px-3 text-xs font-semibold text-[#020617] hover:bg-[#3CE3FF] cursor-pointer"
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#0284C7] dark:bg-[#00D9FF] px-3 text-xs font-semibold text-white dark:text-[#020617] hover:bg-[#0369A1] dark:hover:bg-[#3CE3FF] cursor-pointer"
                   >
                     <Check className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Accept</span>
@@ -268,7 +268,7 @@ export function MatchingView({
                   <button
                     type="button"
                     onClick={() => onRespondConnectRequest?.(req.peerId, 'decline')}
-                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-white/15 bg-white/[0.04] px-3 text-xs font-medium text-[#CBD5E1] hover:border-rose-400/50 hover:text-rose-200 cursor-pointer"
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-3 text-xs font-medium text-slate-700 dark:text-[#CBD5E1] hover:border-rose-400/50 hover:text-rose-700 dark:hover:text-rose-200 cursor-pointer"
                   >
                     <X className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Decline</span>
@@ -282,7 +282,7 @@ export function MatchingView({
 
       {/* Top Match Spotlight Summary */}
       {topMatch && !query && minScore === 0 && (
-        <section className="rounded-2xl border border-[#00D9FF]/30 bg-gradient-to-br from-[#081A36] via-[#071022] to-[#050C1B] p-6">
+        <section className="rounded-2xl border border-sky-200 dark:border-[#00D9FF]/30 bg-gradient-to-br from-white via-sky-50/50 to-white dark:from-[#081A36] dark:via-[#071022] dark:to-[#050C1B] p-6 shadow-sm dark:shadow-none">
           <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-start gap-4">
               <PeerAvatar
@@ -291,26 +291,26 @@ export function MatchingView({
                 size="lg"
               />
               <div className="min-w-0">
-                <p className="font-mono-num text-[11px] uppercase tracking-[0.16em] text-[#00D9FF]">
+                <p className="font-mono-num text-[11px] uppercase tracking-[0.16em] text-[#0284C7] dark:text-[#00D9FF]">
                   Top recommended match · Match strength {topMatch.score}%
                 </p>
-                <h2 className="mt-1 font-display text-xl font-bold text-white">
+                <h2 className="mt-1 font-display text-xl font-bold text-slate-950 dark:text-white">
                   You match with {topMatch.peer.name}
                 </h2>
-                <p className="mt-1 max-w-xl text-xs leading-relaxed text-[#CBD5E1]">
+                <p className="mt-1 max-w-xl text-xs leading-relaxed text-slate-600 dark:text-[#CBD5E1]">
                   {topMatch.peer.bio ||
                     'Active PeerGroup member open to collaborative learning and skill exchanges.'}
                 </p>
-                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#94A3B8]">
+                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-[#94A3B8]">
                   <span>
-                    <strong className="text-white">Shares:</strong>{' '}
+                    <strong className="text-slate-950 dark:text-white">Shares:</strong>{' '}
                     {topMatch.peer.skillsToShare.length > 0
                       ? topMatch.peer.skillsToShare.join(', ')
                       : 'Open to peer sessions'}
                   </span>
                   <span aria-hidden="true">·</span>
                   <span>
-                    <strong className="text-white">Wants to learn:</strong>{' '}
+                    <strong className="text-slate-950 dark:text-white">Wants to learn:</strong>{' '}
                     {topMatch.peer.skillsToLearn.length > 0
                       ? topMatch.peer.skillsToLearn.join(', ')
                       : 'Exploring new skills'}
@@ -334,10 +334,10 @@ export function MatchingView({
                     }
                     className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-4 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                       topConnected
-                        ? 'border border-[#00D9FF]/50 bg-[#00D9FF]/15 text-[#00D9FF]'
+                        ? 'border border-sky-200 dark:border-[#00D9FF]/50 bg-sky-50 dark:bg-[#00D9FF]/15 text-[#0284C7] dark:text-[#00D9FF]'
                         : topOutgoing
-                        ? 'border border-amber-400/40 bg-amber-500/15 text-amber-200'
-                        : 'bg-[#00D9FF] text-[#020617] hover:bg-[#3CE3FF]'
+                        ? 'border border-amber-300 dark:border-amber-400/40 bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-200'
+                        : 'bg-[#0284C7] dark:bg-[#00D9FF] text-white dark:text-[#020617] hover:bg-[#0369A1] dark:hover:bg-[#3CE3FF]'
                     }`}
                   >
                     {topConnected || topIncoming ? (
@@ -362,9 +362,9 @@ export function MatchingView({
               <button
                 type="button"
                 onClick={() => onStartChat(topMatch.peerId)}
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-4 text-xs font-semibold text-white hover:border-[#00D9FF]/50 cursor-pointer whitespace-nowrap"
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-white/[0.04] px-4 text-xs font-semibold text-slate-900 dark:text-white hover:border-[#0284C7] dark:hover:border-[#00D9FF]/50 cursor-pointer whitespace-nowrap"
               >
-                <MessageSquare className="h-3.5 w-3.5 text-[#00D9FF]" aria-hidden="true" />
+                <MessageSquare className="h-3.5 w-3.5 text-[#0284C7] dark:text-[#00D9FF]" aria-hidden="true" />
                 <span>Start chat</span>
               </button>
             </div>
@@ -374,11 +374,11 @@ export function MatchingView({
 
       {/* Match Cards Grid */}
       {rankedMatches.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-white/15 bg-[#071022]/60 p-10 text-center">
-          <p className="font-display text-base font-semibold text-white">
+        <div className="rounded-2xl border border-dashed border-slate-300 dark:border-white/15 bg-white dark:bg-[#071022]/60 p-10 text-center">
+          <p className="font-display text-base font-semibold text-slate-950 dark:text-white">
             No peers match these filters right now
           </p>
-          <p className="mt-1.5 text-xs text-[#94A3B8]">
+          <p className="mt-1.5 text-xs text-slate-600 dark:text-[#94A3B8]">
             Try broadening your minimum match strength or updating your skills to learn and share.
           </p>
           <button
@@ -389,7 +389,7 @@ export function MatchingView({
               setModeFilter('all');
               setLanguageFilter('all');
             }}
-            className="mt-4 min-h-[40px] rounded-xl bg-[#00D9FF] px-4 text-xs font-semibold text-[#020617] cursor-pointer"
+            className="mt-4 min-h-[40px] rounded-xl bg-[#0284C7] dark:bg-[#00D9FF] px-4 text-xs font-semibold text-white dark:text-[#020617] cursor-pointer"
           >
             Reset match filters
           </button>
@@ -414,7 +414,7 @@ export function MatchingView({
             return (
               <article
                 key={match.peerId}
-                className="flex flex-col justify-between rounded-2xl border border-white/10 bg-[#071022]/85 p-5 transition-colors hover:border-[#00D9FF]/35"
+                className="flex flex-col justify-between rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#071022]/85 p-5 transition-colors hover:border-[#0284C7]/50 dark:hover:border-[#00D9FF]/35 shadow-sm dark:shadow-none"
               >
                 <div className="space-y-4">
                   {/* Top Row: Peer Identity + Match Score */}
@@ -429,11 +429,11 @@ export function MatchingView({
                         <button
                           type="button"
                           onClick={() => onSelectPeer(match.peerId)}
-                          className="truncate text-left font-display text-base font-bold text-white hover:text-[#00D9FF] cursor-pointer"
+                          className="truncate text-left font-display text-base font-bold text-slate-950 hover:text-[#0284C7] dark:text-white dark:hover:text-[#00D9FF] cursor-pointer"
                         >
                           You match with {match.peer.name}
                         </button>
-                        <p className="mt-0.5 truncate text-xs text-[#94A3B8]">
+                        <p className="mt-0.5 truncate text-xs text-slate-600 dark:text-[#94A3B8]">
                           {match.peer.skillLevel} · {match.peer.modePreference} ·{' '}
                           {match.peer.sessionsHosted} hosted
                         </p>
@@ -441,37 +441,37 @@ export function MatchingView({
                     </div>
 
                     <div className="shrink-0 text-right">
-                      <p className="font-mono-num text-xl font-bold text-[#00D9FF]">
+                      <p className="font-mono-num text-xl font-bold text-[#0284C7] dark:text-[#00D9FF]">
                         {match.score}%
                       </p>
-                      <p className="text-[11px] text-[#7DD3FC]">Match strength</p>
+                      <p className="text-[11px] text-[#0284C7] dark:text-[#7DD3FC]">Match strength</p>
                     </div>
                   </div>
 
                   {/* Reciprocal Skill Exchange Breakdown */}
-                  <div className="grid grid-cols-1 gap-3 border-y border-white/8 py-3.5 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-3 border-y border-slate-200 dark:border-white/8 py-3.5 sm:grid-cols-2">
                     <div className="space-y-1">
-                      <p className="text-[11px] font-medium text-[#7DD3FC]">
+                      <p className="text-[11px] font-medium text-[#0284C7] dark:text-[#7DD3FC]">
                         You want to learn
                       </p>
-                      <p className="text-xs font-semibold text-white">{learnTarget}</p>
-                      <p className="text-xs text-[#94A3B8]">
+                      <p className="text-xs font-semibold text-slate-950 dark:text-white">{learnTarget}</p>
+                      <p className="text-xs text-slate-600 dark:text-[#94A3B8]">
                         {firstName} can share:{' '}
-                        <span className="text-[#E2E8F0]">
+                        <span className="text-slate-800 dark:text-[#E2E8F0]">
                           {match.peer.skillsToShare.slice(0, 2).join(', ') || learnTarget}
                         </span>
                       </p>
                     </div>
 
-                    <div className="space-y-1 sm:border-l sm:border-white/8 sm:pl-3.5">
-                      <p className="flex items-center gap-1 text-[11px] font-medium text-[#7DD3FC]">
+                    <div className="space-y-1 sm:border-l sm:border-slate-200 dark:sm:border-white/8 sm:pl-3.5">
+                      <p className="flex items-center gap-1 text-[11px] font-medium text-[#0284C7] dark:text-[#7DD3FC]">
                         <ArrowLeftRight className="h-3 w-3" aria-hidden="true" />
                         <span>{firstName} wants to learn</span>
                       </p>
-                      <p className="text-xs font-semibold text-white">{shareTarget}</p>
-                      <p className="text-xs text-[#94A3B8]">
+                      <p className="text-xs font-semibold text-slate-950 dark:text-white">{shareTarget}</p>
+                      <p className="text-xs text-slate-600 dark:text-[#94A3B8]">
                         You can share:{' '}
-                        <span className="text-[#E2E8F0]">
+                        <span className="text-slate-800 dark:text-[#E2E8F0]">
                           {match.theyLearnYouShare.length > 0
                             ? match.theyLearnYouShare.slice(0, 2).join(', ')
                             : currentUser.skillsToShare.slice(0, 2).join(', ') ||
@@ -482,27 +482,27 @@ export function MatchingView({
                   </div>
 
                   {/* Metadata & Shared Interests (Zero-pill clean text) */}
-                  <div className="space-y-2 text-xs text-[#94A3B8]">
+                  <div className="space-y-2 text-xs text-slate-600 dark:text-[#94A3B8]">
                     {match.sharedInterests.length > 0 && (
                       <p>
-                        <span className="text-[#CBD5E1]">Shared interests:</span>{' '}
+                        <span className="text-slate-800 dark:text-[#CBD5E1]">Shared interests:</span>{' '}
                         {match.sharedInterests.join(' · ')}
                       </p>
                     )}
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px]">
                       <span className="inline-flex items-center gap-1">
-                        <Globe className="h-3.5 w-3.5 text-[#7DD3FC]" aria-hidden="true" />
+                        <Globe className="h-3.5 w-3.5 text-[#0284C7] dark:text-[#7DD3FC]" aria-hidden="true" />
                         {match.peer.languages.join(', ')}
                       </span>
                       {match.peer.locationTimezone && (
                         <span className="inline-flex items-center gap-1">
-                          <MapPin className="h-3.5 w-3.5 text-[#7DD3FC]" aria-hidden="true" />
+                          <MapPin className="h-3.5 w-3.5 text-[#0284C7] dark:text-[#7DD3FC]" aria-hidden="true" />
                           {match.peer.locationTimezone}
                         </span>
                       )}
                       {match.peer.availability && (
                         <span className="inline-flex items-center gap-1">
-                          <Clock className="h-3.5 w-3.5 text-[#7DD3FC]" aria-hidden="true" />
+                          <Clock className="h-3.5 w-3.5 text-[#0284C7] dark:text-[#7DD3FC]" aria-hidden="true" />
                           {match.peer.availability}
                         </span>
                       )}
@@ -511,7 +511,7 @@ export function MatchingView({
                 </div>
 
                 {/* Action Row */}
-                <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-white/8 pt-4">
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 dark:border-white/8 pt-4">
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
@@ -522,10 +522,10 @@ export function MatchingView({
                       }
                       className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                         isConnected
-                          ? 'border border-[#00D9FF]/50 bg-[#00D9FF]/15 text-[#00D9FF]'
+                          ? 'border border-sky-200 dark:border-[#00D9FF]/50 bg-sky-50 dark:bg-[#00D9FF]/15 text-[#0284C7] dark:text-[#00D9FF]'
                           : isOutgoingPending
-                          ? 'border border-amber-400/40 bg-amber-500/15 text-amber-200'
-                          : 'bg-[#00D9FF] text-[#020617] hover:bg-[#3CE3FF]'
+                          ? 'border border-amber-300 dark:border-amber-400/40 bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-200'
+                          : 'bg-[#0284C7] dark:bg-[#00D9FF] text-white dark:text-[#020617] hover:bg-[#0369A1] dark:hover:bg-[#3CE3FF]'
                       }`}
                     >
                       {isConnected || isIncomingPending ? (
@@ -549,9 +549,9 @@ export function MatchingView({
                     <button
                       type="button"
                       onClick={() => onStartChat(match.peerId)}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.03] px-3.5 text-xs font-semibold text-white hover:border-[#00D9FF]/50 cursor-pointer whitespace-nowrap"
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.03] px-3.5 text-xs font-semibold text-slate-900 dark:text-white hover:border-[#0284C7] dark:hover:border-[#00D9FF]/50 cursor-pointer whitespace-nowrap"
                     >
-                      <MessageSquare className="h-3.5 w-3.5 text-[#00D9FF]" aria-hidden="true" />
+                      <MessageSquare className="h-3.5 w-3.5 text-[#0284C7] dark:text-[#00D9FF]" aria-hidden="true" />
                       <span>Start chat</span>
                     </button>
                   </div>
@@ -560,14 +560,14 @@ export function MatchingView({
                     <button
                       type="button"
                       onClick={() => onToggleFollowPeer(match.peerId)}
-                      className="min-h-[38px] rounded-xl px-3 text-xs font-medium text-[#94A3B8] hover:text-white cursor-pointer whitespace-nowrap"
+                      className="min-h-[38px] rounded-xl px-3 text-xs font-medium text-slate-600 hover:text-slate-950 dark:text-[#94A3B8] dark:hover:text-white cursor-pointer whitespace-nowrap"
                     >
                       {isFollowing ? 'Following' : 'Follow'}
                     </button>
                     <button
                       type="button"
                       onClick={() => onSelectPeer(match.peerId)}
-                      className="min-h-[38px] rounded-xl border border-white/12 px-3 text-xs font-medium text-[#CBD5E1] hover:border-white/30 hover:text-white cursor-pointer whitespace-nowrap"
+                      className="min-h-[38px] rounded-xl border border-slate-200 dark:border-white/12 px-3 text-xs font-medium text-slate-700 dark:text-[#CBD5E1] hover:border-slate-300 dark:hover:border-white/30 hover:text-slate-950 dark:hover:text-white cursor-pointer whitespace-nowrap"
                     >
                       Peer profile
                     </button>

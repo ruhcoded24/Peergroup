@@ -38,7 +38,7 @@ export function PeerAvatar({
         alt={`${name} profile portrait`}
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
-        className={`${sizeClass} shrink-0 rounded-full object-cover object-top border border-white/15 bg-[#0A162E] ${className}`}
+        className={`${sizeClass} shrink-0 rounded-full object-cover object-top border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-[#0A162E] ${className}`}
       />
     );
   }
@@ -46,7 +46,7 @@ export function PeerAvatar({
   return (
     <div
       aria-label={`${name} avatar`}
-      className={`${sizeClass} shrink-0 inline-flex items-center justify-center rounded-full border border-[#00D9FF]/35 bg-gradient-to-br from-[#0B2A5B] to-[#041024] font-display font-bold text-[#7DD3FC] select-none ${className}`}
+      className={`${sizeClass} shrink-0 inline-flex items-center justify-center rounded-full border border-[#0284C7]/35 dark:border-[#00D9FF]/35 bg-gradient-to-br from-sky-100 to-blue-200 dark:from-[#0B2A5B] dark:to-[#041024] font-display font-bold text-[#0369A1] dark:text-[#7DD3FC] select-none ${className}`}
     >
       {getInitials(name)}
     </div>

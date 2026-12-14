@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { useTheme } from '../contexts/ThemeContext';
 import { PeerGroupLogoMark } from './Navbar';
 
 interface LoginTransitionOverlayProps {
@@ -16,6 +17,8 @@ export function LoginTransitionOverlay({
   subtitle = 'Learn from peers · Share what you know · Grow together',
   onComplete,
 }: LoginTransitionOverlayProps) {
+  const { resolvedTheme } = useTheme();
+  const isDark = resolvedTheme === 'dark';
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
 
@@ -32,29 +35,30 @@ export function LoginTransitionOverlay({
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center overflow-hidden bg-[#020617]/95 transition-opacity duration-200"
+      className="fixed inset-0 z-[70] flex items-center justify-center overflow-hidden bg-[#F4F7FB]/95 dark:bg-[#020617]/95 transition-opacity duration-200"
       role="status"
       aria-live="polite"
       data-testid="login-transition-overlay"
     >
-      {/* Lightweight CSS radial glow (replaces heavy WebGL shader on login) */}
+      {/* Lightweight CSS radial glow */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
         style={{
-          background:
-            'radial-gradient(circle 420px at 50% 50%, rgba(0, 217, 255, 0.14) 0%, rgba(11, 42, 91, 0.25) 45%, rgba(2, 6, 23, 0.96) 100%)',
+          background: isDark
+            ? 'radial-gradient(circle 420px at 50% 50%, rgba(0, 217, 255, 0.14) 0%, rgba(11, 42, 91, 0.25) 45%, rgba(2, 6, 23, 0.96) 100%)'
+            : 'radial-gradient(circle 420px at 50% 50%, rgba(2, 132, 199, 0.14) 0%, rgba(224, 242, 254, 0.55) 45%, rgba(244, 247, 251, 0.96) 100%)',
         }}
       />
 
       <div className="relative z-10 flex flex-col items-center px-6 text-center">
-        <div className="inline-flex h-14 w-14 items-center justify-center rounded-2xl border border-[#00D9FF]/40 bg-[#041024]/95 shadow-[0_0_40px_rgba(0,217,255,0.28)]">
+        <div className="inline-flex h-14 w-14 items-center justify-center rounded-2xl border border-sky-200 bg-white shadow-xl dark:border-[#00D9FF]/40 dark:bg-[#041024]/95 dark:shadow-[0_0_40px_rgba(0,217,255,0.28)]">
           <PeerGroupLogoMark className="h-8 w-8" />
         </div>
-        <h2 className="mt-5 font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
+        <h2 className="mt-5 font-display text-2xl font-bold tracking-tight text-slate-950 dark:text-white sm:text-3xl">
           {title}
         </h2>
-        <p className="mt-2 font-mono-num text-xs tracking-[0.2em] text-[#7DD3FC] uppercase">
+        <p className="mt-2 font-mono-num text-xs tracking-[0.2em] text-[#0369A1] dark:text-[#7DD3FC] uppercase">
           {subtitle}
         </p>
       </div>

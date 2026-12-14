@@ -140,13 +140,13 @@ export function PrivateSessionsView({
   return (
     <div className="space-y-6">
       <div>
-        <p className="font-mono-num text-[11px] uppercase tracking-[0.18em] text-[#7DD3FC]">
+        <p className="font-mono-num text-[11px] uppercase tracking-[0.18em] text-[#0284C7] dark:text-[#7DD3FC]">
           Focused 1-on-1 peer mentorship
         </p>
-        <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
+        <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-slate-950 dark:text-white sm:text-3xl">
           Paid private 1-on-1 sessions
         </h1>
-        <p className="mt-1 text-sm text-[#94A3B8]">
+        <p className="mt-1 text-sm text-slate-600 dark:text-[#94A3B8]">
           Book tailored one-to-one sessions with peers or set your own availability, duration, and rate.
         </p>
       </div>
@@ -154,7 +154,7 @@ export function PrivateSessionsView({
       {actionError && (
         <div
           role="alert"
-          className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200"
+          className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-700 dark:text-rose-200"
         >
           {actionError}
         </div>
@@ -163,16 +163,16 @@ export function PrivateSessionsView({
       {confirmationMsg && (
         <div
           role="status"
-          className="flex items-center justify-between gap-3 rounded-xl border border-emerald-400/40 bg-emerald-500/12 px-4 py-3 text-xs text-emerald-100"
+          className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/40 dark:border-emerald-400/40 bg-emerald-500/12 px-4 py-3 text-xs text-emerald-800 dark:text-emerald-100"
         >
           <span className="inline-flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 text-emerald-300" aria-hidden="true" />
+            <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-300" aria-hidden="true" />
             {confirmationMsg}
           </span>
           <button
             type="button"
             onClick={() => setConfirmationMsg(null)}
-            className="text-emerald-200 hover:text-white cursor-pointer"
+            className="text-emerald-700 dark:text-emerald-200 hover:text-slate-950 dark:hover:text-white cursor-pointer"
           >
             Dismiss
           </button>
@@ -181,14 +181,14 @@ export function PrivateSessionsView({
 
       {/* Top Grid: Book a Peer Mentor */}
       <section className="space-y-4">
-        <h2 className="font-display text-base font-semibold text-white">
+        <h2 className="font-display text-base font-semibold text-slate-950 dark:text-white">
           Available peer mentors
         </h2>
         <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
           {offers.map((offer) => (
             <article
               key={offer.id}
-              className="flex flex-col justify-between rounded-2xl border border-white/10 bg-[#071022]/85 p-5"
+              className="flex flex-col justify-between rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#071022]/85 p-5 shadow-sm dark:shadow-none"
             >
               <div>
                 <div className="flex items-start justify-between gap-3">
@@ -202,28 +202,28 @@ export function PrivateSessionsView({
                       <button
                         type="button"
                         onClick={() => onSelectPeer(offer.peerId)}
-                        className="font-display text-sm font-semibold text-white hover:text-[#00D9FF] cursor-pointer"
+                        className="font-display text-sm font-semibold text-slate-950 dark:text-white hover:text-[#0284C7] dark:hover:text-[#00D9FF] cursor-pointer"
                       >
                         {offer.peerName}
                       </button>
-                      <p className="font-mono-num text-xs text-amber-300">
+                      <p className="font-mono-num text-xs text-amber-600 dark:text-amber-300">
                         <Star className="mr-0.5 inline h-3 w-3 fill-current" />
                         {offer.rating.toFixed(1)} · {offer.durationMinutes} min
                       </p>
                     </div>
                   </div>
-                  <span className="font-mono-num text-base font-bold text-[#00D9FF]">
+                  <span className="font-mono-num text-base font-bold text-[#0284C7] dark:text-[#00D9FF]">
                     ${offer.priceUsd}
                   </span>
                 </div>
 
-                <h3 className="mt-4 font-display text-sm font-semibold text-white">
+                <h3 className="mt-4 font-display text-sm font-semibold text-slate-950 dark:text-white">
                   {offer.topic}
                 </h3>
-                <p className="mt-1.5 text-xs leading-relaxed text-[#94A3B8]">
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-[#94A3B8]">
                   {offer.bio}
                 </p>
-                <p className="mt-3 text-xs text-[#7DD3FC]">
+                <p className="mt-3 text-xs text-[#0284C7] dark:text-[#7DD3FC]">
                   Availability: {offer.availability}
                 </p>
               </div>
@@ -231,7 +231,7 @@ export function PrivateSessionsView({
               <button
                 type="button"
                 onClick={() => setSelectedOffer(offer)}
-                className="mt-5 flex min-h-[40px] w-full items-center justify-center rounded-xl bg-[#00D9FF] px-4 text-xs font-semibold text-[#030712] hover:bg-[#3CE3FF] cursor-pointer"
+                className="mt-5 flex min-h-[40px] w-full items-center justify-center rounded-xl bg-[#0284C7] dark:bg-[#00D9FF] px-4 text-xs font-semibold text-white dark:text-[#030712] hover:bg-[#0369A1] dark:hover:bg-[#3CE3FF] cursor-pointer"
               >
                 Book 1-on-1 · ${offer.priceUsd}
               </button>
@@ -244,12 +244,12 @@ export function PrivateSessionsView({
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         {/* Incoming & Outgoing Bookings */}
         <section className="space-y-5 xl:col-span-7">
-          <div className="rounded-2xl border border-white/10 bg-[#071022]/85 p-6">
-            <h2 className="font-display text-base font-semibold text-white">
+          <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#071022]/85 p-6 shadow-sm dark:shadow-none">
+            <h2 className="font-display text-base font-semibold text-slate-950 dark:text-white">
               Incoming booking requests ({incomingRequests.length})
             </h2>
             {incomingRequests.length === 0 ? (
-              <p className="mt-3 text-xs text-[#94A3B8]">
+              <p className="mt-3 text-xs text-slate-600 dark:text-[#94A3B8]">
                 No incoming 1-on-1 requests yet.
               </p>
             ) : (
@@ -257,19 +257,19 @@ export function PrivateSessionsView({
                 {incomingRequests.map((req) => (
                   <div
                     key={req.id}
-                    className="rounded-xl border border-white/10 bg-[#030712]/65 p-4 text-xs"
+                    className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#030712]/65 p-4 text-xs"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-semibold text-white">
+                      <span className="font-semibold text-slate-950 dark:text-white">
                         {req.topic} · with {req.guestName}
                       </span>
                       <span
                         className={`font-semibold ${
                           req.status === 'confirmed'
-                            ? 'text-emerald-300'
+                            ? 'text-emerald-700 dark:text-emerald-300'
                             : req.status === 'cancelled'
-                            ? 'text-rose-300'
-                            : 'text-amber-300'
+                            ? 'text-rose-700 dark:text-rose-300'
+                            : 'text-amber-700 dark:text-amber-300'
                         }`}
                       >
                         {req.status === 'pending'
@@ -279,18 +279,18 @@ export function PrivateSessionsView({
                           : 'Cancelled'}
                       </span>
                     </div>
-                    <p className="mt-1 font-mono-num text-[#94A3B8]">
+                    <p className="mt-1 font-mono-num text-slate-500 dark:text-[#94A3B8]">
                       {req.date} at {req.time} · {req.durationMinutes} min · ${req.priceUsd} · Ref{' '}
                       {req.paymentRef}
                     </p>
-                    <p className="mt-1.5 text-[#CBD5E1]">{req.notes}</p>
+                    <p className="mt-1.5 text-slate-700 dark:text-[#CBD5E1]">{req.notes}</p>
                     <div className="mt-3 flex flex-wrap gap-2">
                       {req.status === 'pending' && (
                         <>
                           <button
                             type="button"
                             onClick={() => handleStatusChange(req.id, 'confirmed')}
-                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#00D9FF] px-3.5 text-xs font-semibold text-[#030712] hover:bg-[#3CE3FF] cursor-pointer"
+                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#0284C7] dark:bg-[#00D9FF] px-3.5 text-xs font-semibold text-white dark:text-[#030712] hover:bg-[#0369A1] dark:hover:bg-[#3CE3FF] cursor-pointer"
                           >
                             <Check className="h-3.5 w-3.5" />
                             Accept & confirm
@@ -298,7 +298,7 @@ export function PrivateSessionsView({
                           <button
                             type="button"
                             onClick={() => handleStatusChange(req.id, 'cancelled')}
-                            className="min-h-[36px] rounded-lg border border-white/15 px-3.5 text-xs font-semibold text-[#CBD5E1] hover:text-rose-200 cursor-pointer"
+                            className="min-h-[36px] rounded-lg border border-slate-300 dark:border-white/15 px-3.5 text-xs font-semibold text-slate-700 dark:text-[#CBD5E1] hover:text-rose-600 dark:hover:text-rose-200 cursor-pointer"
                           >
                             Decline
                           </button>
@@ -321,7 +321,7 @@ export function PrivateSessionsView({
                                 isCurrentUserHost: true,
                               })
                             }
-                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-emerald-400 px-3.5 text-xs font-semibold text-[#030712] cursor-pointer"
+                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-emerald-600 dark:bg-emerald-400 px-3.5 text-xs font-semibold text-white dark:text-[#030712] cursor-pointer"
                           >
                             <Video className="h-3.5 w-3.5" />
                             Start 1-on-1 room
@@ -329,7 +329,7 @@ export function PrivateSessionsView({
                           <button
                             type="button"
                             onClick={() => handleStatusChange(req.id, 'cancelled')}
-                            className="min-h-[36px] rounded-lg border border-white/15 px-3 text-xs text-[#94A3B8] hover:text-rose-200 cursor-pointer"
+                            className="min-h-[36px] rounded-lg border border-slate-300 dark:border-white/15 px-3 text-xs text-slate-600 dark:text-[#94A3B8] hover:text-rose-600 dark:hover:text-rose-200 cursor-pointer"
                           >
                             Cancel
                           </button>
@@ -342,12 +342,12 @@ export function PrivateSessionsView({
             )}
           </div>
 
-          <div className="rounded-2xl border border-white/10 bg-[#071022]/85 p-6">
-            <h2 className="font-display text-base font-semibold text-white">
+          <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#071022]/85 p-6 shadow-sm dark:shadow-none">
+            <h2 className="font-display text-base font-semibold text-slate-950 dark:text-white">
               Your booked 1-on-1 sessions ({outgoingBookings.length})
             </h2>
             {outgoingBookings.length === 0 ? (
-              <p className="mt-3 text-xs text-[#94A3B8]">
+              <p className="mt-3 text-xs text-slate-600 dark:text-[#94A3B8]">
                 Book a peer mentor above to schedule a private 1-on-1 session.
               </p>
             ) : (
@@ -355,13 +355,13 @@ export function PrivateSessionsView({
                 {outgoingBookings.map((b) => (
                   <div
                     key={b.id}
-                    className="flex flex-col gap-3 rounded-xl border border-white/10 bg-[#030712]/65 p-4 text-xs sm:flex-row sm:items-center sm:justify-between"
+                    className="flex flex-col gap-3 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#030712]/65 p-4 text-xs sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div>
-                      <p className="font-semibold text-white">
+                      <p className="font-semibold text-slate-950 dark:text-white">
                         {b.topic} · hosted by {b.hostName}
                       </p>
-                      <p className="mt-1 font-mono-num text-[#94A3B8]">
+                      <p className="mt-1 font-mono-num text-slate-500 dark:text-[#94A3B8]">
                         {b.date} at {b.time} · {b.durationMinutes} min · Paid ${b.priceUsd} ·{' '}
                         {b.status}
                       </p>
@@ -384,7 +384,7 @@ export function PrivateSessionsView({
                                 isCurrentUserHost: false,
                               })
                             }
-                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#00D9FF] px-3.5 text-xs font-semibold text-[#030712] cursor-pointer"
+                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#0284C7] dark:bg-[#00D9FF] px-3.5 text-xs font-semibold text-white dark:text-[#030712] cursor-pointer"
                           >
                             <Video className="h-3.5 w-3.5" />
                             Join live room
@@ -393,7 +393,7 @@ export function PrivateSessionsView({
                         <button
                           type="button"
                           onClick={() => handleStatusChange(b.id, 'cancelled')}
-                          className="min-h-[36px] rounded-lg border border-white/15 px-3 text-xs text-[#94A3B8] hover:text-rose-200 cursor-pointer"
+                          className="min-h-[36px] rounded-lg border border-slate-300 dark:border-white/15 px-3 text-xs text-slate-600 dark:text-[#94A3B8] hover:text-rose-600 dark:hover:text-rose-200 cursor-pointer"
                         >
                           Cancel
                         </button>
@@ -409,29 +409,29 @@ export function PrivateSessionsView({
         {/* Offer Your Own 1-on-1 Sessions */}
         <form
           onSubmit={handleSaveOffer}
-          className="rounded-2xl border border-white/10 bg-[#071022]/85 p-6 space-y-4 xl:col-span-5"
+          className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#071022]/85 p-6 space-y-4 xl:col-span-5 shadow-sm dark:shadow-none"
         >
-          <h2 className="font-display text-base font-semibold text-white">
+          <h2 className="font-display text-base font-semibold text-slate-950 dark:text-white">
             Offer your own 1-on-1 sessions
           </h2>
-          <p className="text-xs text-[#94A3B8]">
+          <p className="text-xs text-slate-600 dark:text-[#94A3B8]">
             Set your availability, duration, and rate so peers can request paid 1-on-1 guidance from you.
           </p>
 
-          <label className="flex items-center gap-2.5 text-xs font-medium text-white cursor-pointer">
+          <label className="flex items-center gap-2.5 text-xs font-medium text-slate-900 dark:text-white cursor-pointer">
             <input
               type="checkbox"
               checked={offerDraft.enabled}
               onChange={(e) =>
                 setOfferDraft((p) => ({ ...p, enabled: e.target.checked }))
               }
-              className="h-4 w-4 accent-[#00D9FF]"
+              className="h-4 w-4 accent-[#0284C7] dark:accent-[#00D9FF]"
             />
             <span>Accept 1-on-1 booking requests on my Peer profile</span>
           </label>
 
           <div>
-            <label htmlFor="my-1on1-topic" className="block text-xs font-medium text-[#CBD5E1]">
+            <label htmlFor="my-1on1-topic" className="block text-xs font-medium text-slate-700 dark:text-[#CBD5E1]">
               Primary 1-on-1 topic
             </label>
             <input
@@ -439,12 +439,12 @@ export function PrivateSessionsView({
               type="text"
               value={offerDraft.topic}
               onChange={(e) => setOfferDraft((p) => ({ ...p, topic: e.target.value }))}
-              className="mt-1.5 block min-h-[42px] w-full rounded-xl border border-white/15 bg-white/[0.04] px-3.5 text-sm text-white focus:border-[#00D9FF] focus:outline-none"
+              className="mt-1.5 block min-h-[42px] w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-3.5 text-sm text-slate-900 dark:text-white focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
             />
           </div>
 
           <div>
-            <label htmlFor="my-1on1-avail" className="block text-xs font-medium text-[#CBD5E1]">
+            <label htmlFor="my-1on1-avail" className="block text-xs font-medium text-slate-700 dark:text-[#CBD5E1]">
               Availability window
             </label>
             <input
@@ -454,13 +454,13 @@ export function PrivateSessionsView({
               onChange={(e) =>
                 setOfferDraft((p) => ({ ...p, availability: e.target.value }))
               }
-              className="mt-1.5 block min-h-[42px] w-full rounded-xl border border-white/15 bg-white/[0.04] px-3.5 text-sm text-white focus:border-[#00D9FF] focus:outline-none"
+              className="mt-1.5 block min-h-[42px] w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-3.5 text-sm text-slate-900 dark:text-white focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="my-1on1-dur" className="block text-xs font-medium text-[#CBD5E1]">
+              <label htmlFor="my-1on1-dur" className="block text-xs font-medium text-slate-700 dark:text-[#CBD5E1]">
                 Duration (min)
               </label>
               <select
@@ -472,7 +472,7 @@ export function PrivateSessionsView({
                     durationMinutes: Number(e.target.value),
                   }))
                 }
-                className="mt-1.5 block min-h-[42px] w-full rounded-xl border border-white/15 bg-[#030712] px-3 text-sm text-white"
+                className="mt-1.5 block min-h-[42px] w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-[#030712] px-3 text-sm text-slate-900 dark:text-white"
               >
                 <option value={30}>30 minutes</option>
                 <option value={45}>45 minutes</option>
@@ -480,7 +480,7 @@ export function PrivateSessionsView({
               </select>
             </div>
             <div>
-              <label htmlFor="my-1on1-price" className="block text-xs font-medium text-[#CBD5E1]">
+              <label htmlFor="my-1on1-price" className="block text-xs font-medium text-slate-700 dark:text-[#CBD5E1]">
                 Price (USD)
               </label>
               <input
@@ -492,22 +492,22 @@ export function PrivateSessionsView({
                 onChange={(e) =>
                   setOfferDraft((p) => ({ ...p, priceUsd: Number(e.target.value) }))
                 }
-                className="mt-1.5 block min-h-[42px] w-full rounded-xl border border-white/15 bg-white/[0.04] px-3 font-mono-num text-sm text-white"
+                className="mt-1.5 block min-h-[42px] w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-3 font-mono-num text-sm text-slate-900 dark:text-white"
               />
             </div>
           </div>
 
           <div className="flex items-center justify-between pt-2">
             {offerSaved ? (
-              <span className="text-xs font-semibold text-emerald-300">
+              <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
                 1-on-1 settings saved
               </span>
             ) : (
-              <span className="text-xs text-[#64748B]">Synced with Earnings</span>
+              <span className="text-xs text-slate-500 dark:text-[#64748B]">Synced with Earnings</span>
             )}
             <button
               type="submit"
-              className="min-h-[42px] rounded-xl bg-[#00D9FF] px-5 text-xs font-semibold text-[#030712] hover:bg-[#3CE3FF] cursor-pointer"
+              className="min-h-[42px] rounded-xl bg-[#0284C7] dark:bg-[#00D9FF] px-5 text-xs font-semibold text-white dark:text-[#030712] hover:bg-[#0369A1] dark:hover:bg-[#3CE3FF] cursor-pointer"
             >
               Save availability & rate
             </button>
@@ -524,40 +524,40 @@ export function PrivateSessionsView({
           aria-labelledby="book-1on1-title"
         >
           <div
-            className="fixed inset-0 bg-[#02050D]/80 backdrop-blur-sm"
+            className="fixed inset-0 bg-slate-900/60 dark:bg-[#02050D]/80 backdrop-blur-sm"
             onClick={() => !paying && setSelectedOffer(null)}
             aria-hidden="true"
           />
           <form
             onSubmit={handleBook1on1}
-            className="relative z-10 w-full max-w-md rounded-2xl border border-white/15 bg-[#071022] p-6 shadow-2xl space-y-4"
+            className="relative z-10 w-full max-w-md rounded-2xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#071022] p-6 shadow-2xl space-y-4"
           >
             <button
               type="button"
               onClick={() => setSelectedOffer(null)}
               aria-label="Close booking modal"
-              className="absolute top-4 right-4 text-[#94A3B8] hover:text-white cursor-pointer"
+              className="absolute top-4 right-4 text-slate-500 dark:text-[#94A3B8] hover:text-slate-950 dark:hover:text-white cursor-pointer"
             >
               <X className="h-5 w-5" />
             </button>
 
-            <div className="flex items-center gap-2 text-xs font-semibold text-[#7DD3FC]">
-              <CreditCard className="h-4 w-4 text-[#00D9FF]" aria-hidden="true" />
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#0284C7] dark:text-[#7DD3FC]">
+              <CreditCard className="h-4 w-4 text-[#0284C7] dark:text-[#00D9FF]" aria-hidden="true" />
               <span>Secure 1-on-1 Checkout</span>
             </div>
-            <h2 id="book-1on1-title" className="font-display text-xl font-bold text-white">
+            <h2 id="book-1on1-title" className="font-display text-xl font-bold text-slate-950 dark:text-white">
               Book {selectedOffer.peerName}
             </h2>
-            <p className="text-xs text-[#94A3B8]">
+            <p className="text-xs text-slate-600 dark:text-[#94A3B8]">
               {selectedOffer.topic} · {selectedOffer.durationMinutes} min ·{' '}
-              <strong className="font-mono-num text-white">
+              <strong className="font-mono-num text-slate-950 dark:text-white">
                 ${selectedOffer.priceUsd}
               </strong>
             </p>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label htmlFor="p1-date" className="block text-xs text-[#CBD5E1]">
+                <label htmlFor="p1-date" className="block text-xs text-slate-700 dark:text-[#CBD5E1]">
                   <Calendar className="mr-1 inline h-3 w-3" />
                   Date
                 </label>
@@ -567,11 +567,11 @@ export function PrivateSessionsView({
                   required
                   value={bookDate}
                   onChange={(e) => setBookDate(e.target.value)}
-                  className="mt-1 block min-h-[40px] w-full rounded-xl border border-white/15 bg-[#030712] px-3 text-xs text-white"
+                  className="mt-1 block min-h-[40px] w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-[#030712] px-3 text-xs text-slate-900 dark:text-white"
                 />
               </div>
               <div>
-                <label htmlFor="p1-time" className="block text-xs text-[#CBD5E1]">
+                <label htmlFor="p1-time" className="block text-xs text-slate-700 dark:text-[#CBD5E1]">
                   <Clock className="mr-1 inline h-3 w-3" />
                   Time
                 </label>
@@ -581,13 +581,13 @@ export function PrivateSessionsView({
                   required
                   value={bookTime}
                   onChange={(e) => setBookTime(e.target.value)}
-                  className="mt-1 block min-h-[40px] w-full rounded-xl border border-white/15 bg-[#030712] px-3 text-xs text-white"
+                  className="mt-1 block min-h-[40px] w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-[#030712] px-3 text-xs text-slate-900 dark:text-white"
                 />
               </div>
             </div>
 
             <div>
-              <label htmlFor="p1-notes" className="block text-xs text-[#CBD5E1]">
+              <label htmlFor="p1-notes" className="block text-xs text-slate-700 dark:text-[#CBD5E1]">
                 What do you want to work on?
               </label>
               <textarea
@@ -596,7 +596,7 @@ export function PrivateSessionsView({
                 value={bookNotes}
                 onChange={(e) => setBookNotes(e.target.value)}
                 placeholder="Share a quick goal or link to discuss…"
-                className="mt-1 block w-full rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs text-white focus:border-[#00D9FF] focus:outline-none"
+                className="mt-1 block w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-3 py-2 text-xs text-slate-900 dark:text-white focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
               />
             </div>
 
@@ -605,14 +605,14 @@ export function PrivateSessionsView({
                 type="button"
                 disabled={paying}
                 onClick={() => setSelectedOffer(null)}
-                className="min-h-[42px] rounded-xl border border-white/15 px-4 text-xs font-semibold text-[#CBD5E1] cursor-pointer"
+                className="min-h-[42px] rounded-xl border border-slate-300 dark:border-white/15 px-4 text-xs font-semibold text-slate-700 dark:text-[#CBD5E1] cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={paying}
-                className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#00D9FF] px-5 text-xs font-semibold text-[#030712] hover:bg-[#3CE3FF] cursor-pointer"
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#0284C7] dark:bg-[#00D9FF] px-5 text-xs font-semibold text-white dark:text-[#030712] hover:bg-[#0369A1] dark:hover:bg-[#3CE3FF] cursor-pointer"
               >
                 {paying && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 <span>

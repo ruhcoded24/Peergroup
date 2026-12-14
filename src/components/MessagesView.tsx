@@ -375,7 +375,7 @@ export function MessagesView({
     if (status === 'sending') {
       return (
         <span title="Sending" aria-label="Sending" className="inline-flex items-center">
-          <Clock className="h-3 w-3 text-[#64748B]" aria-hidden="true" />
+          <Clock className="h-3 w-3 text-slate-400 dark:text-[#64748B]" aria-hidden="true" />
         </span>
       );
     }
@@ -386,9 +386,9 @@ export function MessagesView({
           onClick={() => void handleRetryFailedMessage(msg)}
           aria-label="Failed to send. Retry"
           title="Failed to send. Click to retry"
-          className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-[10px] font-semibold text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+          className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-[10px] font-semibold text-rose-600 dark:text-rose-300 hover:bg-rose-500/20 cursor-pointer"
         >
-          <AlertCircle className="h-3 w-3 text-rose-400" aria-hidden="true" />
+          <AlertCircle className="h-3 w-3 text-rose-500 dark:text-rose-400" aria-hidden="true" />
           <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />
           <span>Retry</span>
         </button>
@@ -397,20 +397,20 @@ export function MessagesView({
     if (status === 'read') {
       return (
         <span title="Read" aria-label="Read" className="inline-flex items-center">
-          <CheckCheck className="h-3.5 w-3.5 text-[#00D9FF]" aria-hidden="true" />
+          <CheckCheck className="h-3.5 w-3.5 text-[#0284C7] dark:text-[#00D9FF]" aria-hidden="true" />
         </span>
       );
     }
     if (status === 'delivered') {
       return (
         <span title="Delivered" aria-label="Delivered" className="inline-flex items-center">
-          <CheckCheck className="h-3.5 w-3.5 text-[#94A3B8]" aria-hidden="true" />
+          <CheckCheck className="h-3.5 w-3.5 text-slate-500 dark:text-[#94A3B8]" aria-hidden="true" />
         </span>
       );
     }
     return (
       <span title="Sent" aria-label="Sent" className="inline-flex items-center">
-        <Check className="h-3.5 w-3.5 text-[#94A3B8]" aria-hidden="true" />
+        <Check className="h-3.5 w-3.5 text-slate-500 dark:text-[#94A3B8]" aria-hidden="true" />
       </span>
     );
   };
@@ -419,19 +419,19 @@ export function MessagesView({
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <p className="font-mono-num text-[11px] uppercase tracking-[0.18em] text-[#7DD3FC]">
+          <p className="font-mono-num text-[11px] uppercase tracking-[0.18em] text-[#0284C7] dark:text-[#7DD3FC]">
             Real-time peer inbox
           </p>
-          <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
+          <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-slate-950 dark:text-white sm:text-3xl">
             Direct messages
           </h1>
-          <p className="mt-1 text-sm text-[#94A3B8]">
+          <p className="mt-1 text-sm text-slate-600 dark:text-[#94A3B8]">
             Coordinate study sessions, follow up on masterclasses, and share notes directly with peers.
           </p>
         </div>
 
         {!readReceiptsEnabled && (
-          <span className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-[11px] text-[#94A3B8]">
+          <span className="rounded-full border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.03] px-3 py-1 text-[11px] text-slate-600 dark:text-[#94A3B8]">
             Read receipts off
           </span>
         )}
@@ -440,20 +440,20 @@ export function MessagesView({
       {isOffline && (
         <div
           role="status"
-          className="flex items-center gap-2 rounded-xl border border-amber-400/35 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-100"
+          className="flex items-center gap-2 rounded-xl border border-amber-300 dark:border-amber-400/35 bg-amber-50 dark:bg-amber-500/10 px-4 py-2.5 text-xs text-amber-900 dark:text-amber-100"
         >
-          <WifiOff className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
+          <WifiOff className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300" aria-hidden="true" />
           <span>You appear offline. Sent messages can be retried once reconnected.</span>
         </div>
       )}
 
-      <div className="grid grid-cols-1 overflow-hidden rounded-2xl border border-white/10 bg-[#071022]/85 lg:grid-cols-12 min-h-[560px]">
+      <div className="grid grid-cols-1 overflow-hidden rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#071022]/85 lg:grid-cols-12 min-h-[560px] shadow-sm dark:shadow-none">
         {/* Peer Conversation List */}
-        <aside className="border-b border-white/10 lg:col-span-4 lg:border-b-0 lg:border-r">
-          <div className="border-b border-white/8 px-4 py-3 text-xs font-semibold uppercase tracking-[0.14em] text-[#7DD3FC]">
+        <aside className="border-b border-slate-200 dark:border-white/10 lg:col-span-4 lg:border-b-0 lg:border-r bg-slate-50/70 dark:bg-transparent">
+          <div className="border-b border-slate-200 dark:border-white/8 px-4 py-3 text-xs font-semibold uppercase tracking-[0.14em] text-[#0284C7] dark:text-[#7DD3FC]">
             Peers ({orderedPeers.length})
           </div>
-          <div className="max-h-[240px] divide-y divide-white/6 overflow-y-auto lg:max-h-[520px]">
+          <div className="max-h-[240px] divide-y divide-slate-200/80 dark:divide-white/6 overflow-y-auto lg:max-h-[520px]">
             {orderedPeers.map((peer) => {
               const ch = [currentUser.id, peer.id].sort().join('__');
               const peerMsgs = messages.filter((m) => m.channelId === ch);
@@ -474,39 +474,39 @@ export function MessagesView({
                   onClick={() => setActivePeerId(peer.id)}
                   className={`flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors cursor-pointer ${
                     isSelected
-                      ? 'bg-[#00D9FF]/12 ring-1 ring-inset ring-[#00D9FF]/35'
-                      : 'hover:bg-white/[0.03]'
+                      ? 'bg-sky-100/80 dark:bg-[#00D9FF]/12 ring-1 ring-inset ring-[#0284C7]/35 dark:ring-[#00D9FF]/35'
+                      : 'hover:bg-slate-100 dark:hover:bg-white/[0.03]'
                   }`}
                 >
                   <div className="relative shrink-0">
                     <PeerAvatar src={peer.photoUrl} name={peer.name} size="sm" />
                     <span
                       aria-label={online ? 'Online' : 'Offline'}
-                      className={`absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#071022] ${
-                        online ? 'bg-emerald-400' : 'bg-[#475569]'
+                      className={`absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-white dark:border-[#071022] ${
+                        online ? 'bg-emerald-500 dark:bg-emerald-400' : 'bg-slate-400 dark:bg-[#475569]'
                       }`}
                     />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-xs font-semibold text-white">
+                      <span className="truncate text-xs font-semibold text-slate-950 dark:text-white">
                         {peer.name}
                       </span>
                       {lastMsg ? (
-                        <span className="font-mono-num shrink-0 text-[10px] text-[#64748B]">
+                        <span className="font-mono-num shrink-0 text-[10px] text-slate-500 dark:text-[#64748B]">
                           {lastMsg.timeLabel}
                         </span>
                       ) : (
                         <span
                           className={`shrink-0 text-[10px] font-medium ${
-                            online ? 'text-emerald-300' : 'text-[#64748B]'
+                            online ? 'text-emerald-600 dark:text-emerald-300' : 'text-slate-500 dark:text-[#64748B]'
                           }`}
                         >
                           {online ? 'Online' : 'Offline'}
                         </span>
                       )}
                     </div>
-                    <p className="mt-0.5 truncate text-[11px] text-[#94A3B8]">
+                    <p className="mt-0.5 truncate text-[11px] text-slate-600 dark:text-[#94A3B8]">
                       {peerBlocked
                         ? 'Blocked peer'
                         : typingPeerIds.includes(peer.id)
@@ -522,14 +522,14 @@ export function MessagesView({
                   </div>
                   {peerMuted && unreadCount === 0 && (
                     <VolumeX
-                      className="h-3.5 w-3.5 shrink-0 text-[#64748B]"
+                      className="h-3.5 w-3.5 shrink-0 text-slate-400 dark:text-[#64748B]"
                       aria-label="Muted conversation"
                     />
                   )}
                   {unreadCount > 0 && (
                     <span
                       aria-label={`${unreadCount} unread messages`}
-                      className="font-mono-num flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#00D9FF] px-1.5 text-[10px] font-bold text-[#030712]"
+                      className="font-mono-num flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#0284C7] dark:bg-[#00D9FF] px-1.5 text-[10px] font-bold text-white dark:text-[#030712]"
                     >
                       {unreadCount}
                     </span>
@@ -544,7 +544,7 @@ export function MessagesView({
         <section className="flex flex-col lg:col-span-8">
           {activePeer ? (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-white/10 px-5 py-3.5">
                 <button
                   type="button"
                   onClick={() => onSelectPeerProfile(activePeer.id)}
@@ -557,18 +557,18 @@ export function MessagesView({
                       size="sm"
                     />
                     <span
-                      className={`absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#071022] ${
+                      className={`absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-white dark:border-[#071022] ${
                         isPeerOnline(activePeer.id)
-                          ? 'bg-emerald-400'
-                          : 'bg-[#475569]'
+                          ? 'bg-emerald-500 dark:bg-emerald-400'
+                          : 'bg-slate-400 dark:bg-[#475569]'
                       }`}
                     />
                   </div>
                   <div>
-                    <p className="text-sm font-semibold text-white">
+                    <p className="text-sm font-semibold text-slate-950 dark:text-white">
                       {activePeer.name}
                     </p>
-                    <p className="text-[11px] text-[#7DD3FC]">
+                    <p className="text-[11px] text-[#0284C7] dark:text-[#7DD3FC]">
                       {typingPeerIds.includes(activePeer.id)
                         ? 'Typing…'
                         : `${
@@ -585,7 +585,7 @@ export function MessagesView({
                   <button
                     type="button"
                     onClick={() => onSelectPeerProfile(activePeer.id)}
-                    className="min-h-[34px] rounded-lg border border-white/12 px-3 text-xs font-medium text-[#CBD5E1] hover:border-[#00D9FF]/50 hover:text-white cursor-pointer"
+                    className="min-h-[34px] rounded-lg border border-slate-300 dark:border-white/12 px-3 text-xs font-medium text-slate-700 dark:text-[#CBD5E1] hover:border-[#0284C7] dark:hover:border-[#00D9FF]/50 hover:text-slate-950 dark:hover:text-white cursor-pointer"
                   >
                     View profile
                   </button>
@@ -600,8 +600,8 @@ export function MessagesView({
                       }
                       className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg border px-2.5 text-xs font-medium cursor-pointer ${
                         isActivePeerMuted
-                          ? 'border-amber-400/40 bg-amber-500/15 text-amber-200'
-                          : 'border-white/10 text-[#94A3B8] hover:border-white/25 hover:text-white'
+                          ? 'border-amber-300 dark:border-amber-400/40 bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-200'
+                          : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-[#94A3B8] hover:border-slate-300 dark:hover:border-white/25 hover:text-slate-950 dark:hover:text-white'
                       }`}
                     >
                       <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
@@ -621,8 +621,8 @@ export function MessagesView({
                       }
                       className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg border px-2.5 text-xs font-medium cursor-pointer ${
                         isActivePeerBlocked
-                          ? 'border-rose-400/40 bg-rose-500/15 text-rose-200'
-                          : 'border-white/10 text-[#94A3B8] hover:border-amber-400/40 hover:text-amber-200'
+                          ? 'border-rose-300 dark:border-rose-400/40 bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-200'
+                          : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-[#94A3B8] hover:border-amber-400/40 hover:text-amber-700 dark:hover:text-amber-200'
                       }`}
                     >
                       <Ban className="h-3.5 w-3.5" aria-hidden="true" />
@@ -636,7 +636,7 @@ export function MessagesView({
                       type="button"
                       onClick={() => onReportPeer(activePeer)}
                       aria-label={`Report ${activePeer.name}`}
-                      className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-white/10 px-2.5 text-xs font-medium text-[#94A3B8] hover:border-rose-400/40 hover:text-rose-200 cursor-pointer"
+                      className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-200 dark:border-white/10 px-2.5 text-xs font-medium text-slate-600 dark:text-[#94A3B8] hover:border-rose-400/40 hover:text-rose-700 dark:hover:text-rose-200 cursor-pointer"
                     >
                       <Flag className="h-3.5 w-3.5" aria-hidden="true" />
                       <span className="hidden sm:inline">Report</span>
@@ -648,14 +648,14 @@ export function MessagesView({
               {isActivePeerBlocked && (
                 <div
                   role="status"
-                  className="mx-5 mt-3 rounded-xl border border-amber-400/35 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-100"
+                  className="mx-5 mt-3 rounded-xl border border-amber-300 dark:border-amber-400/35 bg-amber-50 dark:bg-amber-500/10 px-4 py-2.5 text-xs text-amber-900 dark:text-amber-100"
                 >
                   You blocked {activePeer.name}. Unblock them to resume sending direct messages.
                 </div>
               )}
 
               <div
-                className="flex-1 space-y-3 overflow-y-auto p-5 max-h-[395px]"
+                className="flex-1 space-y-3 overflow-y-auto p-5 max-h-[395px] bg-slate-50/40 dark:bg-transparent"
                 onClick={() => {
                   if (openMenuMessageId) setOpenMenuMessageId(null);
                 }}
@@ -663,13 +663,13 @@ export function MessagesView({
                 {threadMessages.length === 0 ? (
                   <div className="flex h-full flex-col items-center justify-center py-12 text-center">
                     <MessageSquare
-                      className="h-8 w-8 text-[#00D9FF]/50"
+                      className="h-8 w-8 text-[#0284C7]/60 dark:text-[#00D9FF]/50"
                       aria-hidden="true"
                     />
-                    <p className="mt-3 text-sm font-medium text-white">
+                    <p className="mt-3 text-sm font-medium text-slate-950 dark:text-white">
                       Start a conversation with {activePeer.name}
                     </p>
-                    <p className="mt-1 max-w-xs text-xs text-[#94A3B8]">
+                    <p className="mt-1 max-w-xs text-xs text-slate-500 dark:text-[#94A3B8]">
                       Messages are persisted securely and delivered in real time.
                     </p>
                   </div>
@@ -700,11 +700,11 @@ export function MessagesView({
                             aria-label="New messages"
                             className="my-3 flex items-center gap-3"
                           >
-                            <div className="h-px flex-1 bg-[#00D9FF]/35" />
-                            <span className="rounded-full border border-[#00D9FF]/40 bg-[#00D9FF]/12 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#7DD3FC]">
+                            <div className="h-px flex-1 bg-[#0284C7]/35 dark:bg-[#00D9FF]/35" />
+                            <span className="rounded-full border border-sky-200 dark:border-[#00D9FF]/40 bg-sky-50 dark:bg-[#00D9FF]/12 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#0284C7] dark:text-[#7DD3FC]">
                               New messages
                             </span>
-                            <div className="h-px flex-1 bg-[#00D9FF]/35" />
+                            <div className="h-px flex-1 bg-[#0284C7]/35 dark:bg-[#00D9FF]/35" />
                           </div>
                         )}
 
@@ -750,7 +750,7 @@ export function MessagesView({
                                 }}
                                 aria-label="Reply to message"
                                 title="Reply"
-                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-[#050C1B] text-[#94A3B8] hover:border-[#00D9FF]/50 hover:text-white cursor-pointer"
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#050C1B] text-slate-500 dark:text-[#94A3B8] hover:border-[#0284C7] dark:hover:border-[#00D9FF]/50 hover:text-slate-950 dark:hover:text-white cursor-pointer shadow-xs"
                               >
                                 <Reply className="h-3.5 w-3.5" aria-hidden="true" />
                               </button>
@@ -763,7 +763,7 @@ export function MessagesView({
                                 aria-label="Message options"
                                 aria-expanded={menuOpen}
                                 title="Message options"
-                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-[#050C1B] text-[#94A3B8] hover:border-[#00D9FF]/50 hover:text-white cursor-pointer"
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#050C1B] text-slate-500 dark:text-[#94A3B8] hover:border-[#0284C7] dark:hover:border-[#00D9FF]/50 hover:text-slate-950 dark:hover:text-white cursor-pointer shadow-xs"
                               >
                                 <MoreVertical className="h-3.5 w-3.5" aria-hidden="true" />
                               </button>
@@ -773,14 +773,14 @@ export function MessagesView({
                           <div
                             className={`relative max-w-[82%] rounded-2xl px-4 py-2.5 text-xs leading-relaxed transition-all ${
                               isHighlighted
-                                ? 'ring-2 ring-[#00D9FF] shadow-[0_0_18px_rgba(0,217,255,0.28)]'
+                                ? 'ring-2 ring-[#0284C7] dark:ring-[#00D9FF] shadow-[0_0_18px_rgba(0,217,255,0.28)]'
                                 : ''
                             } ${
                               isDeleted
-                                ? 'border border-white/10 bg-white/[0.03] text-[#94A3B8]'
+                                ? 'border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-white/[0.03] text-slate-500 dark:text-[#94A3B8]'
                                 : isMine
-                                ? 'bg-[#00D9FF]/18 border border-[#00D9FF]/35 text-white'
-                                : 'bg-[#030712]/80 border border-white/10 text-[#E2E8F0]'
+                                ? 'bg-sky-50 border border-sky-200 text-slate-900 dark:bg-[#00D9FF]/18 dark:border-[#00D9FF]/35 dark:text-white'
+                                : 'bg-white border border-slate-200 text-slate-800 dark:bg-[#030712]/80 dark:border-white/10 dark:text-[#E2E8F0] shadow-xs dark:shadow-none'
                             }`}
                           >
                             {/* Quoted Parent Preview */}
@@ -788,17 +788,17 @@ export function MessagesView({
                               <button
                                 type="button"
                                 onClick={() => scrollToMessage(msg.replyToMessageId!)}
-                                className="mb-2 block w-full rounded-xl border-l-2 border-[#00D9FF] bg-[#030712]/70 px-3 py-1.5 text-left hover:bg-[#030712] cursor-pointer"
+                                className="mb-2 block w-full rounded-xl border-l-2 border-[#0284C7] dark:border-[#00D9FF] bg-slate-100 dark:bg-[#030712]/70 px-3 py-1.5 text-left hover:bg-slate-200/80 dark:hover:bg-[#030712] cursor-pointer"
                                 title="Jump to original message"
                               >
-                                <p className="text-[10px] font-semibold text-[#7DD3FC]">
+                                <p className="text-[10px] font-semibold text-[#0284C7] dark:text-[#7DD3FC]">
                                   {quotedParent
                                     ? quotedParent.senderId === currentUser.id
                                       ? 'You'
                                       : quotedParent.senderName
                                     : 'Original message'}
                                 </p>
-                                <p className="truncate text-[11px] text-[#94A3B8]">
+                                <p className="truncate text-[11px] text-slate-600 dark:text-[#94A3B8]">
                                   {quotedParent
                                     ? summarizeMessagePreview(quotedParent)
                                     : 'Referenced message unavailable'}
@@ -807,7 +807,7 @@ export function MessagesView({
                             )}
 
                             {isDeleted ? (
-                              <p className="flex items-center gap-1.5 italic text-[#94A3B8]">
+                              <p className="flex items-center gap-1.5 italic text-slate-500 dark:text-[#94A3B8]">
                                 <Ban className="h-3 w-3 shrink-0" aria-hidden="true" />
                                 <span>This message was deleted</span>
                               </p>
@@ -825,7 +825,7 @@ export function MessagesView({
                                       href={msg.attachmentUrl}
                                       target="_blank"
                                       rel="noreferrer"
-                                      className="mt-2 block overflow-hidden rounded-xl border border-white/12"
+                                      className="mt-2 block overflow-hidden rounded-xl border border-slate-200 dark:border-white/12"
                                     >
                                       <img
                                         src={msg.attachmentUrl}
@@ -838,7 +838,7 @@ export function MessagesView({
                                       href={msg.attachmentUrl}
                                       target="_blank"
                                       rel="noreferrer"
-                                      className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.05] px-2.5 py-1 text-[11px] font-medium text-[#7DD3FC] hover:text-white"
+                                      className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-white/15 bg-slate-100 dark:bg-white/[0.05] px-2.5 py-1 text-[11px] font-medium text-[#0284C7] dark:text-[#7DD3FC] hover:text-slate-950 dark:hover:text-white"
                                     >
                                       <Paperclip
                                         className="h-3 w-3"
@@ -850,9 +850,9 @@ export function MessagesView({
                               </>
                             )}
 
-                            <div className="mt-1 flex items-center justify-end gap-1.5 font-mono-num text-[10px] text-[#64748B]">
+                            <div className="mt-1 flex items-center justify-end gap-1.5 font-mono-num text-[10px] text-slate-400 dark:text-[#64748B]">
                               {copiedMessageId === msg.id && (
-                                <span className="text-[#7DD3FC]">Copied</span>
+                                <span className="text-[#0284C7] dark:text-[#7DD3FC]">Copied</span>
                               )}
                               <span>{msg.timeLabel}</span>
                               {isMine && !isDeleted && renderDeliveryTicks(msg)}
@@ -864,7 +864,7 @@ export function MessagesView({
                                 role="menu"
                                 aria-label="Message actions"
                                 onClick={(e) => e.stopPropagation()}
-                                className={`absolute bottom-full z-30 mb-1.5 w-48 rounded-xl border border-white/15 bg-[#050C1B] p-1.5 shadow-2xl ${
+                                className={`absolute bottom-full z-30 mb-1.5 w-48 rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#050C1B] p-1.5 shadow-xl dark:shadow-2xl ${
                                   isMine ? 'right-0' : 'left-0'
                                 }`}
                               >
@@ -876,18 +876,18 @@ export function MessagesView({
                                     setOpenMenuMessageId(null);
                                     composerInputRef.current?.focus();
                                   }}
-                                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-[#E2E8F0] hover:bg-white/[0.06] cursor-pointer"
+                                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-slate-700 dark:text-[#E2E8F0] hover:bg-slate-100 dark:hover:bg-white/[0.06] cursor-pointer"
                                 >
-                                  <Reply className="h-3.5 w-3.5 text-[#00D9FF]" />
+                                  <Reply className="h-3.5 w-3.5 text-[#0284C7] dark:text-[#00D9FF]" />
                                   <span>Reply</span>
                                 </button>
                                 <button
                                   type="button"
                                   role="menuitem"
                                   onClick={() => void handleCopyMessage(msg)}
-                                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-[#E2E8F0] hover:bg-white/[0.06] cursor-pointer"
+                                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-slate-700 dark:text-[#E2E8F0] hover:bg-slate-100 dark:hover:bg-white/[0.06] cursor-pointer"
                                 >
-                                  <Copy className="h-3.5 w-3.5 text-[#7DD3FC]" />
+                                  <Copy className="h-3.5 w-3.5 text-[#0284C7] dark:text-[#7DD3FC]" />
                                   <span>Copy</span>
                                 </button>
                                 {canDeleteForMe && onDeleteMessage && (
@@ -898,9 +898,9 @@ export function MessagesView({
                                       setOpenMenuMessageId(null);
                                       setDeleteDialog({ message: msg, scope: 'me' });
                                     }}
-                                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-[#CBD5E1] hover:bg-white/[0.06] cursor-pointer"
+                                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-slate-600 dark:text-[#CBD5E1] hover:bg-slate-100 dark:hover:bg-white/[0.06] cursor-pointer"
                                   >
-                                    <Trash2 className="h-3.5 w-3.5 text-[#94A3B8]" />
+                                    <Trash2 className="h-3.5 w-3.5 text-slate-400 dark:text-[#94A3B8]" />
                                     <span>Delete for me</span>
                                   </button>
                                 )}
@@ -915,9 +915,9 @@ export function MessagesView({
                                         scope: 'everyone',
                                       });
                                     }}
-                                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-rose-300 hover:bg-rose-500/15 cursor-pointer"
+                                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-rose-600 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-500/15 cursor-pointer"
                                   >
-                                    <Trash2 className="h-3.5 w-3.5 text-rose-400" />
+                                    <Trash2 className="h-3.5 w-3.5 text-rose-500 dark:text-rose-400" />
                                     <span>Delete for everyone</span>
                                   </button>
                                 )}
@@ -938,7 +938,7 @@ export function MessagesView({
                                 }}
                                 aria-label="Reply to message"
                                 title="Reply"
-                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-[#050C1B] text-[#94A3B8] hover:border-[#00D9FF]/50 hover:text-white cursor-pointer"
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#050C1B] text-slate-500 dark:text-[#94A3B8] hover:border-[#0284C7] dark:hover:border-[#00D9FF]/50 hover:text-slate-950 dark:hover:text-white cursor-pointer shadow-xs"
                               >
                                 <Reply className="h-3.5 w-3.5" aria-hidden="true" />
                               </button>
@@ -951,7 +951,7 @@ export function MessagesView({
                                 aria-label="Message options"
                                 aria-expanded={menuOpen}
                                 title="Message options"
-                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-[#050C1B] text-[#94A3B8] hover:border-[#00D9FF]/50 hover:text-white cursor-pointer"
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#050C1B] text-slate-500 dark:text-[#94A3B8] hover:border-[#0284C7] dark:hover:border-[#00D9FF]/50 hover:text-slate-950 dark:hover:text-white cursor-pointer shadow-xs"
                               >
                                 <MoreVertical className="h-3.5 w-3.5" aria-hidden="true" />
                               </button>
@@ -968,23 +968,23 @@ export function MessagesView({
               {error && (
                 <div
                   role="alert"
-                  className="mx-4 mb-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
+                  className="mx-4 mb-2 rounded-lg border border-rose-300 dark:border-rose-500/40 bg-rose-50 dark:bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-200"
                 >
                   {error}
                 </div>
               )}
 
               {replyTarget && (
-                <div className="mx-4 mb-2 flex items-center justify-between gap-3 rounded-xl border-l-2 border-[#00D9FF] bg-[#050C1B] px-3.5 py-2 text-xs">
+                <div className="mx-4 mb-2 flex items-center justify-between gap-3 rounded-xl border-l-2 border-[#0284C7] dark:border-[#00D9FF] bg-slate-100 dark:bg-[#050C1B] px-3.5 py-2 text-xs">
                   <div className="min-w-0 flex-1">
-                    <p className="font-semibold text-[#7DD3FC]">
+                    <p className="font-semibold text-[#0284C7] dark:text-[#7DD3FC]">
                       Replying to{' '}
                       {replyTarget.senderId === currentUser.id
                         ? 'yourself'
                         : replyTarget.senderName}
                       :
                     </p>
-                    <p className="truncate text-[#CBD5E1]">
+                    <p className="truncate text-slate-600 dark:text-[#CBD5E1]">
                       “{summarizeMessagePreview(replyTarget)}”
                     </p>
                   </div>
@@ -993,7 +993,7 @@ export function MessagesView({
                     onClick={() => setReplyTarget(null)}
                     aria-label="Cancel reply"
                     title="Cancel reply"
-                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[#94A3B8] hover:bg-white/10 hover:text-white cursor-pointer"
+                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-slate-500 dark:text-[#94A3B8] hover:bg-slate-200 dark:hover:bg-white/10 hover:text-slate-950 dark:hover:text-white cursor-pointer"
                   >
                     <X className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -1001,12 +1001,12 @@ export function MessagesView({
               )}
 
               {pendingAttachment && (
-                <div className="mx-4 mb-2 flex items-center justify-between rounded-lg border border-[#00D9FF]/35 bg-[#00D9FF]/10 px-3 py-1.5 text-xs text-[#E0F2FE]">
+                <div className="mx-4 mb-2 flex items-center justify-between rounded-lg border border-sky-200 dark:border-[#00D9FF]/35 bg-sky-50 dark:bg-[#00D9FF]/10 px-3 py-1.5 text-xs text-sky-900 dark:text-[#E0F2FE]">
                   <span className="truncate">Attached: {pendingAttachment.name}</span>
                   <button
                     type="button"
                     onClick={() => setPendingAttachment(null)}
-                    className="ml-2 text-[#7DD3FC] hover:text-white cursor-pointer"
+                    className="ml-2 text-[#0284C7] dark:text-[#7DD3FC] hover:text-slate-950 dark:hover:text-white cursor-pointer"
                   >
                     Remove
                   </button>
@@ -1015,15 +1015,15 @@ export function MessagesView({
 
               <form
                 onSubmit={handleSubmit}
-                className="flex items-center gap-2 border-t border-white/10 p-4"
+                className="flex items-center gap-2 border-t border-slate-200 dark:border-white/10 p-4"
               >
                 <label
                   aria-label="Attach a file"
                   title="Attach a file"
-                  className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-white/15 bg-white/[0.04] text-[#94A3B8] hover:border-[#00D9FF]/50 hover:text-white"
+                  className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] text-slate-500 dark:text-[#94A3B8] hover:border-[#0284C7] dark:hover:border-[#00D9FF]/50 hover:text-slate-950 dark:hover:text-white"
                 >
                   {uploading ? (
-                    <Loader2 className="h-4 w-4 animate-spin text-[#00D9FF]" />
+                    <Loader2 className="h-4 w-4 animate-spin text-[#0284C7] dark:text-[#00D9FF]" />
                   ) : (
                     <Paperclip className="h-4 w-4" aria-hidden="true" />
                   )}
@@ -1048,7 +1048,7 @@ export function MessagesView({
                       ? `Unblock ${activePeer.name} to message…`
                       : `Write a message to ${activePeer.name}…`
                   }
-                  className="min-h-[44px] flex-1 rounded-xl border border-white/15 bg-white/[0.04] px-4 text-sm text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none disabled:opacity-50"
+                  className="min-h-[44px] flex-1 rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-4 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none disabled:opacity-50"
                 />
 
                 <button
@@ -1060,7 +1060,7 @@ export function MessagesView({
                   }
                   aria-label="Send direct message"
                   title="Send direct message"
-                  className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-[#00D9FF] px-4 text-xs font-semibold text-[#030712] hover:bg-[#3CE3FF] cursor-pointer disabled:opacity-50"
+                  className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-[#0284C7] dark:bg-[#00D9FF] px-4 text-xs font-semibold text-white dark:text-[#030712] hover:bg-[#0369A1] dark:hover:bg-[#3CE3FF] cursor-pointer disabled:opacity-50"
                 >
                   {sending ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -1072,7 +1072,7 @@ export function MessagesView({
               </form>
             </>
           ) : (
-            <div className="flex flex-1 items-center justify-center p-8 text-sm text-[#94A3B8]">
+            <div className="flex flex-1 items-center justify-center p-8 text-sm text-slate-500 dark:text-[#94A3B8]">
               Select a peer to start messaging.
             </div>
           )}
@@ -1085,15 +1085,15 @@ export function MessagesView({
           role="alertdialog"
           aria-modal="true"
           aria-labelledby="dm-delete-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#02050D]/80 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-[#02050D]/80 p-4 backdrop-blur-xs"
         >
-          <div className="w-full max-w-sm rounded-2xl border border-white/15 bg-[#050C1B] p-5 shadow-2xl">
-            <h2 id="dm-delete-title" className="font-display text-base font-bold text-white">
+          <div className="w-full max-w-sm rounded-2xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#050C1B] p-5 shadow-2xl">
+            <h2 id="dm-delete-title" className="font-display text-base font-bold text-slate-950 dark:text-white">
               {deleteDialog.scope === 'everyone'
                 ? 'Delete for everyone?'
                 : 'Delete for me?'}
             </h2>
-            <p className="mt-2 text-xs leading-relaxed text-[#94A3B8]">
+            <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-[#94A3B8]">
               {deleteDialog.scope === 'everyone'
                 ? 'This message and any attached preview will be replaced with “This message was deleted” for all participants.'
                 : 'This message will be hidden from your inbox view while remaining visible to the other participant.'}
@@ -1103,7 +1103,7 @@ export function MessagesView({
                 type="button"
                 disabled={deleting}
                 onClick={() => setDeleteDialog(null)}
-                className="min-h-[36px] rounded-xl border border-white/15 px-3.5 text-xs font-medium text-[#CBD5E1] hover:bg-white/[0.05] cursor-pointer"
+                className="min-h-[36px] rounded-xl border border-slate-300 dark:border-white/15 px-3.5 text-xs font-medium text-slate-700 dark:text-[#CBD5E1] hover:bg-slate-100 dark:hover:bg-white/[0.05] cursor-pointer"
               >
                 Cancel
               </button>

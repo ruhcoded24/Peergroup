@@ -26,6 +26,7 @@ import type { PlanTierId } from '../services/paymentProvider';
 import type { PeerUserProfile } from '../utils/phase2';
 import { PeerGroupLogoMark } from './Navbar';
 import { PeerAvatar } from './PeerAvatar';
+import { ThemeToggle } from './ThemeToggle';
 
 export type WorkspaceTab =
   | 'dashboard'
@@ -138,18 +139,18 @@ export function AppWorkspace({
   }, [mobileMenuOpen]);
 
   return (
-    <div className="min-h-screen w-full overflow-x-clip bg-[#030712] text-[#F8FAFC] lg:flex">
+    <div className="min-h-screen w-full overflow-x-clip bg-[var(--pg-bg)] text-[var(--pg-text)] lg:flex">
       {/* Desktop Left Sidebar */}
-      <aside className="hidden lg:flex lg:w-64 lg:shrink-0 lg:flex-col border-r border-white/10 bg-[#050C1B] sticky top-0 h-screen">
+      <aside className="hidden lg:flex lg:w-64 lg:shrink-0 lg:flex-col border-r border-slate-200 bg-white dark:border-white/10 dark:bg-[#050C1B] sticky top-0 h-screen">
         {/* Top Brand + Notifications */}
-        <div className="flex items-center justify-between gap-2 border-b border-white/8 px-4 py-4">
+        <div className="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-white/8 px-4 py-4">
           <button
             type="button"
             onClick={() => onSelectTab('dashboard')}
-            className="flex items-center gap-2.5 px-1 text-left cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D9FF]"
+            className="flex items-center gap-2.5 px-1 text-left cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7] dark:focus-visible:ring-[#00D9FF]"
           >
             <PeerGroupLogoMark className="h-7 w-7 shrink-0" />
-            <span className="font-display text-lg font-bold tracking-tight text-white">
+            <span className="font-display text-lg font-bold tracking-tight text-slate-950 dark:text-white">
               PeerGroup
             </span>
           </button>
@@ -158,11 +159,11 @@ export function AppWorkspace({
             type="button"
             onClick={onOpenNotifications}
             aria-label={`Open notifications (${unreadNotificationsCount} unread)`}
-            className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-[#CBD5E1] transition-colors hover:border-[#00D9FF]/40 hover:text-white cursor-pointer"
+            className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-[#0284C7]/50 hover:text-slate-950 dark:border-white/10 dark:bg-white/[0.04] dark:text-[#CBD5E1] dark:hover:border-[#00D9FF]/40 dark:hover:text-white cursor-pointer"
           >
             <Bell className="h-4 w-4" aria-hidden="true" />
             {unreadNotificationsCount > 0 && (
-              <span className="font-mono-num absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#00D9FF] px-1 text-[10px] font-bold text-[#030712]">
+              <span className="font-mono-num absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#0284C7] text-white dark:bg-[#00D9FF] dark:text-[#030712] px-1 text-[10px] font-bold">
                 {unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}
               </span>
             )}
@@ -176,7 +177,7 @@ export function AppWorkspace({
         >
           {visibleGroups.map((group) => (
             <div key={group.label}>
-              <p className="px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#64748B]">
+              <p className="px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500 dark:text-[#64748B]">
                 {group.label}
               </p>
               <div className="mt-1 space-y-0.5">
@@ -202,21 +203,23 @@ export function AppWorkspace({
                       aria-current={activeTab === item.id ? 'page' : undefined}
                       className={`flex min-h-[34px] w-full items-center justify-between gap-2 rounded-xl px-3 text-[13px] font-medium transition-colors cursor-pointer ${
                         isActive
-                          ? 'bg-[#00D9FF]/14 text-white border border-[#00D9FF]/35'
-                          : 'text-[#94A3B8] hover:bg-white/[0.04] hover:text-white border border-transparent'
+                          ? 'bg-sky-50 text-[#0369A1] border border-[#0284C7]/35 font-semibold dark:bg-[#00D9FF]/14 dark:text-white dark:border-[#00D9FF]/35'
+                          : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950 border border-transparent dark:text-[#94A3B8] dark:hover:bg-white/[0.04] dark:hover:text-white'
                       }`}
                     >
                       <span className="flex min-w-0 items-center gap-3">
                         <Icon
                           className={`h-4 w-4 shrink-0 ${
-                            isActive ? 'text-[#00D9FF]' : 'text-[#64748B]'
+                            isActive
+                              ? 'text-[#0284C7] dark:text-[#00D9FF]'
+                              : 'text-slate-500 dark:text-[#64748B]'
                           }`}
                           aria-hidden="true"
                         />
                         <span className="truncate">{item.label}</span>
                       </span>
                       {badgeCount > 0 && (
-                        <span className="font-mono-num flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#00D9FF] px-1 text-[10px] font-bold text-[#030712]">
+                        <span className="font-mono-num flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#0284C7] text-white dark:bg-[#00D9FF] dark:text-[#030712] px-1 text-[10px] font-bold">
                           {badgeCount}
                         </span>
                       )}
@@ -228,13 +231,15 @@ export function AppWorkspace({
           ))}
         </nav>
 
-        {/* Footer Peer Summary + Actions */}
-        <div className="space-y-2.5 border-t border-white/10 px-3 py-3.5">
+        {/* Footer Peer Summary + Theme + Actions */}
+        <div className="space-y-2.5 border-t border-slate-200 dark:border-white/10 px-3 py-3.5">
+          <ThemeToggle variant="segmented" />
+
           {!emailVerified && (
             <button
               type="button"
               onClick={onOpenAccountSettings}
-              className="w-full rounded-lg border border-amber-400/30 bg-amber-500/10 px-2.5 py-1.5 text-left text-[11px] font-medium text-amber-200 hover:bg-amber-500/15 cursor-pointer"
+              className="w-full rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-left text-[11px] font-medium text-amber-800 hover:bg-amber-100 dark:border-amber-400/30 dark:bg-amber-500/10 dark:text-amber-200 dark:hover:bg-amber-500/15 cursor-pointer"
             >
               Verify email address →
             </button>
@@ -244,14 +249,14 @@ export function AppWorkspace({
             <button
               type="button"
               onClick={() => onSelectTab('my-profile')}
-              className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl p-1.5 text-left transition-colors hover:bg-white/[0.04] cursor-pointer"
+              className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl p-1.5 text-left transition-colors hover:bg-slate-100 dark:hover:bg-white/[0.04] cursor-pointer"
             >
               <PeerAvatar src={user.photoUrl} name={user.name} size="sm" />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-semibold text-white">
+                <p className="truncate text-xs font-semibold text-slate-950 dark:text-white">
                   {user.name}
                 </p>
-                <p className="truncate text-[11px] text-[#7DD3FC]">
+                <p className="truncate text-[11px] text-[#0369A1] dark:text-[#7DD3FC]">
                   Peer · {planTier}
                 </p>
               </div>
@@ -260,7 +265,7 @@ export function AppWorkspace({
               type="button"
               onClick={onOpenAccountSettings}
               aria-label="Account and privacy settings"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-[#94A3B8] hover:border-[#00D9FF]/40 hover:text-white cursor-pointer"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600 hover:border-[#0284C7]/50 hover:text-slate-950 dark:border-white/10 dark:bg-white/[0.03] dark:text-[#94A3B8] dark:hover:border-[#00D9FF]/40 dark:hover:text-white cursor-pointer"
             >
               <Settings className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -270,7 +275,7 @@ export function AppWorkspace({
             <button
               type="button"
               onClick={onViewLanding}
-              className="flex min-h-[34px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-white/8 px-2.5 text-[11px] font-medium text-[#94A3B8] hover:bg-white/[0.04] hover:text-white cursor-pointer"
+              className="flex min-h-[34px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-[11px] font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-950 dark:border-white/8 dark:text-[#94A3B8] dark:hover:bg-white/[0.04] dark:hover:text-white cursor-pointer"
             >
               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Landing</span>
@@ -278,7 +283,7 @@ export function AppWorkspace({
             <button
               type="button"
               onClick={onLogout}
-              className="flex min-h-[34px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-rose-500/15 px-2.5 text-[11px] font-medium text-rose-300/90 hover:bg-rose-500/10 hover:text-rose-200 cursor-pointer"
+              className="flex min-h-[34px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-rose-200 px-2.5 text-[11px] font-medium text-rose-700 hover:bg-rose-50 dark:border-rose-500/15 dark:text-rose-300/90 dark:hover:bg-rose-500/10 dark:hover:text-rose-200 cursor-pointer"
             >
               <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Log out</span>
@@ -288,7 +293,7 @@ export function AppWorkspace({
       </aside>
 
       {/* Mobile Top Bar */}
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-[#050C1B] lg:hidden">
+      <header className="sticky top-0 z-40 border-b border-slate-200 bg-white dark:border-white/10 dark:bg-[#050C1B] lg:hidden">
         <div className="flex h-16 items-center justify-between px-4">
           <button
             type="button"
@@ -299,12 +304,13 @@ export function AppWorkspace({
             className="flex items-center gap-2 cursor-pointer"
           >
             <PeerGroupLogoMark className="h-6 w-6 shrink-0" />
-            <span className="font-display text-base font-bold text-white">
+            <span className="font-display text-base font-bold text-slate-950 dark:text-white">
               PeerGroup
             </span>
           </button>
 
           <div className="flex items-center gap-2">
+            <ThemeToggle variant="dropdown" compactLabel />
             <button
               type="button"
               onClick={() => {
@@ -312,11 +318,11 @@ export function AppWorkspace({
                 onOpenNotifications();
               }}
               aria-label={`Open notifications (${unreadNotificationsCount} unread)`}
-              className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-[#CBD5E1] cursor-pointer"
+              className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 dark:border-white/10 dark:bg-white/[0.04] dark:text-[#CBD5E1] cursor-pointer"
             >
               <Bell className="h-4 w-4" aria-hidden="true" />
               {unreadNotificationsCount > 0 && (
-                <span className="font-mono-num absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#00D9FF] px-1 text-[10px] font-bold text-[#030712]">
+                <span className="font-mono-num absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#0284C7] text-white dark:bg-[#00D9FF] dark:text-[#030712] px-1 text-[10px] font-bold">
                   {unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}
                 </span>
               )}
@@ -325,7 +331,7 @@ export function AppWorkspace({
               type="button"
               onClick={onOpenAccountSettings}
               aria-label="Account and privacy settings"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-[#CBD5E1] cursor-pointer"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 dark:border-white/10 dark:bg-white/[0.04] dark:text-[#CBD5E1] cursor-pointer"
             >
               <Settings className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -334,7 +340,7 @@ export function AppWorkspace({
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-expanded={mobileMenuOpen}
               aria-label={mobileMenuOpen ? 'Close workspace menu' : 'Open workspace menu'}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-white cursor-pointer"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-900 dark:border-white/10 dark:bg-white/[0.04] dark:text-white cursor-pointer"
             >
               {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
@@ -342,11 +348,11 @@ export function AppWorkspace({
         </div>
 
         {mobileMenuOpen && (
-          <div className="max-h-[calc(100vh-4rem)] overflow-y-auto border-t border-white/10 bg-[#050A14] px-4 py-4 shadow-2xl">
+          <div className="max-h-[calc(100vh-4rem)] overflow-y-auto border-t border-slate-200 bg-white px-4 py-4 shadow-2xl dark:border-white/10 dark:bg-[#050A14]">
             <nav aria-label="Mobile workspace navigation" className="space-y-4">
               {visibleGroups.map((group) => (
                 <div key={group.label}>
-                  <p className="px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#64748B]">
+                  <p className="px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500 dark:text-[#64748B]">
                     {group.label}
                   </p>
                   <div className="mt-1 space-y-1">
@@ -363,16 +369,16 @@ export function AppWorkspace({
                           }}
                           className={`flex min-h-[42px] w-full items-center justify-between gap-3 rounded-xl px-3 text-sm font-medium cursor-pointer ${
                             isActive
-                              ? 'bg-[#00D9FF]/15 text-white'
-                              : 'text-[#CBD5E1] hover:bg-white/[0.05]'
+                              ? 'bg-sky-50 text-[#0369A1] font-semibold dark:bg-[#00D9FF]/15 dark:text-white'
+                              : 'text-slate-700 hover:bg-slate-100 dark:text-[#CBD5E1] dark:hover:bg-white/[0.05]'
                           }`}
                         >
                           <span className="flex items-center gap-3">
-                            <Icon className="h-4 w-4 text-[#00D9FF]" aria-hidden="true" />
+                            <Icon className="h-4 w-4 text-[#0284C7] dark:text-[#00D9FF]" aria-hidden="true" />
                             <span>{item.label}</span>
                           </span>
                           {item.id === 'messages' && unreadMessagesCount > 0 && (
-                            <span className="font-mono-num rounded-full bg-[#00D9FF] px-1.5 text-[10px] font-bold text-[#030712]">
+                            <span className="font-mono-num rounded-full bg-[#0284C7] text-white dark:bg-[#00D9FF] dark:text-[#030712] px-1.5 text-[10px] font-bold">
                               {unreadMessagesCount}
                             </span>
                           )}
@@ -384,14 +390,20 @@ export function AppWorkspace({
               ))}
             </nav>
 
-            <div className="mt-4 space-y-1 border-t border-white/10 pt-3">
+            <div className="mt-4 space-y-2 border-t border-slate-200 pt-3 dark:border-white/10">
+              <div className="px-1 pb-1">
+                <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500 dark:text-[#64748B]">
+                  Appearance
+                </p>
+                <ThemeToggle variant="segmented" />
+              </div>
               <button
                 type="button"
                 onClick={() => {
                   setMobileMenuOpen(false);
                   onViewLanding();
                 }}
-                className="flex min-h-[42px] w-full items-center gap-3 rounded-xl px-3 text-sm text-[#94A3B8] hover:text-white cursor-pointer"
+                className="flex min-h-[42px] w-full items-center gap-3 rounded-xl px-3 text-sm text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:text-[#94A3B8] dark:hover:text-white cursor-pointer"
               >
                 <ExternalLink className="h-4 w-4" aria-hidden="true" />
                 <span>Landing page</span>
@@ -402,7 +414,7 @@ export function AppWorkspace({
                   setMobileMenuOpen(false);
                   onLogout();
                 }}
-                className="flex min-h-[42px] w-full items-center gap-3 rounded-xl px-3 text-sm text-rose-300 hover:bg-rose-500/10 cursor-pointer"
+                className="flex min-h-[42px] w-full items-center gap-3 rounded-xl px-3 text-sm text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-500/10 cursor-pointer"
               >
                 <LogOut className="h-4 w-4" aria-hidden="true" />
                 <span>Log out</span>

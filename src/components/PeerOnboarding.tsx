@@ -16,6 +16,7 @@ import {
 import { CertificatesSection } from './CertificatesSection';
 import { PeerGroupLogoMark } from './Navbar';
 import { PeerAvatar } from './PeerAvatar';
+import { ThemeToggle } from './ThemeToggle';
 
 interface PeerOnboardingProps {
   profile: PeerUserProfile;
@@ -197,17 +198,17 @@ export function PeerOnboarding({
   };
 
   return (
-    <div className="min-h-screen w-full bg-[#030712] text-[#F8FAFC] px-4 py-8 sm:px-6 lg:px-8">
+    <div className="min-h-screen w-full bg-slate-50 dark:bg-[#030712] text-slate-900 dark:text-[#F8FAFC] px-4 py-8 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-4xl">
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-white/10">
+        <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-slate-200 dark:border-white/10">
           <div className="flex items-center gap-3">
             <PeerGroupLogoMark className="h-7 w-7" />
             <div>
-              <p className="font-mono-num text-[11px] uppercase tracking-[0.18em] text-[#7DD3FC]">
+              <p className="font-mono-num text-[11px] uppercase tracking-[0.18em] text-[#0284C7] dark:text-[#7DD3FC]">
                 {mode === 'onboarding' ? 'Peer onboarding' : 'Peer profile settings'}
               </p>
-              <h1 className="font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
+              <h1 className="font-display text-2xl font-bold tracking-tight text-slate-950 dark:text-white sm:text-3xl">
                 {mode === 'onboarding'
                   ? 'Set up your Peer profile'
                   : 'Complete your Peer profile'}
@@ -215,16 +216,17 @@ export function PeerOnboarding({
             </div>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-4">
+            <ThemeToggle variant="dropdown" compactLabel />
             <div className="text-right">
-              <span className="block text-[11px] uppercase tracking-wider text-[#94A3B8]">
+              <span className="block text-[11px] uppercase tracking-wider text-slate-500 dark:text-[#94A3B8]">
                 Profile completion
               </span>
-              <span className="font-mono-num text-sm font-semibold text-[#00D9FF]">
+              <span className="font-mono-num text-sm font-semibold text-[#0284C7] dark:text-[#00D9FF]">
                 {completionPct}%
               </span>
             </div>
-            <div className="h-2 w-28 overflow-hidden rounded-full bg-white/10">
+            <div className="h-2 w-28 overflow-hidden rounded-full bg-slate-200 dark:bg-white/10">
               <div
                 className="h-full rounded-full bg-gradient-to-r from-[#0284C7] to-[#00D9FF] transition-all duration-300"
                 style={{ width: `${completionPct}%` }}
@@ -233,14 +235,14 @@ export function PeerOnboarding({
           </div>
         </div>
 
-        <p className="mt-4 max-w-2xl text-sm leading-relaxed text-[#94A3B8]">
+        <p className="mt-4 max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-[#94A3B8]">
           Every PeerGroup account is flexible. Share what you want to learn, what skills you can share with others, and how you prefer to join live sessions.
         </p>
 
         {error && (
           <div
             role="alert"
-            className="mt-5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-200"
+            className="mt-5 rounded-xl border border-rose-300 dark:border-rose-500/40 bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-800 dark:text-rose-200"
           >
             {error}
           </div>
@@ -248,8 +250,8 @@ export function PeerOnboarding({
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-6">
           {/* Identity & Photo */}
-          <section className="rounded-2xl border border-white/10 bg-[#071022]/85 p-6">
-            <h2 className="font-display text-base font-semibold text-white">
+          <section className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#071022]/85 p-6 shadow-sm dark:shadow-none">
+            <h2 className="font-display text-base font-semibold text-slate-950 dark:text-white">
               Identity & intro
             </h2>
 
@@ -257,8 +259,8 @@ export function PeerOnboarding({
               <div className="flex flex-col items-start gap-3">
                 <PeerAvatar src={photoUrl} name={name || 'Peer'} size="xl" />
                 <div className="flex items-center gap-2">
-                  <label className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.04] px-3 text-xs font-medium text-[#E2E8F0] transition-colors hover:border-[#00D9FF]/50 hover:text-white">
-                    <Upload className="h-3.5 w-3.5 text-[#00D9FF]" aria-hidden="true" />
+                  <label className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-3 text-xs font-medium text-slate-700 dark:text-[#E2E8F0] transition-colors hover:border-[#0284C7] dark:hover:border-[#00D9FF]/50 hover:text-slate-950 dark:hover:text-white">
+                    <Upload className="h-3.5 w-3.5 text-[#0284C7] dark:text-[#00D9FF]" aria-hidden="true" />
                     <span>{uploadingPhoto ? 'Uploading…' : 'Upload photo'}</span>
                     <input
                       type="file"
@@ -272,7 +274,7 @@ export function PeerOnboarding({
                     <button
                       type="button"
                       onClick={() => setPhotoUrl('')}
-                      className="inline-flex min-h-[38px] items-center rounded-lg px-2.5 text-xs text-[#94A3B8] hover:text-white cursor-pointer"
+                      className="inline-flex min-h-[38px] items-center rounded-lg px-2.5 text-xs text-slate-500 hover:text-slate-950 dark:text-[#94A3B8] dark:hover:text-white cursor-pointer"
                     >
                       Remove
                     </button>
@@ -284,7 +286,7 @@ export function PeerOnboarding({
                 <div>
                   <label
                     htmlFor="onboarding-name"
-                    className="block text-xs font-medium text-[#CBD5E1]"
+                    className="block text-xs font-medium text-slate-700 dark:text-[#CBD5E1]"
                   >
                     Full name
                   </label>
@@ -294,14 +296,14 @@ export function PeerOnboarding({
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="e.g. Jordan Rivera"
-                    className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2.5 text-sm text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none focus:ring-2 focus:ring-[#00D9FF]/30"
+                    className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-4 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none focus:ring-2 focus:ring-[#0284C7]/25 dark:focus:ring-[#00D9FF]/30"
                   />
                 </div>
 
                 <div>
                   <label
                     htmlFor="onboarding-bio"
-                    className="block text-xs font-medium text-[#CBD5E1]"
+                    className="block text-xs font-medium text-slate-700 dark:text-[#CBD5E1]"
                   >
                     Short bio
                   </label>
@@ -311,14 +313,14 @@ export function PeerOnboarding({
                     value={bio}
                     onChange={(e) => setBio(e.target.value)}
                     placeholder="Tell peers what you're curious about and what you enjoy sharing."
-                    className="mt-1.5 block w-full rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2.5 text-sm text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none focus:ring-2 focus:ring-[#00D9FF]/30"
+                    className="mt-1.5 block w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-4 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none focus:ring-2 focus:ring-[#0284C7]/25 dark:focus:ring-[#00D9FF]/30"
                   />
                 </div>
 
                 <div>
                   <label
                     htmlFor="onboarding-experience"
-                    className="block text-xs font-medium text-[#CBD5E1]"
+                    className="block text-xs font-medium text-slate-700 dark:text-[#CBD5E1]"
                   >
                     Background & experience
                   </label>
@@ -328,7 +330,7 @@ export function PeerOnboarding({
                     value={experience}
                     onChange={(e) => setExperience(e.target.value)}
                     placeholder="e.g. 3 years building frontend apps & joining weekly design critiques"
-                    className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2.5 text-sm text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none focus:ring-2 focus:ring-[#00D9FF]/30"
+                    className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-4 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none focus:ring-2 focus:ring-[#0284C7]/25 dark:focus:ring-[#00D9FF]/30"
                   />
                 </div>
 
@@ -336,7 +338,7 @@ export function PeerOnboarding({
                   <div>
                     <label
                       htmlFor="onboarding-college"
-                      className="block text-xs font-medium text-[#CBD5E1]"
+                      className="block text-xs font-medium text-slate-700 dark:text-[#CBD5E1]"
                     >
                       College / University
                     </label>
@@ -346,14 +348,14 @@ export function PeerOnboarding({
                       value={college}
                       onChange={(e) => setCollege(e.target.value)}
                       placeholder="e.g. Delhi Technological University"
-                      className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2.5 text-sm text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none focus:ring-2 focus:ring-[#00D9FF]/30"
+                      className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-4 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none focus:ring-2 focus:ring-[#0284C7]/25 dark:focus:ring-[#00D9FF]/30"
                     />
                   </div>
 
                   <div>
                     <label
                       htmlFor="onboarding-location"
-                      className="block text-xs font-medium text-[#CBD5E1]"
+                      className="block text-xs font-medium text-slate-700 dark:text-[#CBD5E1]"
                     >
                       Location & timezone
                     </label>
@@ -363,7 +365,7 @@ export function PeerOnboarding({
                       value={locationTimezone}
                       onChange={(e) => setLocationTimezone(e.target.value)}
                       placeholder="e.g. New Delhi, India · IST"
-                      className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2.5 text-sm text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none focus:ring-2 focus:ring-[#00D9FF]/30"
+                      className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-4 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none focus:ring-2 focus:ring-[#0284C7]/25 dark:focus:ring-[#00D9FF]/30"
                     />
                   </div>
                 </div>
@@ -372,7 +374,7 @@ export function PeerOnboarding({
                   <div>
                     <label
                       htmlFor="onboarding-linkedin"
-                      className="block text-xs font-medium text-[#CBD5E1]"
+                      className="block text-xs font-medium text-slate-700 dark:text-[#CBD5E1]"
                     >
                       LinkedIn profile link
                     </label>
@@ -382,14 +384,14 @@ export function PeerOnboarding({
                       value={linkedinUrl}
                       onChange={(e) => setLinkedinUrl(e.target.value)}
                       placeholder="https://linkedin.com/in/your-handle"
-                      className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2.5 text-sm text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none focus:ring-2 focus:ring-[#00D9FF]/30"
+                      className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-4 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none focus:ring-2 focus:ring-[#0284C7]/25 dark:focus:ring-[#00D9FF]/30"
                     />
                   </div>
 
                   <div>
                     <label
                       htmlFor="onboarding-github"
-                      className="block text-xs font-medium text-[#CBD5E1]"
+                      className="block text-xs font-medium text-slate-700 dark:text-[#CBD5E1]"
                     >
                       GitHub profile link
                     </label>
@@ -399,7 +401,7 @@ export function PeerOnboarding({
                       value={githubUrl}
                       onChange={(e) => setGithubUrl(e.target.value)}
                       placeholder="https://github.com/your-username"
-                      className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2.5 text-sm text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none focus:ring-2 focus:ring-[#00D9FF]/30"
+                      className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-4 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none focus:ring-2 focus:ring-[#0284C7]/25 dark:focus:ring-[#00D9FF]/30"
                     />
                   </div>
                 </div>
@@ -408,11 +410,11 @@ export function PeerOnboarding({
           </section>
 
           {/* How do you want to participate? */}
-          <section className="rounded-2xl border border-white/10 bg-[#071022]/85 p-6">
-            <h2 className="font-display text-base font-semibold text-white">
+          <section className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#071022]/85 p-6 shadow-sm dark:shadow-none">
+            <h2 className="font-display text-base font-semibold text-slate-950 dark:text-white">
               How do you want to participate?
             </h2>
-            <p className="mt-1 text-xs text-[#94A3B8]">
+            <p className="mt-1 text-xs text-slate-600 dark:text-[#94A3B8]">
               You can learn, share knowledge, and host sessions anytime—this only personalizes your starting suggestions.
             </p>
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -426,12 +428,12 @@ export function PeerOnboarding({
                     aria-pressed={selected}
                     className={`flex flex-col justify-between rounded-xl border p-4 text-left transition-colors cursor-pointer ${
                       selected
-                        ? 'border-[#00D9FF] bg-[#00D9FF]/14 text-white'
-                        : 'border-white/10 bg-white/[0.03] text-[#CBD5E1] hover:border-white/25'
+                        ? 'border-[#0284C7] bg-sky-50 text-slate-950 dark:border-[#00D9FF] dark:bg-[#00D9FF]/14 dark:text-white'
+                        : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 dark:border-white/10 dark:bg-white/[0.03] dark:text-[#CBD5E1] dark:hover:border-white/25'
                     }`}
                   >
                     <span className="text-sm font-semibold">{opt.label}</span>
-                    <span className="mt-1 text-xs text-[#94A3B8]">{opt.description}</span>
+                    <span className="mt-1 text-xs text-slate-500 dark:text-[#94A3B8]">{opt.description}</span>
                   </button>
                 );
               })}
@@ -441,12 +443,12 @@ export function PeerOnboarding({
           {/* Skills to learn & Skills to share */}
           <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             {/* Skills to learn */}
-            <div className="rounded-2xl border border-white/10 bg-[#071022]/85 p-6">
+            <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#071022]/85 p-6 shadow-sm dark:shadow-none">
               <div className="flex items-center justify-between">
-                <h2 className="font-display text-base font-semibold text-white">
+                <h2 className="font-display text-base font-semibold text-slate-950 dark:text-white">
                   Skills to learn
                 </h2>
-                <span className="font-mono-num text-xs text-[#7DD3FC]">
+                <span className="font-mono-num text-xs text-[#0284C7] dark:text-[#7DD3FC]">
                   {skillsToLearn.length} selected
                 </span>
               </div>
@@ -462,8 +464,8 @@ export function PeerOnboarding({
                       aria-pressed={active}
                       className={`min-h-[34px] rounded-lg border px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
                         active
-                          ? 'border-[#00D9FF] bg-[#00D9FF]/18 text-white'
-                          : 'border-white/12 bg-white/[0.03] text-[#CBD5E1] hover:border-white/25'
+                          ? 'border-[#0284C7] bg-sky-50 text-[#0369A1] dark:border-[#00D9FF] dark:bg-[#00D9FF]/18 dark:text-white'
+                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 dark:border-white/12 dark:bg-white/[0.03] dark:text-[#CBD5E1] dark:hover:border-white/25'
                       }`}
                     >
                       {skill}
@@ -484,7 +486,7 @@ export function PeerOnboarding({
                         key={`custom-learn-${custom}`}
                         type="button"
                         onClick={() => toggleSkill(skillsToLearn, setSkillsToLearn, custom)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#00D9FF] bg-[#00D9FF]/18 px-2.5 py-1 text-xs font-medium text-white cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#0284C7] bg-sky-50 dark:border-[#00D9FF] dark:bg-[#00D9FF]/18 px-2.5 py-1 text-xs font-medium text-[#0369A1] dark:text-white cursor-pointer"
                       >
                         <span>{custom}</span>
                         <X className="h-3 w-3" aria-hidden="true" />
@@ -510,7 +512,7 @@ export function PeerOnboarding({
                     }
                   }}
                   placeholder="Add another skill to learn…"
-                  className="min-h-[40px] flex-1 rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none"
+                  className="min-h-[40px] flex-1 rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-3 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
                 />
                 <button
                   type="button"
@@ -522,7 +524,7 @@ export function PeerOnboarding({
                       setSkillsToLearn
                     )
                   }
-                  className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-white/15 bg-white/[0.06] px-3 text-xs font-medium text-white hover:border-[#00D9FF]/60 cursor-pointer"
+                  className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-white/[0.06] px-3 text-xs font-medium text-slate-900 dark:text-white hover:border-[#0284C7] dark:hover:border-[#00D9FF]/60 cursor-pointer"
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                   Add
@@ -531,12 +533,12 @@ export function PeerOnboarding({
             </div>
 
             {/* Skills to share */}
-            <div className="rounded-2xl border border-white/10 bg-[#071022]/85 p-6">
+            <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#071022]/85 p-6 shadow-sm dark:shadow-none">
               <div className="flex items-center justify-between">
-                <h2 className="font-display text-base font-semibold text-white">
+                <h2 className="font-display text-base font-semibold text-slate-950 dark:text-white">
                   Skills to share
                 </h2>
-                <span className="font-mono-num text-xs text-[#7DD3FC]">
+                <span className="font-mono-num text-xs text-[#0284C7] dark:text-[#7DD3FC]">
                   {skillsToShare.length} selected
                 </span>
               </div>
@@ -552,8 +554,8 @@ export function PeerOnboarding({
                       aria-pressed={active}
                       className={`min-h-[34px] rounded-lg border px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
                         active
-                          ? 'border-[#38BDF8] bg-[#38BDF8]/18 text-white'
-                          : 'border-white/12 bg-white/[0.03] text-[#CBD5E1] hover:border-white/25'
+                          ? 'border-[#0284C7] bg-sky-50 text-[#0369A1] dark:border-[#38BDF8] dark:bg-[#38BDF8]/18 dark:text-white'
+                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 dark:border-white/12 dark:bg-white/[0.03] dark:text-[#CBD5E1] dark:hover:border-white/25'
                       }`}
                     >
                       {skill}
@@ -573,7 +575,7 @@ export function PeerOnboarding({
                         key={`custom-share-${custom}`}
                         type="button"
                         onClick={() => toggleSkill(skillsToShare, setSkillsToShare, custom)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#38BDF8] bg-[#38BDF8]/18 px-2.5 py-1 text-xs font-medium text-white cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#0284C7] bg-sky-50 dark:border-[#38BDF8] dark:bg-[#38BDF8]/18 px-2.5 py-1 text-xs font-medium text-[#0369A1] dark:text-white cursor-pointer"
                       >
                         <span>{custom}</span>
                         <X className="h-3 w-3" aria-hidden="true" />
@@ -599,7 +601,7 @@ export function PeerOnboarding({
                     }
                   }}
                   placeholder="Add another skill to share…"
-                  className="min-h-[40px] flex-1 rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none"
+                  className="min-h-[40px] flex-1 rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-3 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
                 />
                 <button
                   type="button"
@@ -611,7 +613,7 @@ export function PeerOnboarding({
                       setSkillsToShare
                     )
                   }
-                  className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-white/15 bg-white/[0.06] px-3 text-xs font-medium text-white hover:border-[#00D9FF]/60 cursor-pointer"
+                  className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-white/[0.06] px-3 text-xs font-medium text-slate-900 dark:text-white hover:border-[#0284C7] dark:hover:border-[#00D9FF]/60 cursor-pointer"
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                   Add
@@ -621,14 +623,14 @@ export function PeerOnboarding({
           </section>
 
           {/* Preferences: Level, Languages, Availability, Online/In-person */}
-          <section className="rounded-2xl border border-white/10 bg-[#071022]/85 p-6 space-y-5">
-            <h2 className="font-display text-base font-semibold text-white">
+          <section className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#071022]/85 p-6 space-y-5 shadow-sm dark:shadow-none">
+            <h2 className="font-display text-base font-semibold text-slate-950 dark:text-white">
               Session preferences
             </h2>
 
             <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
               <div>
-                <span className="block text-xs font-medium text-[#CBD5E1]">
+                <span className="block text-xs font-medium text-slate-700 dark:text-[#CBD5E1]">
                   Current skill level
                 </span>
                 <div className="mt-2 grid grid-cols-3 gap-2">
@@ -642,8 +644,8 @@ export function PeerOnboarding({
                         aria-pressed={selected}
                         className={`min-h-[42px] rounded-xl border px-3 text-xs font-semibold transition-colors cursor-pointer ${
                           selected
-                            ? 'border-[#00D9FF] bg-[#00D9FF]/16 text-white'
-                            : 'border-white/12 bg-white/[0.03] text-[#CBD5E1] hover:border-white/25'
+                            ? 'border-[#0284C7] bg-sky-50 text-[#0369A1] dark:border-[#00D9FF] dark:bg-[#00D9FF]/16 dark:text-white'
+                            : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 dark:border-white/12 dark:bg-white/[0.03] dark:text-[#CBD5E1] dark:hover:border-white/25'
                         }`}
                       >
                         {level}
@@ -654,7 +656,7 @@ export function PeerOnboarding({
               </div>
 
               <div>
-                <span className="block text-xs font-medium text-[#CBD5E1]">
+                <span className="block text-xs font-medium text-slate-700 dark:text-[#CBD5E1]">
                   Online or in-person preference
                 </span>
                 <div className="mt-2 grid grid-cols-3 gap-2">
@@ -668,8 +670,8 @@ export function PeerOnboarding({
                         aria-pressed={selected}
                         className={`min-h-[42px] rounded-xl border px-3 text-xs font-semibold transition-colors cursor-pointer ${
                           selected
-                            ? 'border-[#00D9FF] bg-[#00D9FF]/16 text-white'
-                            : 'border-white/12 bg-white/[0.03] text-[#CBD5E1] hover:border-white/25'
+                            ? 'border-[#0284C7] bg-sky-50 text-[#0369A1] dark:border-[#00D9FF] dark:bg-[#00D9FF]/16 dark:text-white'
+                            : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 dark:border-white/12 dark:bg-white/[0.03] dark:text-[#CBD5E1] dark:hover:border-white/25'
                         }`}
                       >
                         {pref}
@@ -681,7 +683,7 @@ export function PeerOnboarding({
             </div>
 
             <div>
-              <span className="block text-xs font-medium text-[#CBD5E1]">
+              <span className="block text-xs font-medium text-slate-700 dark:text-[#CBD5E1]">
                 Languages
               </span>
               <div className="mt-2 flex flex-wrap gap-2">
@@ -695,8 +697,8 @@ export function PeerOnboarding({
                       aria-pressed={selected}
                       className={`min-h-[36px] rounded-lg border px-3.5 text-xs font-medium transition-colors cursor-pointer ${
                         selected
-                          ? 'border-[#00D9FF] bg-[#00D9FF]/18 text-white'
-                          : 'border-white/12 bg-white/[0.03] text-[#CBD5E1] hover:border-white/25'
+                          ? 'border-[#0284C7] bg-sky-50 text-[#0369A1] dark:border-[#00D9FF] dark:bg-[#00D9FF]/18 dark:text-white'
+                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 dark:border-white/12 dark:bg-white/[0.03] dark:text-[#CBD5E1] dark:hover:border-white/25'
                       }`}
                     >
                       {lang}
@@ -709,7 +711,7 @@ export function PeerOnboarding({
             <div>
               <label
                 htmlFor="onboarding-availability"
-                className="block text-xs font-medium text-[#CBD5E1]"
+                className="block text-xs font-medium text-slate-700 dark:text-[#CBD5E1]"
               >
                 Typical availability
               </label>
@@ -719,7 +721,7 @@ export function PeerOnboarding({
                 value={availability}
                 onChange={(e) => setAvailability(e.target.value)}
                 placeholder="e.g. Weekday evenings & Saturday mornings (PST)"
-                className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2.5 text-sm text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none focus:ring-2 focus:ring-[#00D9FF]/30"
+                className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-4 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none focus:ring-2 focus:ring-[#0284C7]/25 dark:focus:ring-[#00D9FF]/30"
               />
             </div>
           </section>
@@ -738,7 +740,7 @@ export function PeerOnboarding({
               <button
                 type="button"
                 onClick={handleSkipOnboarding}
-                className="min-h-[44px] rounded-xl px-4 text-sm font-medium text-[#94A3B8] hover:text-white cursor-pointer"
+                className="min-h-[44px] rounded-xl px-4 text-sm font-medium text-slate-500 hover:text-slate-950 dark:text-[#94A3B8] dark:hover:text-white cursor-pointer"
               >
                 Skip for now
               </button>
@@ -746,7 +748,7 @@ export function PeerOnboarding({
               <button
                 type="button"
                 onClick={onCancel}
-                className="min-h-[44px] rounded-xl border border-white/15 px-5 text-sm font-medium text-[#CBD5E1] hover:border-white/30 hover:text-white cursor-pointer"
+                className="min-h-[44px] rounded-xl border border-slate-300 dark:border-white/15 px-5 text-sm font-medium text-slate-700 dark:text-[#CBD5E1] hover:border-slate-400 dark:hover:border-white/30 hover:text-slate-950 dark:hover:text-white cursor-pointer"
               >
                 Cancel
               </button>
@@ -754,7 +756,7 @@ export function PeerOnboarding({
 
             <button
               type="submit"
-              className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-[#00D9FF] px-7 text-sm font-semibold text-[#030712] shadow-[0_0_24px_rgba(0,217,255,0.28)] transition-colors hover:bg-[#3CE3FF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white cursor-pointer"
+              className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-[#0284C7] px-7 text-sm font-semibold text-white shadow-sm hover:bg-[#0369A1] dark:bg-[#00D9FF] dark:text-[#030712] dark:shadow-[0_0_24px_rgba(0,217,255,0.28)] dark:hover:bg-[#3CE3FF] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7] dark:focus-visible:ring-white cursor-pointer"
             >
               <span>
                 {mode === 'onboarding'

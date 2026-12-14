@@ -25,6 +25,7 @@ import {
 } from './components/AppWorkspace';
 import type { ModerationRequest } from './components/ModerationDialog';
 import { PeerDashboard } from './components/PeerDashboard';
+import { useTheme } from './contexts/ThemeContext';
 
 const StorytellingSection = lazy(() =>
   import('./components/StorytellingSection').then((m) => ({
@@ -209,9 +210,9 @@ type AppView =
 
 function WorkspacePanelFallback() {
   return (
-    <div className="flex min-h-[320px] items-center justify-center rounded-2xl border border-white/10 bg-[#071022]/75">
-      <div className="flex items-center gap-2.5 text-xs text-[#94A3B8]">
-        <Loader2 className="h-4 w-4 animate-spin text-[#00D9FF]" />
+    <div className="flex min-h-[320px] items-center justify-center rounded-2xl border border-slate-200 bg-white dark:border-white/10 dark:bg-[#071022]/75">
+      <div className="flex items-center gap-2.5 text-xs text-slate-600 dark:text-[#94A3B8]">
+        <Loader2 className="h-4 w-4 animate-spin text-[#0284C7] dark:text-[#00D9FF]" />
         <span>Loading workspace view…</span>
       </div>
     </div>
@@ -219,6 +220,8 @@ function WorkspacePanelFallback() {
 }
 
 export default function App() {
+  const { resolvedTheme } = useTheme();
+  const isDarkTheme = resolvedTheme === 'dark';
   const [reducedMotion, setReducedMotion] = useState(false);
 
   // Landing counters
@@ -2032,7 +2035,7 @@ export default function App() {
       )}
 
       {view === 'landing' && (
-        <div className="min-h-screen w-full overflow-x-clip bg-[#030712] text-[#F8FAFC]">
+        <div className="min-h-screen w-full overflow-x-clip bg-[var(--pg-bg)] text-[var(--pg-text)]">
           <Navbar
             onOpenModal={openAuthFromTrigger}
             loggedInUserName={user?.onboardingCompleted ? user.name : null}
@@ -2050,8 +2053,8 @@ export default function App() {
               sessionLearnersCount={sessionLearnersCount}
               rainBackground={
                 <DigitalRain
-                  headColor="#67E8F9"
-                  trailColor="#0284C7"
+                  headColor={isDarkTheme ? '#67E8F9' : '#0284C7'}
+                  trailColor={isDarkTheme ? '#0284C7' : '#38BDF8'}
                   glyphSize={12}
                   density={45}
                   trail={22}
@@ -2068,7 +2071,7 @@ export default function App() {
               onOpenModal={openAuthFromTrigger}
             />
 
-            <Suspense fallback={<div className="min-h-[60vh] bg-[#030712]" />}>
+            <Suspense fallback={<div className="min-h-[60vh] bg-[var(--pg-bg)]" />}>
               <StorytellingSection reducedMotion={reducedMotion} />
 
               <HowItWorksSection />
@@ -2108,9 +2111,9 @@ export default function App() {
       )}
 
       {workspaceLoading && !workspace && authInitialized && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#030712]/90">
-          <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-[#071022] px-6 py-4 text-sm text-white">
-            <Loader2 className="h-5 w-5 animate-spin text-[#00D9FF]" />
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/35 backdrop-blur-xs dark:bg-[#030712]/90">
+          <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-6 py-4 text-sm text-slate-900 shadow-xl dark:border-white/10 dark:bg-[#071022] dark:text-white">
+            <Loader2 className="h-5 w-5 animate-spin text-[#0284C7] dark:text-[#00D9FF]" />
             <span>Loading your PeerGroup workspace…</span>
           </div>
         </div>
@@ -2174,13 +2177,13 @@ export default function App() {
             {workspaceError && (
               <div
                 role="alert"
-                className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200"
+                className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs text-rose-800 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-200"
               >
                 <span>{workspaceError}</span>
                 <button
                   type="button"
                   onClick={() => refreshWorkspace()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-rose-400/40 px-3 py-1.5 font-semibold text-white hover:bg-rose-500/20 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 px-3 py-1.5 font-semibold text-rose-900 hover:bg-rose-100 dark:border-rose-400/40 dark:text-white dark:hover:bg-rose-500/20 cursor-pointer"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                   Retry
@@ -2191,13 +2194,13 @@ export default function App() {
             {toastBanner && (
               <div
                 role="status"
-                className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-[#00D9FF]/35 bg-[#00D9FF]/12 px-4 py-3 text-xs text-[#E0F2FE]"
+                className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-sky-300 bg-sky-50 px-4 py-3 text-xs text-sky-950 dark:border-[#00D9FF]/35 dark:bg-[#00D9FF]/12 dark:text-[#E0F2FE]"
               >
                 <span>{toastBanner}</span>
                 <button
                   type="button"
                   onClick={() => setToastBanner(null)}
-                  className="font-semibold text-[#7DD3FC] hover:text-white cursor-pointer"
+                  className="font-semibold text-[#0369A1] hover:text-slate-950 dark:text-[#7DD3FC] dark:hover:text-white cursor-pointer"
                 >
                   Dismiss
                 </button>

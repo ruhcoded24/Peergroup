@@ -48,13 +48,13 @@ export function PremiumPlansView({
   return (
     <div className="space-y-6">
       <div>
-        <p className="font-mono-num text-[11px] uppercase tracking-[0.18em] text-[#7DD3FC]">
+        <p className="font-mono-num text-[11px] uppercase tracking-[0.18em] text-[#0284C7] dark:text-[#7DD3FC]">
           Flexible peer memberships
         </p>
-        <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
+        <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-slate-950 dark:text-white sm:text-3xl">
           Premium plans
         </h1>
-        <p className="mt-1 max-w-2xl text-sm text-[#94A3B8]">
+        <p className="mt-1 max-w-2xl text-sm text-slate-600 dark:text-[#94A3B8]">
           Start free forever, or unlock larger study rooms, deeper learning analytics, priority discovery, and lower host commission rates.
         </p>
       </div>
@@ -62,7 +62,7 @@ export function PremiumPlansView({
       {error && (
         <div
           role="alert"
-          className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200"
+          className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-700 dark:text-rose-200"
         >
           {error}
         </div>
@@ -71,16 +71,16 @@ export function PremiumPlansView({
       {notice && (
         <div
           role="status"
-          className="flex items-center justify-between gap-3 rounded-xl border border-emerald-400/40 bg-emerald-500/12 px-4 py-3 text-xs text-emerald-100"
+          className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/40 dark:border-emerald-400/40 bg-emerald-500/12 px-4 py-3 text-xs text-emerald-800 dark:text-emerald-100"
         >
           <span className="inline-flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 text-emerald-300" aria-hidden="true" />
+            <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-300" aria-hidden="true" />
             {notice}
           </span>
           <button
             type="button"
             onClick={() => setNotice(null)}
-            className="text-emerald-200 hover:text-white cursor-pointer"
+            className="text-emerald-700 dark:text-emerald-200 hover:text-slate-950 dark:hover:text-white cursor-pointer"
           >
             Dismiss
           </button>
@@ -96,38 +96,38 @@ export function PremiumPlansView({
               key={plan.id}
               className={`flex flex-col justify-between rounded-2xl border p-6 sm:p-7 ${
                 plan.highlighted
-                  ? 'border-[#00D9FF]/60 bg-gradient-to-b from-[#081A36] to-[#071022] shadow-[0_0_40px_rgba(0,217,255,0.12)]'
-                  : 'border-white/10 bg-[#071022]/85'
+                  ? 'border-[#0284C7]/60 dark:border-[#00D9FF]/60 bg-gradient-to-b from-sky-50 to-white dark:from-[#081A36] dark:to-[#071022] shadow-[0_12px_36px_rgba(2,132,199,0.10)] dark:shadow-[0_0_40px_rgba(0,217,255,0.12)]'
+                  : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#071022]/85 shadow-sm dark:shadow-none'
               }`}
             >
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="font-display text-xl font-bold text-white">
+                  <h2 className="font-display text-xl font-bold text-slate-950 dark:text-white">
                     {plan.name}
                   </h2>
                   {plan.highlighted && (
-                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#00D9FF]">
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#0284C7] dark:text-[#00D9FF]">
                       <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                       Popular
                     </span>
                   )}
                 </div>
 
-                <p className="mt-3 font-mono-num text-3xl font-bold text-white">
+                <p className="mt-3 font-mono-num text-3xl font-bold text-slate-950 dark:text-white">
                   {plan.priceLabel}
                 </p>
-                <p className="mt-1 text-xs font-medium text-[#7DD3FC]">
+                <p className="mt-1 text-xs font-medium text-[#0284C7] dark:text-[#7DD3FC]">
                   {plan.commissionLabel} · Up to {plan.maxRoomSize} peers/room
                 </p>
-                <p className="mt-3 text-xs leading-relaxed text-[#94A3B8]">
+                <p className="mt-3 text-xs leading-relaxed text-slate-600 dark:text-[#94A3B8]">
                   {plan.tagline}
                 </p>
 
-                <ul className="mt-5 space-y-2.5 border-t border-white/10 pt-5 text-xs text-[#E2E8F0]">
+                <ul className="mt-5 space-y-2.5 border-t border-slate-200 dark:border-white/10 pt-5 text-xs text-slate-700 dark:text-[#E2E8F0]">
                   {plan.benefits.map((benefit) => (
                     <li key={benefit} className="flex items-start gap-2">
                       <Check
-                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#00D9FF]"
+                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0284C7] dark:text-[#00D9FF]"
                         aria-hidden="true"
                       />
                       <span>{benefit}</span>
@@ -142,10 +142,10 @@ export function PremiumPlansView({
                 onClick={() => handleSelectPlan(plan.id)}
                 className={`mt-6 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl px-4 text-xs font-semibold transition-colors cursor-pointer disabled:cursor-default ${
                   isCurrent
-                    ? 'border border-emerald-400/40 bg-emerald-500/15 text-emerald-200'
+                    ? 'border border-emerald-500/40 dark:border-emerald-400/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-200'
                     : plan.highlighted
-                    ? 'bg-[#00D9FF] text-[#030712] hover:bg-[#3CE3FF]'
-                    : 'border border-white/15 bg-white/[0.05] text-white hover:border-[#00D9FF]/60'
+                    ? 'bg-[#0284C7] dark:bg-[#00D9FF] text-white dark:text-[#030712] hover:bg-[#0369A1] dark:hover:bg-[#3CE3FF]'
+                    : 'border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.05] text-slate-800 dark:text-white hover:border-[#0284C7]/60 dark:hover:border-[#00D9FF]/60'
                 }`}
               >
                 {isLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}

@@ -35,6 +35,7 @@ import {
 } from '../services/realtimeClient';
 import { PeerAvatar } from './PeerAvatar';
 import { StudyAvatar3D } from './StudyAvatar3D';
+import { ThemeToggle } from './ThemeToggle';
 import { apiRequest, uploadMediaFile } from '../services/apiClient';
 import { RoomRecorder, type RecordedSessionResult } from '../utils/roomRecorder';
 import { ZegoExpressEngine } from 'zego-express-engine-webrtc';
@@ -1860,56 +1861,57 @@ export function LiveVideoRoom({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex flex-col bg-[#020612] text-[#F8FAFC]"
+      className="fixed inset-0 z-[60] flex flex-col bg-slate-100 dark:bg-[#020612] text-slate-900 dark:text-[#F8FAFC]"
       data-testid="live-video-room"
     >
       {/* Top Session Bar */}
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-[#050C1B] px-4 py-3 sm:px-6">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-white/10 bg-white dark:bg-[#050C1B] px-4 py-3 sm:px-6">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[#7DD3FC]">
-            <span className="font-semibold text-[#00D9FF]">{config.kind}</span>
-            <span className="text-[#475569]">·</span>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-[#0284C7] dark:text-[#7DD3FC]">
+            <span className="font-semibold text-[#0284C7] dark:text-[#00D9FF]">{config.kind}</span>
+            <span className="text-slate-400 dark:text-[#475569]">·</span>
             <span>{config.topic}</span>
-            <span className="text-[#475569]">·</span>
+            <span className="text-slate-400 dark:text-[#475569]">·</span>
             <span>hosted by {config.hostName}</span>
           </div>
-          <h1 className="truncate font-display text-base font-bold text-white sm:text-lg">
+          <h1 className="truncate font-display text-base font-bold text-slate-950 dark:text-white sm:text-lg">
             {config.title}
           </h1>
         </div>
 
-        <div className="flex items-center gap-4 text-xs">
+        <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-xs">
           {isRecording && (
-            <span className="inline-flex items-center gap-1.5 font-mono-num font-semibold text-rose-300">
-              <Circle className="h-2.5 w-2.5 animate-pulse fill-rose-400 text-rose-400" />
+            <span className="inline-flex items-center gap-1.5 font-mono-num font-semibold text-rose-600 dark:text-rose-300">
+              <Circle className="h-2.5 w-2.5 animate-pulse fill-rose-500 text-rose-500 dark:fill-rose-400 dark:text-rose-400" />
               REC
             </span>
           )}
-          <div className="flex items-center gap-1.5 text-[#CBD5E1]">
-            <Clock className="h-3.5 w-3.5 text-[#00D9FF]" aria-hidden="true" />
+          <div className="flex items-center gap-1.5 text-slate-700 dark:text-[#CBD5E1]">
+            <Clock className="h-3.5 w-3.5 text-[#0284C7] dark:text-[#00D9FF]" aria-hidden="true" />
             <span className="font-mono-num font-semibold" data-testid="live-session-timer">
               {formatTimer(elapsedSeconds)}
             </span>
           </div>
-          <div className="flex items-center gap-1.5 text-[#CBD5E1]">
-            <Users className="h-3.5 w-3.5 text-[#7DD3FC]" aria-hidden="true" />
+          <div className="flex items-center gap-1.5 text-slate-700 dark:text-[#CBD5E1]">
+            <Users className="h-3.5 w-3.5 text-[#0284C7] dark:text-[#7DD3FC]" aria-hidden="true" />
             <span className="font-mono-num">
               {participants.length}/{config.maxParticipants} peers
             </span>
           </div>
           {roomLocked && (
-            <span className="inline-flex items-center gap-1 font-medium text-amber-300">
+            <span className="inline-flex items-center gap-1 font-medium text-amber-600 dark:text-amber-300">
               <Lock className="h-3.5 w-3.5" aria-hidden="true" />
               Locked
             </span>
           )}
+          <ThemeToggle variant="dropdown" compactLabel />
           <button
             type="button"
             onClick={() => setShareModalOpen(true)}
             aria-label="Share meeting link"
-            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#00D9FF]/40 bg-[#00D9FF]/10 px-3 text-xs font-semibold text-[#7DD3FC] transition-colors hover:border-[#00D9FF] hover:text-white cursor-pointer"
+            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-sky-200 dark:border-[#00D9FF]/40 bg-sky-50 dark:bg-[#00D9FF]/10 px-3 text-xs font-semibold text-[#0284C7] dark:text-[#7DD3FC] transition-colors hover:border-[#0284C7] dark:hover:border-[#00D9FF] dark:hover:text-white cursor-pointer"
           >
-            <Share2 className="h-3.5 w-3.5 text-[#00D9FF]" aria-hidden="true" />
+            <Share2 className="h-3.5 w-3.5 text-[#0284C7] dark:text-[#00D9FF]" aria-hidden="true" />
             <span>Invite</span>
           </button>
         </div>
@@ -1920,13 +1922,13 @@ export function LiveVideoRoom({
         {/* Video Stage */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6">
           {mediaNotice && (
-            <div className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2 text-xs text-[#94A3B8]">
+            <div className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.03] px-4 py-2 text-xs text-slate-600 dark:text-[#94A3B8] shadow-xs dark:shadow-none">
               <span>{mediaNotice}</span>
               <button
                 type="button"
                 onClick={() => setMediaNotice(null)}
                 aria-label="Dismiss media notice"
-                className="text-[#7DD3FC] hover:text-white cursor-pointer"
+                className="text-[#0284C7] hover:text-slate-950 dark:text-[#7DD3FC] dark:hover:text-white cursor-pointer"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -1936,14 +1938,14 @@ export function LiveVideoRoom({
           {hostNotice && (
             <div
               role="status"
-              className="mb-4 flex items-center justify-between rounded-xl border border-[#00D9FF]/35 bg-[#00D9FF]/10 px-4 py-2.5 text-xs text-[#E0F2FE]"
+              className="mb-4 flex items-center justify-between rounded-xl border border-sky-200 dark:border-[#00D9FF]/35 bg-sky-50 dark:bg-[#00D9FF]/10 px-4 py-2.5 text-xs text-sky-900 dark:text-[#E0F2FE]"
             >
               <span>{hostNotice}</span>
               <button
                 type="button"
                 onClick={() => setHostNotice(null)}
                 aria-label="Dismiss notice"
-                className="text-[#7DD3FC] hover:text-white cursor-pointer"
+                className="text-[#0284C7] hover:text-slate-950 dark:text-[#7DD3FC] dark:hover:text-white cursor-pointer"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -2147,9 +2149,9 @@ export function LiveVideoRoom({
           <aside
             ref={sidePanelRef}
             aria-label="Session chat and participants panel"
-            className="flex h-80 w-full shrink-0 flex-col border-t border-white/10 bg-[#050C1B] lg:h-auto lg:w-96 lg:border-t-0 lg:border-l"
+            className="flex h-80 w-full shrink-0 flex-col border-t border-slate-200 dark:border-white/10 bg-white dark:bg-[#050C1B] lg:h-auto lg:w-96 lg:border-t-0 lg:border-l"
           >
-            <div className="flex items-center gap-1 border-b border-white/10 p-2">
+            <div className="flex items-center gap-1 border-b border-slate-200 dark:border-white/10 p-2">
               <div className={`grid flex-1 gap-1 ${isRoomHost ? 'grid-cols-3' : 'grid-cols-2'}`}>
                 <button
                   type="button"
@@ -2159,8 +2161,8 @@ export function LiveVideoRoom({
                   }}
                   className={`min-h-[38px] rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                     sidePanel === 'chat'
-                      ? 'bg-[#00D9FF]/16 text-white'
-                      : 'text-[#94A3B8] hover:text-white'
+                      ? 'bg-sky-50 text-[#0284C7] dark:bg-[#00D9FF]/16 dark:text-white'
+                      : 'text-slate-600 hover:text-slate-950 dark:text-[#94A3B8] dark:hover:text-white'
                   }`}
                 >
                   Chat
@@ -2170,8 +2172,8 @@ export function LiveVideoRoom({
                   onClick={() => setSidePanel('participants')}
                   className={`min-h-[38px] rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                     sidePanel === 'participants'
-                      ? 'bg-[#00D9FF]/16 text-white'
-                      : 'text-[#94A3B8] hover:text-white'
+                      ? 'bg-sky-50 text-[#0284C7] dark:bg-[#00D9FF]/16 dark:text-white'
+                      : 'text-slate-600 hover:text-slate-950 dark:text-[#94A3B8] dark:hover:text-white'
                   }`}
                 >
                   Peers ({participants.length})
@@ -2182,8 +2184,8 @@ export function LiveVideoRoom({
                     onClick={() => setSidePanel('host')}
                     className={`min-h-[38px] rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                       sidePanel === 'host'
-                        ? 'bg-[#00D9FF]/16 text-white'
-                        : 'text-[#94A3B8] hover:text-white'
+                        ? 'bg-sky-50 text-[#0284C7] dark:bg-[#00D9FF]/16 dark:text-white'
+                        : 'text-slate-600 hover:text-slate-950 dark:text-[#94A3B8] dark:hover:text-white'
                     }`}
                   >
                     Host ({waitingRoom.length})
@@ -2194,7 +2196,7 @@ export function LiveVideoRoom({
                 type="button"
                 onClick={() => setSidePanelOpen(false)}
                 aria-label="Hide side panel"
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#94A3B8] hover:bg-white/10 hover:text-white cursor-pointer"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-950 dark:text-[#94A3B8] dark:hover:bg-white/10 dark:hover:text-white cursor-pointer"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -2206,22 +2208,22 @@ export function LiveVideoRoom({
                 {messages.map((msg) => (
                   <div
                     key={msg.id}
-                    className="rounded-xl border border-white/8 bg-[#030712]/70 p-3 text-xs"
+                    className="rounded-xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#030712]/70 p-3 text-xs"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-[#7DD3FC]">{msg.author}</span>
-                      <span className="font-mono-num text-[11px] text-[#64748B]">
+                      <span className="font-semibold text-[#0284C7] dark:text-[#7DD3FC]">{msg.author}</span>
+                      <span className="font-mono-num text-[11px] text-slate-400 dark:text-[#64748B]">
                         {msg.time}
                       </span>
                     </div>
-                    <p className="mt-1 leading-relaxed text-[#E2E8F0]">{msg.text}</p>
+                    <p className="mt-1 leading-relaxed text-slate-700 dark:text-[#E2E8F0]">{msg.text}</p>
                   </div>
                 ))}
                 <div ref={chatMessagesEndRef} />
               </div>
               <form
                 onSubmit={handleSendChat}
-                className="flex items-center gap-2 border-t border-white/10 p-3"
+                className="flex items-center gap-2 border-t border-slate-200 dark:border-white/10 p-3"
               >
                 <input
                   ref={chatInputRef}
@@ -2230,12 +2232,12 @@ export function LiveVideoRoom({
                   onChange={(e) => setChatInput(e.target.value)}
                   aria-label="Send a message in live session chat"
                   placeholder="Share a note or question…"
-                  className="min-h-[40px] flex-1 rounded-xl border border-white/15 bg-white/[0.04] px-3 text-xs text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none"
+                  className="min-h-[40px] flex-1 rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-3 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
                 />
                 <button
                   type="submit"
                   aria-label="Send live chat message"
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#00D9FF] text-[#030712] hover:bg-[#3CE3FF] cursor-pointer"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#0284C7] dark:bg-[#00D9FF] text-white dark:text-[#030712] hover:bg-[#0369A1] dark:hover:bg-[#3CE3FF] cursor-pointer"
                 >
                   <Send className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -2245,9 +2247,9 @@ export function LiveVideoRoom({
 
           {sidePanel === 'participants' && (
             <div className="flex-1 overflow-y-auto p-4 space-y-3">
-              <p className="text-xs text-[#94A3B8]">
+              <p className="text-xs text-slate-600 dark:text-[#94A3B8]">
                 Capacity:{' '}
-                <strong className="font-mono-num text-white">
+                <strong className="font-mono-num text-slate-950 dark:text-white">
                   {participants.length} / {config.maxParticipants}
                 </strong>{' '}
                 peers
@@ -2256,27 +2258,27 @@ export function LiveVideoRoom({
                 {participants.map((peer) => (
                   <li
                     key={peer.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-white/8 bg-[#030712]/70 p-2.5 text-xs"
+                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#030712]/70 p-2.5 text-xs"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <PeerAvatar src={peer.photoUrl} name={peer.name} size="sm" />
                       <div className="min-w-0">
-                        <p className="truncate font-semibold text-white">{peer.name}</p>
-                        <p className="text-[11px] text-[#64748B]">
+                        <p className="truncate font-semibold text-slate-950 dark:text-white">{peer.name}</p>
+                        <p className="text-[11px] text-slate-500 dark:text-[#64748B]">
                           {peer.isHost ? 'Session host' : 'Peer participant'}
                         </p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-1.5 text-[#94A3B8]">
+                    <div className="flex items-center gap-1.5 text-slate-500 dark:text-[#94A3B8]">
                       {peer.micOn ? (
-                        <Mic className="h-3.5 w-3.5 text-emerald-300" />
+                        <Mic className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-300" />
                       ) : (
-                        <MicOff className="h-3.5 w-3.5 text-rose-300" />
+                        <MicOff className="h-3.5 w-3.5 text-rose-600 dark:text-rose-300" />
                       )}
                       {peer.cameraOn ? (
-                        <Video className="h-3.5 w-3.5 text-[#7DD3FC]" />
+                        <Video className="h-3.5 w-3.5 text-[#0284C7] dark:text-[#7DD3FC]" />
                       ) : (
-                        <VideoOff className="h-3.5 w-3.5 text-[#64748B]" />
+                        <VideoOff className="h-3.5 w-3.5 text-slate-400 dark:text-[#64748B]" />
                       )}
                     </div>
                   </li>
@@ -2288,52 +2290,52 @@ export function LiveVideoRoom({
           {isRoomHost && sidePanel === 'host' && (
             <div className="flex-1 overflow-y-auto p-4 space-y-5">
               <div className="space-y-2.5">
-                <div className="flex items-center gap-2 text-xs font-semibold text-white">
-                  <Shield className="h-4 w-4 text-[#00D9FF]" aria-hidden="true" />
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-950 dark:text-white">
+                  <Shield className="h-4 w-4 text-[#0284C7] dark:text-[#00D9FF]" aria-hidden="true" />
                   <span>Host controls</span>
                 </div>
                 <div className="grid grid-cols-1 gap-2">
                   <button
                     type="button"
                     onClick={() => setWaitingRoomEnabled((v) => !v)}
-                    className="flex min-h-[40px] items-center justify-between rounded-xl border border-white/12 bg-white/[0.03] px-3 text-xs text-[#E2E8F0] hover:border-[#00D9FF]/50 cursor-pointer"
+                    className="flex min-h-[40px] items-center justify-between rounded-xl border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-white/[0.03] px-3 text-xs text-slate-700 dark:text-[#E2E8F0] hover:border-[#0284C7] dark:hover:border-[#00D9FF]/50 cursor-pointer"
                   >
                     <span>Waiting room</span>
-                    <span className="font-semibold text-[#00D9FF]">
+                    <span className="font-semibold text-[#0284C7] dark:text-[#00D9FF]">
                       {waitingRoomEnabled ? 'Enabled' : 'Off'}
                     </span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setRoomLocked((v) => !v)}
-                    className="flex min-h-[40px] items-center justify-between rounded-xl border border-white/12 bg-white/[0.03] px-3 text-xs text-[#E2E8F0] hover:border-[#00D9FF]/50 cursor-pointer"
+                    className="flex min-h-[40px] items-center justify-between rounded-xl border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-white/[0.03] px-3 text-xs text-slate-700 dark:text-[#E2E8F0] hover:border-[#0284C7] dark:hover:border-[#00D9FF]/50 cursor-pointer"
                   >
                     <span className="inline-flex items-center gap-1.5">
                       {roomLocked ? (
-                        <Lock className="h-3.5 w-3.5 text-amber-300" />
+                        <Lock className="h-3.5 w-3.5 text-amber-600 dark:text-amber-300" />
                       ) : (
-                        <Unlock className="h-3.5 w-3.5 text-[#7DD3FC]" />
+                        <Unlock className="h-3.5 w-3.5 text-[#0284C7] dark:text-[#7DD3FC]" />
                       )}
                       Lock room
                     </span>
-                    <span className="font-semibold text-white">
+                    <span className="font-semibold text-slate-950 dark:text-white">
                       {roomLocked ? 'Locked' : 'Open'}
                     </span>
                   </button>
                   <button
                     type="button"
                     onClick={() => void handleToggleRecording()}
-                    className="flex min-h-[40px] items-center justify-between rounded-xl border border-white/12 bg-white/[0.03] px-3 text-xs text-[#E2E8F0] hover:border-[#00D9FF]/50 cursor-pointer"
+                    className="flex min-h-[40px] items-center justify-between rounded-xl border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-white/[0.03] px-3 text-xs text-slate-700 dark:text-[#E2E8F0] hover:border-[#0284C7] dark:hover:border-[#00D9FF]/50 cursor-pointer"
                   >
                     <span>Session recording</span>
-                    <span className={`font-semibold ${isRecording ? 'text-rose-300' : 'text-[#7DD3FC]'}`}>
+                    <span className={`font-semibold ${isRecording ? 'text-rose-600 dark:text-rose-300' : 'text-[#0284C7] dark:text-[#7DD3FC]'}`}>
                       {isRecording ? 'Recording' : 'Off'}
                     </span>
                   </button>
                   <button
                     type="button"
                     onClick={handleMuteAllPeers}
-                    className="min-h-[40px] rounded-xl border border-white/12 bg-white/[0.03] px-3 text-left text-xs font-medium text-[#E2E8F0] hover:border-[#00D9FF]/50 cursor-pointer"
+                    className="min-h-[40px] rounded-xl border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-white/[0.03] px-3 text-left text-xs font-medium text-slate-700 dark:text-[#E2E8F0] hover:border-[#0284C7] dark:hover:border-[#00D9FF]/50 cursor-pointer"
                   >
                     Mute all peers
                   </button>
@@ -2341,7 +2343,7 @@ export function LiveVideoRoom({
                     <button
                       type="button"
                       onClick={() => setLeavePromptOpen(true)}
-                      className="min-h-[40px] rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 text-left text-xs font-semibold text-rose-200 hover:bg-rose-500/25 cursor-pointer"
+                      className="min-h-[40px] rounded-xl border border-rose-300 dark:border-rose-500/40 bg-rose-50 dark:bg-rose-500/15 px-3 text-left text-xs font-semibold text-rose-700 dark:text-rose-200 hover:bg-rose-100 dark:hover:bg-rose-500/25 cursor-pointer"
                     >
                       End session for everyone
                     </button>
@@ -2349,15 +2351,15 @@ export function LiveVideoRoom({
                 </div>
               </div>
 
-              <div className="border-t border-white/10 pt-4 space-y-2.5">
+              <div className="border-t border-slate-200 dark:border-white/10 pt-4 space-y-2.5">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-white">Waiting room</span>
-                  <span className="font-mono-num text-[#7DD3FC]">
+                  <span className="font-semibold text-slate-950 dark:text-white">Waiting room</span>
+                  <span className="font-mono-num text-[#0284C7] dark:text-[#7DD3FC]">
                     {waitingRoom.length} waiting
                   </span>
                 </div>
                 {waitingRoom.length === 0 ? (
-                  <p className="text-xs text-[#94A3B8]">
+                  <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
                     No peers currently waiting to enter.
                   </p>
                 ) : (
@@ -2365,13 +2367,13 @@ export function LiveVideoRoom({
                     {waitingRoom.map((peer) => (
                       <li
                         key={peer.id}
-                        className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#030712]/70 p-2.5 text-xs"
+                        className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#030712]/70 p-2.5 text-xs"
                       >
                         <div className="min-w-0">
-                          <p className="truncate font-semibold text-white">
+                          <p className="truncate font-semibold text-slate-950 dark:text-white">
                             {peer.name}
                           </p>
-                          <p className="text-[11px] text-[#64748B]">
+                          <p className="text-[11px] text-slate-500 dark:text-[#64748B]">
                             Requested {peer.requestedAt}
                           </p>
                         </div>
@@ -2379,7 +2381,7 @@ export function LiveVideoRoom({
                           <button
                             type="button"
                             onClick={() => handleAdmitPeer(peer)}
-                            className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-[#00D9FF] px-2.5 text-[11px] font-semibold text-[#030712] hover:bg-[#3CE3FF] cursor-pointer"
+                            className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-[#0284C7] dark:bg-[#00D9FF] px-2.5 text-[11px] font-semibold text-white dark:text-[#030712] hover:bg-[#0369A1] dark:hover:bg-[#3CE3FF] cursor-pointer"
                           >
                             <UserCheck className="h-3 w-3" aria-hidden="true" />
                             Admit
@@ -2388,7 +2390,7 @@ export function LiveVideoRoom({
                             type="button"
                             onClick={() => handleDeclinePeer(peer.id)}
                             aria-label={`Decline ${peer.name}`}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 text-[#94A3B8] hover:text-white cursor-pointer"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-300 dark:border-white/15 text-slate-500 hover:text-slate-950 dark:text-[#94A3B8] dark:hover:text-white cursor-pointer"
                           >
                             <X className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
@@ -2405,15 +2407,15 @@ export function LiveVideoRoom({
       </div>
 
       {/* Bottom Media Controls Bar */}
-      <footer className="flex flex-wrap items-center justify-center gap-2.5 border-t border-white/10 bg-[#050C1B] px-4 py-3 sm:gap-3">
+      <footer className="flex flex-wrap items-center justify-center gap-2.5 border-t border-slate-200 dark:border-white/10 bg-white dark:bg-[#050C1B] px-4 py-3 sm:gap-3">
         <button
           type="button"
           onClick={handleToggleMic}
           aria-pressed={!micOn}
           className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-4 text-xs font-semibold transition-colors cursor-pointer ${
             micOn
-              ? 'border-white/15 bg-white/[0.06] text-white hover:border-[#00D9FF]/50'
-              : 'border-rose-500/50 bg-rose-500/20 text-rose-200'
+              ? 'border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.06] text-slate-900 dark:text-white hover:border-[#0284C7] dark:hover:border-[#00D9FF]/50'
+              : 'border-rose-300 dark:border-rose-500/50 bg-rose-50 dark:bg-rose-500/20 text-rose-700 dark:text-rose-200'
           }`}
         >
           {micOn ? <Mic className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}
@@ -2427,8 +2429,8 @@ export function LiveVideoRoom({
           aria-pressed={!cameraOn}
           className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-4 text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer ${
             cameraOn
-              ? 'border-white/15 bg-white/[0.06] text-white hover:border-[#00D9FF]/50'
-              : 'border-rose-500/50 bg-rose-500/20 text-rose-200'
+              ? 'border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.06] text-slate-900 dark:text-white hover:border-[#0284C7] dark:hover:border-[#00D9FF]/50'
+              : 'border-rose-300 dark:border-rose-500/50 bg-rose-50 dark:bg-rose-500/20 text-rose-700 dark:text-rose-200'
           }`}
         >
           {cameraOn ? <Video className="h-4 w-4" /> : <VideoOff className="h-4 w-4" />}
@@ -2441,11 +2443,11 @@ export function LiveVideoRoom({
           aria-pressed={screenSharing}
           className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-4 text-xs font-semibold transition-colors cursor-pointer ${
             screenSharing
-              ? 'border-[#00D9FF] bg-[#00D9FF]/20 text-white'
-              : 'border-white/15 bg-white/[0.06] text-white hover:border-[#00D9FF]/50'
+              ? 'border-[#0284C7] bg-sky-50 text-[#0369A1] dark:border-[#00D9FF] dark:bg-[#00D9FF]/20 dark:text-white'
+              : 'border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.06] text-slate-900 dark:text-white hover:border-[#0284C7] dark:hover:border-[#00D9FF]/50'
           }`}
         >
-          <MonitorUp className="h-4 w-4 text-[#00D9FF]" aria-hidden="true" />
+          <MonitorUp className="h-4 w-4 text-[#0284C7] dark:text-[#00D9FF]" aria-hidden="true" />
           <span>{screenSharing ? 'Sharing screen' : 'Share screen'}</span>
         </button>
 
@@ -2465,7 +2467,7 @@ export function LiveVideoRoom({
                   setReactionPickerOpen(false);
                 }
               }}
-              className="absolute bottom-full left-1/2 z-30 mb-3 flex -translate-x-1/2 items-center gap-1 rounded-2xl border border-white/15 bg-[#071022]/95 p-1.5 shadow-[0_16px_40px_rgba(0,0,0,0.65)] backdrop-blur-md"
+              className="absolute bottom-full left-1/2 z-30 mb-3 flex -translate-x-1/2 items-center gap-1 rounded-2xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#071022]/95 p-1.5 shadow-xl dark:shadow-[0_16px_40px_rgba(0,0,0,0.65)] backdrop-blur-md"
             >
               {REACTION_OPTIONS.map((item, idx) => (
                 <button
@@ -2479,7 +2481,7 @@ export function LiveVideoRoom({
                   title={item.label}
                   onClick={() => handleSendReaction(item.emoji)}
                   onKeyDown={(e) => handlePickerKeyDown(e, idx)}
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-xl transition-transform hover:scale-115 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D9FF] cursor-pointer"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-xl transition-transform hover:scale-115 hover:bg-slate-100 dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7] dark:focus-visible:ring-[#00D9FF] cursor-pointer"
                 >
                   {item.emoji}
                 </button>
@@ -2497,11 +2499,11 @@ export function LiveVideoRoom({
             aria-controls="live-reaction-picker"
             className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-4 text-xs font-semibold transition-colors cursor-pointer ${
               reactionPickerOpen
-                ? 'border-[#00D9FF] bg-[#00D9FF]/20 text-white'
-                : 'border-white/15 bg-white/[0.06] text-white hover:border-[#00D9FF]/50'
+                ? 'border-[#0284C7] bg-sky-50 text-[#0369A1] dark:border-[#00D9FF] dark:bg-[#00D9FF]/20 dark:text-white'
+                : 'border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.06] text-slate-900 dark:text-white hover:border-[#0284C7] dark:hover:border-[#00D9FF]/50'
             }`}
           >
-            <Smile className="h-4 w-4 text-[#00D9FF]" aria-hidden="true" />
+            <Smile className="h-4 w-4 text-[#0284C7] dark:text-[#00D9FF]" aria-hidden="true" />
             <span>Reactions</span>
           </button>
         </div>
@@ -2513,11 +2515,11 @@ export function LiveVideoRoom({
           aria-expanded={shareModalOpen}
           className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-4 text-xs font-semibold transition-colors cursor-pointer ${
             shareModalOpen
-              ? 'border-[#00D9FF] bg-[#00D9FF]/20 text-white'
-              : 'border-white/15 bg-white/[0.06] text-white hover:border-[#00D9FF]/50'
+              ? 'border-[#0284C7] bg-sky-50 text-[#0369A1] dark:border-[#00D9FF] dark:bg-[#00D9FF]/20 dark:text-white'
+              : 'border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.06] text-slate-900 dark:text-white hover:border-[#0284C7] dark:hover:border-[#00D9FF]/50'
           }`}
         >
-          <Share2 className="h-4 w-4 text-[#00D9FF]" aria-hidden="true" />
+          <Share2 className="h-4 w-4 text-[#0284C7] dark:text-[#00D9FF]" aria-hidden="true" />
           <span>Share meeting</span>
         </button>
 
@@ -2539,14 +2541,14 @@ export function LiveVideoRoom({
           aria-pressed={sidePanelOpen && sidePanel === 'chat'}
           className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-4 text-xs font-semibold transition-colors cursor-pointer ${
             sidePanelOpen && sidePanel === 'chat'
-              ? 'border-[#00D9FF] bg-[#00D9FF]/20 text-white'
-              : 'border-white/15 bg-white/[0.06] text-white hover:border-[#00D9FF]/50'
+              ? 'border-[#0284C7] bg-sky-50 text-[#0369A1] dark:border-[#00D9FF] dark:bg-[#00D9FF]/20 dark:text-white'
+              : 'border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.06] text-slate-900 dark:text-white hover:border-[#0284C7] dark:hover:border-[#00D9FF]/50'
           }`}
         >
-          <MessageSquare className="h-4 w-4 text-[#7DD3FC]" aria-hidden="true" />
+          <MessageSquare className="h-4 w-4 text-[#0284C7] dark:text-[#7DD3FC]" aria-hidden="true" />
           <span>Chat</span>
           {unreadChatCount > 0 && (
-            <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#00D9FF] px-1.5 font-mono-num text-[10px] font-bold text-[#030712]">
+            <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#0284C7] dark:bg-[#00D9FF] px-1.5 font-mono-num text-[10px] font-bold text-white dark:text-[#030712]">
               {unreadChatCount}
             </span>
           )}
@@ -2555,7 +2557,7 @@ export function LiveVideoRoom({
         <button
           type="button"
           onClick={() => setLeavePromptOpen(true)}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-rose-500 px-5 text-xs font-semibold text-white hover:bg-rose-400 cursor-pointer"
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-rose-600 dark:bg-rose-500 px-5 text-xs font-semibold text-white hover:bg-rose-500 dark:hover:bg-rose-400 cursor-pointer"
         >
           <PhoneOff className="h-4 w-4" aria-hidden="true" />
           <span>{isRoomHost ? 'End session' : 'Leave session'}</span>
@@ -2571,19 +2573,19 @@ export function LiveVideoRoom({
           aria-labelledby="share-meeting-title"
         >
           <div
-            className="fixed inset-0 bg-[#02050D]/80 backdrop-blur-sm"
+            className="fixed inset-0 bg-slate-900/50 dark:bg-[#02050D]/80 backdrop-blur-sm"
             onClick={() => setShareModalOpen(false)}
             aria-hidden="true"
           />
-          <div className="relative z-10 w-full max-w-md rounded-2xl border border-white/15 bg-[#071022] p-6 shadow-2xl space-y-4">
+          <div className="relative z-10 w-full max-w-md rounded-2xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#071022] p-6 shadow-2xl space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="font-mono-num text-[11px] uppercase tracking-[0.18em] text-[#00D9FF]">
+                <p className="font-mono-num text-[11px] uppercase tracking-[0.18em] text-[#0284C7] dark:text-[#00D9FF]">
                   {config.kind}
                 </p>
                 <h2
                   id="share-meeting-title"
-                  className="mt-1 font-display text-lg font-bold text-white"
+                  className="mt-1 font-display text-lg font-bold text-slate-950 dark:text-white"
                 >
                   Invite friends to join
                 </h2>
@@ -2592,28 +2594,28 @@ export function LiveVideoRoom({
                 type="button"
                 onClick={() => setShareModalOpen(false)}
                 aria-label="Close share dialog"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#94A3B8] hover:bg-white/10 hover:text-white cursor-pointer"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-950 dark:text-[#94A3B8] dark:hover:bg-white/10 dark:hover:text-white cursor-pointer"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
 
-            <p className="text-xs leading-relaxed text-[#94A3B8]">
+            <p className="text-xs leading-relaxed text-slate-600 dark:text-[#94A3B8]">
               Share this link so your friends can view the session invite and join{' '}
-              <strong className="text-white">{config.title}</strong>.
+              <strong className="text-slate-950 dark:text-white">{config.title}</strong>.
             </p>
 
             <div>
               <label
                 htmlFor="meeting-invite-url"
-                className="block text-[11px] font-medium text-[#7DD3FC]"
+                className="block text-[11px] font-medium text-[#0284C7] dark:text-[#7DD3FC]"
               >
                 Meeting invite link
               </label>
               <div className="mt-1.5 flex items-center gap-2">
                 <div className="relative flex-1">
                   <Link2
-                    className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B]"
+                    className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400 dark:text-[#64748B]"
                     aria-hidden="true"
                   />
                   <input
@@ -2622,13 +2624,13 @@ export function LiveVideoRoom({
                     readOnly
                     value={shareInviteUrl}
                     onFocus={(e) => e.currentTarget.select()}
-                    className="min-h-[40px] w-full rounded-xl border border-white/15 bg-[#030712] pl-9 pr-3 font-mono-num text-xs text-[#E2E8F0] focus:border-[#00D9FF] focus:outline-none"
+                    className="min-h-[40px] w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-[#030712] pl-9 pr-3 font-mono-num text-xs text-slate-900 dark:text-[#E2E8F0] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
                   />
                 </div>
                 <button
                   type="button"
                   onClick={() => handleCopyShare('link')}
-                  className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-[#00D9FF] px-3.5 text-xs font-semibold text-[#030712] hover:bg-[#3CE3FF] cursor-pointer"
+                  className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-[#0284C7] dark:bg-[#00D9FF] px-3.5 text-xs font-semibold text-white dark:text-[#030712] hover:bg-[#0369A1] dark:hover:bg-[#3CE3FF] cursor-pointer"
                 >
                   {shareCopiedKind === 'link' ? (
                     <>
@@ -2649,16 +2651,16 @@ export function LiveVideoRoom({
               <button
                 type="button"
                 onClick={() => handleCopyShare('invite')}
-                className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-3 text-xs font-semibold text-[#E2E8F0] hover:border-[#00D9FF]/50 hover:text-white cursor-pointer"
+                className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-3 text-xs font-semibold text-slate-700 dark:text-[#E2E8F0] hover:border-[#0284C7] dark:hover:border-[#00D9FF]/50 hover:text-slate-950 dark:hover:text-white cursor-pointer"
               >
                 {shareCopiedKind === 'invite' ? (
                   <>
-                    <Check className="h-3.5 w-3.5 text-emerald-300" aria-hidden="true" />
+                    <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-300" aria-hidden="true" />
                     <span>Invite copied</span>
                   </>
                 ) : (
                   <>
-                    <Copy className="h-3.5 w-3.5 text-[#7DD3FC]" aria-hidden="true" />
+                    <Copy className="h-3.5 w-3.5 text-[#0284C7] dark:text-[#7DD3FC]" aria-hidden="true" />
                     <span>Copy invite text</span>
                   </>
                 )}
@@ -2668,7 +2670,7 @@ export function LiveVideoRoom({
                 <button
                   type="button"
                   onClick={handleNativeShare}
-                  className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-[#00D9FF]/40 bg-[#00D9FF]/12 px-4 text-xs font-semibold text-[#7DD3FC] hover:border-[#00D9FF] hover:text-white cursor-pointer"
+                  className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-sky-200 dark:border-[#00D9FF]/40 bg-sky-50 dark:bg-[#00D9FF]/12 px-4 text-xs font-semibold text-[#0284C7] dark:text-[#7DD3FC] hover:border-[#0284C7] dark:hover:border-[#00D9FF] dark:hover:text-white cursor-pointer"
                 >
                   <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Share…</span>
@@ -2688,35 +2690,35 @@ export function LiveVideoRoom({
           aria-labelledby="leave-session-title"
         >
           <div
-            className="fixed inset-0 bg-[#02050D]/80"
+            className="fixed inset-0 bg-slate-900/50 dark:bg-[#02050D]/80 backdrop-blur-xs"
             onClick={() => setLeavePromptOpen(false)}
             aria-hidden="true"
           />
-          <div className="relative z-10 w-full max-w-md rounded-2xl border border-white/15 bg-[#071022] p-6 shadow-2xl space-y-4">
+          <div className="relative z-10 w-full max-w-md rounded-2xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#071022] p-6 shadow-2xl space-y-4">
             <h2
               id="leave-session-title"
-              className="font-display text-xl font-bold text-white"
+              className="font-display text-xl font-bold text-slate-950 dark:text-white"
             >
               Wrap up your session
             </h2>
-            <p className="text-xs text-[#94A3B8]">
+            <p className="text-xs text-slate-600 dark:text-[#94A3B8]">
               Log this session in your learning progress and optionally leave peer feedback for{' '}
-              <strong className="text-white">{config.hostName}</strong>.
+              <strong className="text-slate-950 dark:text-white">{config.hostName}</strong>.
             </p>
 
-            <label className="flex items-center gap-2.5 text-xs font-medium text-[#E2E8F0] cursor-pointer">
+            <label className="flex items-center gap-2.5 text-xs font-medium text-slate-700 dark:text-[#E2E8F0] cursor-pointer">
               <input
                 type="checkbox"
                 checked={markCompleted}
                 onChange={(e) => setMarkCompleted(e.target.checked)}
-                className="h-4 w-4 rounded accent-[#00D9FF]"
+                className="h-4 w-4 rounded accent-[#0284C7] dark:accent-[#00D9FF]"
               />
               <span>Mark session as completed & increment learning streak</span>
             </label>
 
             {!config.isCurrentUserHost && (
               <div>
-                <span className="block text-xs font-medium text-[#CBD5E1]">
+                <span className="block text-xs font-medium text-slate-700 dark:text-[#CBD5E1]">
                   Rate this session
                 </span>
                 <div className="mt-2 flex items-center gap-1.5">
@@ -2728,8 +2730,8 @@ export function LiveVideoRoom({
                       aria-label={`Rate ${starVal} out of 5`}
                       className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border cursor-pointer ${
                         starVal <= rating
-                          ? 'border-[#00D9FF] bg-[#00D9FF]/18 text-[#00D9FF]'
-                          : 'border-white/10 text-[#64748B]'
+                          ? 'border-[#0284C7] bg-sky-50 text-[#0284C7] dark:border-[#00D9FF] dark:bg-[#00D9FF]/18 dark:text-[#00D9FF]'
+                          : 'border-slate-200 text-slate-400 dark:border-white/10 dark:text-[#64748B]'
                       }`}
                     >
                       <Star className="h-4 w-4 fill-current" aria-hidden="true" />
@@ -2741,7 +2743,7 @@ export function LiveVideoRoom({
                   value={reviewComment}
                   onChange={(e) => setReviewComment(e.target.value)}
                   placeholder="Write a short peer review (optional)…"
-                  className="mt-2.5 block w-full rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none"
+                  className="mt-2.5 block w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-3 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
                 />
               </div>
             )}
@@ -2749,7 +2751,7 @@ export function LiveVideoRoom({
             <div>
               <label
                 htmlFor="session-personal-notes"
-                className="block text-xs font-medium text-[#CBD5E1]"
+                className="block text-xs font-medium text-slate-700 dark:text-[#CBD5E1]"
               >
                 Personal learning notes (saved to Progress)
               </label>
@@ -2759,7 +2761,7 @@ export function LiveVideoRoom({
                 value={personalNotes}
                 onChange={(e) => setPersonalNotes(e.target.value)}
                 placeholder="Key takeaways or next practice step…"
-                className="mt-1.5 block w-full rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none"
+                className="mt-1.5 block w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-3 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
               />
             </div>
 
@@ -2768,7 +2770,7 @@ export function LiveVideoRoom({
                 type="button"
                 disabled={endingSession}
                 onClick={() => setLeavePromptOpen(false)}
-                className="min-h-[40px] rounded-xl border border-white/15 px-4 text-xs font-semibold text-[#CBD5E1] hover:text-white disabled:opacity-50 cursor-pointer"
+                className="min-h-[40px] rounded-xl border border-slate-300 dark:border-white/15 px-4 text-xs font-semibold text-slate-700 dark:text-[#CBD5E1] hover:text-slate-950 dark:hover:text-white disabled:opacity-50 cursor-pointer"
               >
                 Stay in room
               </button>
@@ -2777,7 +2779,7 @@ export function LiveVideoRoom({
                   type="button"
                   disabled={endingSession}
                   onClick={() => void handleHostLeaveOrEnd(false)}
-                  className="min-h-[40px] rounded-xl border border-white/20 bg-white/[0.05] px-4 text-xs font-semibold text-white hover:border-[#00D9FF]/60 disabled:opacity-50 cursor-pointer"
+                  className="min-h-[40px] rounded-xl border border-slate-300 dark:border-white/20 bg-slate-100 dark:bg-white/[0.05] px-4 text-xs font-semibold text-slate-900 dark:text-white hover:border-[#0284C7] dark:hover:border-[#00D9FF]/60 disabled:opacity-50 cursor-pointer"
                 >
                   {endingSession ? 'Saving recording…' : 'Leave only'}
                 </button>
@@ -2800,8 +2802,8 @@ export function LiveVideoRoom({
                 }}
                 className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-5 text-xs font-semibold disabled:opacity-60 cursor-pointer ${
                   isRoomHost
-                    ? 'bg-rose-500 text-white hover:bg-rose-400'
-                    : 'bg-[#00D9FF] text-[#030712] hover:bg-[#3CE3FF]'
+                    ? 'bg-rose-600 dark:bg-rose-500 text-white hover:bg-rose-500 dark:hover:bg-rose-400'
+                    : 'bg-[#0284C7] dark:bg-[#00D9FF] text-white dark:text-[#030712] hover:bg-[#0369A1] dark:hover:bg-[#3CE3FF]'
                 }`}
               >
                 <Check className="h-3.5 w-3.5" aria-hidden="true" />
@@ -2826,19 +2828,19 @@ export function LiveVideoRoom({
           aria-modal="true"
           aria-labelledby="session-ended-title"
         >
-          <div className="fixed inset-0 bg-[#02050D]/85 backdrop-blur-sm" aria-hidden="true" />
-          <div className="relative z-10 w-full max-w-sm rounded-2xl border border-white/15 bg-[#071022] p-6 shadow-2xl space-y-4">
-            <h2 id="session-ended-title" className="font-display text-lg font-bold text-white">
+          <div className="fixed inset-0 bg-slate-900/55 dark:bg-[#02050D]/85 backdrop-blur-sm" aria-hidden="true" />
+          <div className="relative z-10 w-full max-w-sm rounded-2xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#071022] p-6 shadow-2xl space-y-4">
+            <h2 id="session-ended-title" className="font-display text-lg font-bold text-slate-950 dark:text-white">
               Session ended
             </h2>
-            <p className="text-xs leading-relaxed text-[#CBD5E1]">
-              <strong className="text-white">{endedByHostName}</strong> ended this live session.
+            <p className="text-xs leading-relaxed text-slate-600 dark:text-[#CBD5E1]">
+              <strong className="text-slate-950 dark:text-white">{endedByHostName}</strong> ended this live session.
             </p>
             <div className="flex justify-end pt-1">
               <button
                 type="button"
                 onClick={() => onLeave({ markCompleted: false })}
-                className="min-h-[40px] rounded-xl bg-[#00D9FF] px-5 text-xs font-semibold text-[#030712] hover:bg-[#3CE3FF] cursor-pointer"
+                className="min-h-[40px] rounded-xl bg-[#0284C7] dark:bg-[#00D9FF] px-5 text-xs font-semibold text-white dark:text-[#030712] hover:bg-[#0369A1] dark:hover:bg-[#3CE3FF] cursor-pointer"
               >
                 Return to workspace
               </button>

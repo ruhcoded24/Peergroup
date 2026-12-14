@@ -277,7 +277,7 @@ export function AuthModal({
       aria-labelledby="auth-modal-title"
     >
       <div
-        className="fixed inset-0 bg-[#02050D]/82 backdrop-blur-sm"
+        className="fixed inset-0 bg-slate-900/50 dark:bg-[#02050D]/82 backdrop-blur-sm"
         onClick={() => {
           if (!submitting && !googleLoading) onClose();
         }}
@@ -285,20 +285,20 @@ export function AuthModal({
         data-testid="auth-modal-backdrop"
       />
 
-      <div className="relative z-10 w-full max-w-md max-h-[92vh] overflow-y-auto rounded-2xl border border-white/15 bg-[#071022]/94 p-6 sm:p-8 backdrop-blur-md shadow-[0_32px_90px_rgba(0,0,0,0.78),0_0_48px_rgba(0,217,255,0.12)]">
+      <div className="relative z-10 w-full max-w-md max-h-[92vh] overflow-y-auto rounded-2xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#071022]/94 p-6 sm:p-8 backdrop-blur-md shadow-[0_24px_70px_rgba(15,23,42,0.18)] dark:shadow-[0_32px_90px_rgba(0,0,0,0.78),0_0_48px_rgba(0,217,255,0.12)]">
         <button
           type="button"
           onClick={onClose}
           disabled={submitting || googleLoading}
           aria-label="Close authentication modal"
-          className="absolute top-4 right-4 inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#94A3B8] transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D9FF] cursor-pointer disabled:opacity-40"
+          className="absolute top-4 right-4 inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 dark:text-[#94A3B8] transition-colors hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-white/10 dark:hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7] dark:focus-visible:ring-[#00D9FF] cursor-pointer disabled:opacity-40"
         >
           <X className="h-5 w-5" aria-hidden="true" />
         </button>
 
         {/* Mode Switcher */}
         {forgotStep === 'closed' && (
-          <div className="mb-5 inline-flex rounded-xl border border-white/10 bg-[#030712]/80 p-1">
+          <div className="mb-5 inline-flex rounded-xl border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-[#030712]/80 p-1">
             <button
               type="button"
               onClick={() => {
@@ -309,8 +309,8 @@ export function AuthModal({
               aria-pressed={mode === 'login'}
               className={`rounded-lg px-4 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                 mode === 'login'
-                  ? 'bg-[#00D9FF] text-[#030712]'
-                  : 'text-[#94A3B8] hover:text-white'
+                  ? 'bg-[#0284C7] text-white dark:bg-[#00D9FF] dark:text-[#030712]'
+                  : 'text-slate-600 hover:text-slate-950 dark:text-[#94A3B8] dark:hover:text-white'
               }`}
             >
               Log in
@@ -325,8 +325,8 @@ export function AuthModal({
               aria-pressed={mode === 'signup'}
               className={`rounded-lg px-4 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                 mode === 'signup'
-                  ? 'bg-[#00D9FF] text-[#030712]'
-                  : 'text-[#94A3B8] hover:text-white'
+                  ? 'bg-[#0284C7] text-white dark:bg-[#00D9FF] dark:text-[#030712]'
+                  : 'text-slate-600 hover:text-slate-950 dark:text-[#94A3B8] dark:hover:text-white'
               }`}
             >
               Create account
@@ -336,7 +336,7 @@ export function AuthModal({
 
         <h2
           id="auth-modal-title"
-          className="font-display text-2xl font-bold tracking-tight text-white pr-8"
+          className="font-display text-2xl font-bold tracking-tight text-slate-950 dark:text-white pr-8"
         >
           {forgotStep !== 'closed'
             ? 'Reset your password'
@@ -345,7 +345,7 @@ export function AuthModal({
             : 'Create your Peer account'}
         </h2>
 
-        <p className="mt-2 text-sm leading-relaxed text-[#94A3B8]">
+        <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-[#94A3B8]">
           {forgotStep === 'request'
             ? 'Enter your email address to generate a time-limited password reset code.'
             : forgotStep === 'reset'
@@ -359,7 +359,7 @@ export function AuthModal({
         {formError && (
           <div
             role="alert"
-            className="mt-4 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs font-medium text-rose-200"
+            className="mt-4 rounded-xl border border-rose-300 dark:border-rose-500/40 bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-xs font-medium text-rose-800 dark:text-rose-200"
           >
             {formError}
           </div>
@@ -368,9 +368,9 @@ export function AuthModal({
         {successBanner && (
           <div
             role="status"
-            className="mt-4 flex items-center gap-2.5 rounded-xl border border-[#00D9FF]/40 bg-[#00D9FF]/12 px-4 py-3 text-xs font-medium text-[#E0F2FE]"
+            className="mt-4 flex items-center gap-2.5 rounded-xl border border-sky-200 dark:border-[#00D9FF]/40 bg-sky-50 dark:bg-[#00D9FF]/12 px-4 py-3 text-xs font-medium text-sky-900 dark:text-[#E0F2FE]"
           >
-            <CheckCircle2 className="h-4 w-4 text-[#00D9FF] shrink-0" aria-hidden="true" />
+            <CheckCircle2 className="h-4 w-4 text-[#0284C7] dark:text-[#00D9FF] shrink-0" aria-hidden="true" />
             <span>{successBanner}</span>
           </div>
         )}
@@ -382,10 +382,10 @@ export function AuthModal({
               type="button"
               onClick={handleGoogleSignIn}
               disabled={googleLoading || submitting}
-              className="flex min-h-[44px] w-full items-center justify-center gap-2.5 rounded-xl border border-white/15 bg-white/[0.05] px-4 text-xs font-semibold text-white transition-colors hover:border-[#00D9FF]/50 hover:bg-white/[0.09] cursor-pointer disabled:opacity-60"
+              className="flex min-h-[44px] w-full items-center justify-center gap-2.5 rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.05] px-4 text-xs font-semibold text-slate-900 dark:text-white transition-colors hover:border-[#0284C7] hover:bg-slate-100 dark:hover:border-[#00D9FF]/50 dark:hover:bg-white/[0.09] cursor-pointer disabled:opacity-60"
             >
               {googleLoading ? (
-                <Loader2 className="h-4 w-4 animate-spin text-[#00D9FF]" />
+                <Loader2 className="h-4 w-4 animate-spin text-[#0284C7] dark:text-[#00D9FF]" />
               ) : (
                 <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
                   <path
@@ -397,10 +397,10 @@ export function AuthModal({
               <span>Continue with Google</span>
             </button>
 
-            <div className="my-4 flex items-center gap-3 text-[11px] text-[#64748B]">
-              <span className="h-px flex-1 bg-white/10" />
+            <div className="my-4 flex items-center gap-3 text-[11px] text-slate-500 dark:text-[#64748B]">
+              <span className="h-px flex-1 bg-slate-200 dark:bg-white/10" />
               <span>or use email & password</span>
-              <span className="h-px flex-1 bg-white/10" />
+              <span className="h-px flex-1 bg-slate-200 dark:bg-white/10" />
             </div>
           </div>
         )}
@@ -410,7 +410,7 @@ export function AuthModal({
           <div>
             <label
               htmlFor="auth-email"
-              className="block text-xs font-medium text-[#CBD5E1]"
+              className="block text-xs font-medium text-slate-700 dark:text-[#CBD5E1]"
             >
               Email address
             </label>
@@ -428,10 +428,10 @@ export function AuthModal({
               }}
               placeholder="you@example.com"
               aria-invalid={Boolean(fieldErrors.email)}
-              className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2.5 text-sm text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none focus:ring-2 focus:ring-[#00D9FF]/30"
+              className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-4 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none focus:ring-2 focus:ring-[#0284C7]/25 dark:focus:ring-[#00D9FF]/30"
             />
             {fieldErrors.email && (
-              <p role="alert" className="mt-1.5 text-xs font-medium text-[#FDA4AF]">
+              <p role="alert" className="mt-1.5 text-xs font-medium text-rose-600 dark:text-[#FDA4AF]">
                 {fieldErrors.email}
               </p>
             )}
@@ -440,15 +440,15 @@ export function AuthModal({
           {forgotStep === 'reset' && (
             <>
               {import.meta.env.DEV && resetHintCode && (
-                <div className="rounded-xl border border-[#00D9FF]/30 bg-[#00D9FF]/10 px-3.5 py-2.5 text-xs text-[#E0F2FE]">
+                <div className="rounded-xl border border-sky-200 dark:border-[#00D9FF]/30 bg-sky-50 dark:bg-[#00D9FF]/10 px-3.5 py-2.5 text-xs text-sky-900 dark:text-[#E0F2FE]">
                   Dev preview reset code:{' '}
-                  <strong className="font-mono-num text-white">{resetHintCode}</strong>
+                  <strong className="font-mono-num text-slate-950 dark:text-white">{resetHintCode}</strong>
                 </div>
               )}
               <div>
                 <label
                   htmlFor="auth-reset-code"
-                  className="block text-xs font-medium text-[#CBD5E1]"
+                  className="block text-xs font-medium text-slate-700 dark:text-[#CBD5E1]"
                 >
                   Reset code
                 </label>
@@ -458,13 +458,13 @@ export function AuthModal({
                   value={resetCode}
                   onChange={(e) => setResetCode(e.target.value)}
                   placeholder="Enter 8-character reset code"
-                  className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-white/15 bg-white/[0.04] px-4 font-mono-num text-sm text-white focus:border-[#00D9FF] focus:outline-none"
+                  className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-4 font-mono-num text-sm text-slate-900 dark:text-white focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
                 />
               </div>
               <div>
                 <label
                   htmlFor="auth-new-password"
-                  className="block text-xs font-medium text-[#CBD5E1]"
+                  className="block text-xs font-medium text-slate-700 dark:text-[#CBD5E1]"
                 >
                   New password
                 </label>
@@ -474,7 +474,7 @@ export function AuthModal({
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="At least 8 characters"
-                  className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-white/15 bg-white/[0.04] px-4 text-sm text-white focus:border-[#00D9FF] focus:outline-none"
+                  className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-4 text-sm text-slate-900 dark:text-white focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
                 />
               </div>
             </>
@@ -487,7 +487,7 @@ export function AuthModal({
                 <div className="flex items-center justify-between">
                   <label
                     htmlFor="auth-password"
-                    className="block text-xs font-medium text-[#CBD5E1]"
+                    className="block text-xs font-medium text-slate-700 dark:text-[#CBD5E1]"
                   >
                     Password
                   </label>
@@ -500,7 +500,7 @@ export function AuthModal({
                         setFormError(null);
                         setSuccessBanner(null);
                       }}
-                      className="text-xs font-medium text-[#7DD3FC] hover:text-[#00D9FF] cursor-pointer"
+                      className="text-xs font-medium text-[#0284C7] hover:text-[#0369A1] dark:text-[#7DD3FC] dark:hover:text-[#00D9FF] cursor-pointer"
                     >
                       Forgot password?
                     </button>
@@ -522,13 +522,13 @@ export function AuthModal({
                     }}
                     placeholder="At least 8 characters"
                     aria-invalid={Boolean(fieldErrors.password)}
-                    className="block min-h-[44px] w-full rounded-xl border border-white/15 bg-white/[0.04] px-4 pr-11 py-2.5 text-sm text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none focus:ring-2 focus:ring-[#00D9FF]/30"
+                    className="block min-h-[44px] w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-4 pr-11 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none focus:ring-2 focus:ring-[#0284C7]/25 dark:focus:ring-[#00D9FF]/30"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    className="absolute inset-y-0 right-2 inline-flex w-9 items-center justify-center text-[#94A3B8] hover:text-white cursor-pointer"
+                    className="absolute inset-y-0 right-2 inline-flex w-9 items-center justify-center text-slate-500 hover:text-slate-900 dark:text-[#94A3B8] dark:hover:text-white cursor-pointer"
                   >
                     {showPassword ? (
                       <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -538,7 +538,7 @@ export function AuthModal({
                   </button>
                 </div>
                 {fieldErrors.password && (
-                  <p role="alert" className="mt-1.5 text-xs font-medium text-[#FDA4AF]">
+                  <p role="alert" className="mt-1.5 text-xs font-medium text-rose-600 dark:text-[#FDA4AF]">
                     {fieldErrors.password}
                   </p>
                 )}
@@ -549,7 +549,7 @@ export function AuthModal({
                 <div>
                   <label
                     htmlFor="auth-confirm-password"
-                    className="block text-xs font-medium text-[#CBD5E1]"
+                    className="block text-xs font-medium text-slate-700 dark:text-[#CBD5E1]"
                   >
                     Confirm password
                   </label>
@@ -569,10 +569,10 @@ export function AuthModal({
                     }}
                     placeholder="Re-enter your password"
                     aria-invalid={Boolean(fieldErrors.confirmPassword)}
-                    className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2.5 text-sm text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none focus:ring-2 focus:ring-[#00D9FF]/30"
+                    className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-4 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none focus:ring-2 focus:ring-[#0284C7]/25 dark:focus:ring-[#00D9FF]/30"
                   />
                   {fieldErrors.confirmPassword && (
-                    <p role="alert" className="mt-1.5 text-xs font-medium text-[#FDA4AF]">
+                    <p role="alert" className="mt-1.5 text-xs font-medium text-rose-600 dark:text-[#FDA4AF]">
                       {fieldErrors.confirmPassword}
                     </p>
                   )}
@@ -582,7 +582,7 @@ export function AuthModal({
               {/* Participation Choice (Signup) */}
               {mode === 'signup' && (
                 <fieldset className="pt-1">
-                  <legend className="block text-xs font-medium text-[#CBD5E1]">
+                  <legend className="block text-xs font-medium text-slate-700 dark:text-[#CBD5E1]">
                     How do you want to participate?
                   </legend>
                   <div className="mt-2 flex flex-col gap-2">
@@ -596,15 +596,15 @@ export function AuthModal({
                           aria-pressed={selected}
                           className={`flex min-h-[48px] w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2 text-left transition-colors cursor-pointer ${
                             selected
-                              ? 'border-[#00D9FF] bg-[#00D9FF]/15 text-white'
-                              : 'border-white/10 bg-white/[0.03] text-[#CBD5E1] hover:border-white/25'
+                              ? 'border-[#0284C7] bg-sky-50 text-slate-950 dark:border-[#00D9FF] dark:bg-[#00D9FF]/15 dark:text-white'
+                              : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 dark:border-white/10 dark:bg-white/[0.03] dark:text-[#CBD5E1] dark:hover:border-white/25'
                           }`}
                         >
                           <div>
                             <span className="block text-xs font-semibold">
                               {opt.label}
                             </span>
-                            <span className="block text-[11px] text-[#94A3B8]">
+                            <span className="block text-[11px] text-slate-500 dark:text-[#94A3B8]">
                               {opt.description}
                             </span>
                           </div>
@@ -612,8 +612,8 @@ export function AuthModal({
                             aria-hidden="true"
                             className={`h-3.5 w-3.5 shrink-0 rounded-full border ${
                               selected
-                                ? 'border-[#00D9FF] bg-[#00D9FF]'
-                                : 'border-white/30'
+                                ? 'border-[#0284C7] bg-[#0284C7] dark:border-[#00D9FF] dark:bg-[#00D9FF]'
+                                : 'border-slate-300 dark:border-white/30'
                             }`}
                           />
                         </button>
@@ -628,7 +628,7 @@ export function AuthModal({
           <button
             type="submit"
             disabled={submitting || googleLoading}
-            className="mt-2 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#00D9FF] px-5 py-3 text-sm font-semibold text-[#030712] shadow-[0_0_24px_rgba(0,217,255,0.28)] transition-colors hover:bg-[#3CE3FF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white cursor-pointer disabled:opacity-70"
+            className="mt-2 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#0284C7] px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-[#0369A1] dark:bg-[#00D9FF] dark:text-[#030712] dark:shadow-[0_0_24px_rgba(0,217,255,0.28)] dark:hover:bg-[#3CE3FF] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7] dark:focus-visible:ring-white cursor-pointer disabled:opacity-70"
           >
             {submitting ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -658,7 +658,7 @@ export function AuthModal({
                 setFormError(null);
                 setSuccessBanner(null);
               }}
-              className="w-full text-center text-xs font-medium text-[#94A3B8] hover:text-white cursor-pointer"
+              className="w-full text-center text-xs font-medium text-slate-600 hover:text-slate-950 dark:text-[#94A3B8] dark:hover:text-white cursor-pointer"
             >
               Back to Log in
             </button>

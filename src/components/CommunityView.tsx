@@ -141,13 +141,13 @@ export function CommunityView({
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-mono-num text-[11px] uppercase tracking-[0.18em] text-[#7DD3FC]">
+          <p className="font-mono-num text-[11px] uppercase tracking-[0.18em] text-[#0284C7] dark:text-[#7DD3FC]">
             Open peer knowledge exchange
           </p>
-          <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
+          <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-slate-950 dark:text-white sm:text-3xl">
             Community discussions
           </h1>
-          <p className="mt-1 text-sm text-[#94A3B8]">
+          <p className="mt-1 text-sm text-slate-600 dark:text-[#94A3B8]">
             Ask questions, share resources, follow topics, and collaborate across peer circles.
           </p>
         </div>
@@ -155,7 +155,7 @@ export function CommunityView({
         <button
           type="button"
           onClick={() => setComposerOpen((v) => !v)}
-          className="inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-xl bg-[#00D9FF] px-4 text-xs font-semibold text-[#030712] hover:bg-[#3CE3FF] cursor-pointer"
+          className="inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-xl bg-[#0284C7] dark:bg-[#00D9FF] px-4 text-xs font-semibold text-white dark:text-[#030712] hover:bg-[#0369A1] dark:hover:bg-[#3CE3FF] cursor-pointer"
         >
           <PlusCircle className="h-4 w-4" aria-hidden="true" />
           <span>{composerOpen ? 'Close composer' : 'New discussion'}</span>
@@ -163,15 +163,15 @@ export function CommunityView({
       </div>
 
       {/* Category Filter Bar + Topic Follow */}
-      <section className="rounded-2xl border border-white/10 bg-[#071022]/85 p-4 space-y-3">
+      <section className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#071022]/85 p-4 space-y-3 shadow-sm dark:shadow-none">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setActiveCategory('All')}
             className={`min-h-[36px] rounded-lg px-3 text-xs font-semibold transition-colors cursor-pointer ${
               activeCategory === 'All'
-                ? 'bg-[#00D9FF] text-[#030712]'
-                : 'border border-white/10 text-[#CBD5E1] hover:border-white/25'
+                ? 'bg-[#0284C7] text-white dark:bg-[#00D9FF] dark:text-[#030712]'
+                : 'border border-slate-200 text-slate-700 hover:border-slate-300 dark:border-white/10 dark:text-[#CBD5E1] dark:hover:border-white/25'
             }`}
           >
             All topics
@@ -183,8 +183,8 @@ export function CommunityView({
               onClick={() => setActiveCategory(cat)}
               className={`min-h-[36px] rounded-lg px-3 text-xs font-semibold transition-colors cursor-pointer ${
                 activeCategory === cat
-                  ? 'bg-[#00D9FF] text-[#030712]'
-                  : 'border border-white/10 text-[#CBD5E1] hover:border-white/25'
+                  ? 'bg-[#0284C7] text-white dark:bg-[#00D9FF] dark:text-[#030712]'
+                  : 'border border-slate-200 text-slate-700 hover:border-slate-300 dark:border-white/10 dark:text-[#CBD5E1] dark:hover:border-white/25'
               }`}
             >
               {cat}
@@ -193,17 +193,17 @@ export function CommunityView({
         </div>
 
         {activeCategory !== 'All' && (
-          <div className="flex items-center justify-between border-t border-white/8 pt-3 text-xs">
-            <span className="text-[#94A3B8]">
-              Topic: <strong className="text-white">{activeCategory}</strong>
+          <div className="flex items-center justify-between border-t border-slate-200 dark:border-white/8 pt-3 text-xs">
+            <span className="text-slate-600 dark:text-[#94A3B8]">
+              Topic: <strong className="text-slate-950 dark:text-white">{activeCategory}</strong>
             </span>
             <button
               type="button"
               onClick={() => onToggleFollowTopic(activeCategory)}
               className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold cursor-pointer ${
                 followedTopics.includes(activeCategory)
-                  ? 'border-[#00D9FF]/50 bg-[#00D9FF]/15 text-[#00D9FF]'
-                  : 'border-white/15 text-[#E2E8F0] hover:border-white/30'
+                  ? 'border-[#0284C7]/50 bg-sky-50 text-[#0284C7] dark:border-[#00D9FF]/50 dark:bg-[#00D9FF]/15 dark:text-[#00D9FF]'
+                  : 'border-slate-300 text-slate-700 hover:border-slate-400 dark:border-white/15 dark:text-[#E2E8F0] dark:hover:border-white/30'
               }`}
             >
               <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />
@@ -221,19 +221,19 @@ export function CommunityView({
       {composerOpen && (
         <form
           onSubmit={handleCreatePost}
-          className="rounded-2xl border border-[#00D9FF]/35 bg-[#071022]/90 p-6 space-y-4"
+          className="rounded-2xl border border-sky-200 dark:border-[#00D9FF]/35 bg-white dark:bg-[#071022]/90 p-6 space-y-4 shadow-sm dark:shadow-none"
         >
-          <h2 className="font-display text-base font-semibold text-white">
+          <h2 className="font-display text-base font-semibold text-slate-950 dark:text-white">
             Start a discussion, question, or resource thread
           </h2>
           {composerError && (
-            <p role="alert" className="text-xs text-[#FDA4AF]">
+            <p role="alert" className="text-xs text-rose-600 dark:text-[#FDA4AF]">
               {composerError}
             </p>
           )}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <span className="block text-xs text-[#CBD5E1]">Type</span>
+              <span className="block text-xs text-slate-700 dark:text-[#CBD5E1]">Type</span>
               <div className="mt-1 grid grid-cols-3 gap-1.5">
                 {(['Post', 'Question', 'Resource'] as const).map((k) => (
                   <button
@@ -242,8 +242,8 @@ export function CommunityView({
                     onClick={() => setPostKind(k)}
                     className={`min-h-[38px] rounded-lg border text-xs font-semibold cursor-pointer ${
                       postKind === k
-                        ? 'border-[#00D9FF] bg-[#00D9FF]/16 text-white'
-                        : 'border-white/12 text-[#94A3B8]'
+                        ? 'border-[#0284C7] bg-sky-50 text-[#0369A1] dark:border-[#00D9FF] dark:bg-[#00D9FF]/16 dark:text-white'
+                        : 'border-slate-200 text-slate-600 dark:border-white/12 dark:text-[#94A3B8]'
                     }`}
                   >
                     {k}
@@ -252,7 +252,7 @@ export function CommunityView({
               </div>
             </div>
             <div>
-              <label htmlFor="comm-cat" className="block text-xs text-[#CBD5E1]">
+              <label htmlFor="comm-cat" className="block text-xs text-slate-700 dark:text-[#CBD5E1]">
                 Category
               </label>
               <select
@@ -261,7 +261,7 @@ export function CommunityView({
                 onChange={(e) =>
                   setPostCategory(e.target.value as CommunityCategory)
                 }
-                className="mt-1 block min-h-[38px] w-full rounded-lg border border-white/15 bg-[#030712] px-3 text-xs text-white"
+                className="mt-1 block min-h-[38px] w-full rounded-lg border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-[#030712] px-3 text-xs text-slate-900 dark:text-white"
               >
                 {COMMUNITY_CATEGORIES.map((c) => (
                   <option key={c} value={c}>
@@ -273,7 +273,7 @@ export function CommunityView({
           </div>
 
           <div>
-            <label htmlFor="comm-title" className="block text-xs text-[#CBD5E1]">
+            <label htmlFor="comm-title" className="block text-xs text-slate-700 dark:text-[#CBD5E1]">
               Title
             </label>
             <input
@@ -282,12 +282,12 @@ export function CommunityView({
               value={postTitle}
               onChange={(e) => setPostTitle(e.target.value)}
               placeholder="What would you like to ask or share with peers?"
-              className="mt-1 block min-h-[42px] w-full rounded-xl border border-white/15 bg-white/[0.04] px-3.5 text-sm text-white focus:border-[#00D9FF] focus:outline-none"
+              className="mt-1 block min-h-[42px] w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-3.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
             />
           </div>
 
           <div>
-            <label htmlFor="comm-body" className="block text-xs text-[#CBD5E1]">
+            <label htmlFor="comm-body" className="block text-xs text-slate-700 dark:text-[#CBD5E1]">
               Details
             </label>
             <textarea
@@ -296,13 +296,13 @@ export function CommunityView({
               value={postBody}
               onChange={(e) => setPostBody(e.target.value)}
               placeholder="Share context, takeaways, or what you've tried so far…"
-              className="mt-1 block w-full rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2 text-sm text-white focus:border-[#00D9FF] focus:outline-none"
+              className="mt-1 block w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-3.5 py-2 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
             />
           </div>
 
           {postKind === 'Resource' && (
             <div>
-              <label htmlFor="comm-res" className="block text-xs text-[#CBD5E1]">
+              <label htmlFor="comm-res" className="block text-xs text-slate-700 dark:text-[#CBD5E1]">
                 Resource title or reference
               </label>
               <input
@@ -311,17 +311,17 @@ export function CommunityView({
                 value={resourceLabel}
                 onChange={(e) => setResourceLabel(e.target.value)}
                 placeholder="e.g. Interactive SQL Indexing Guide"
-                className="mt-1 block min-h-[40px] w-full rounded-xl border border-white/15 bg-white/[0.04] px-3.5 text-xs text-white"
+                className="mt-1 block min-h-[40px] w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-3.5 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B]"
               />
             </div>
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <label className="inline-flex min-h-[38px] cursor-pointer items-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-3.5 text-xs font-medium text-[#CBD5E1] hover:border-[#00D9FF]/50 hover:text-white">
+            <label className="inline-flex min-h-[38px] cursor-pointer items-center gap-2 rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-3.5 text-xs font-medium text-slate-700 dark:text-[#CBD5E1] hover:border-[#0284C7] dark:hover:border-[#00D9FF]/50 hover:text-slate-950 dark:hover:text-white">
               {uploadingAttachment ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#00D9FF]" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0284C7] dark:text-[#00D9FF]" />
               ) : (
-                <Paperclip className="h-3.5 w-3.5 text-[#00D9FF]" aria-hidden="true" />
+                <Paperclip className="h-3.5 w-3.5 text-[#0284C7] dark:text-[#00D9FF]" aria-hidden="true" />
               )}
               <span>
                 {attachmentName ? `Attached: ${attachmentName}` : 'Attach PDF, note, or image'}
@@ -337,7 +337,7 @@ export function CommunityView({
 
             <button
               type="submit"
-              className="min-h-[42px] rounded-xl bg-[#00D9FF] px-6 text-xs font-semibold text-[#030712] hover:bg-[#3CE3FF] cursor-pointer"
+              className="min-h-[42px] rounded-xl bg-[#0284C7] dark:bg-[#00D9FF] px-6 text-xs font-semibold text-white dark:text-[#030712] hover:bg-[#0369A1] dark:hover:bg-[#3CE3FF] cursor-pointer"
             >
               Publish to community
             </button>
@@ -347,11 +347,11 @@ export function CommunityView({
 
       {/* Discussions Feed */}
       {visiblePosts.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-white/15 bg-[#071022]/60 p-10 text-center">
-          <p className="font-display text-base font-semibold text-white">
+        <div className="rounded-2xl border border-dashed border-slate-300 dark:border-white/15 bg-white dark:bg-[#071022]/60 p-10 text-center">
+          <p className="font-display text-base font-semibold text-slate-950 dark:text-white">
             No threads in {activeCategory} yet.
           </p>
-          <p className="mt-1 text-xs text-[#94A3B8]">
+          <p className="mt-1 text-xs text-slate-600 dark:text-[#94A3B8]">
             Start the first conversation or share a helpful resource.
           </p>
         </div>
@@ -360,7 +360,7 @@ export function CommunityView({
           {visiblePosts.map((post) => (
             <article
               key={post.id}
-              className="rounded-2xl border border-white/10 bg-[#071022]/85 p-6"
+              className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#071022]/85 p-6 shadow-sm dark:shadow-none"
             >
               {/* Meta Header */}
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -374,11 +374,11 @@ export function CommunityView({
                     <button
                       type="button"
                       onClick={() => onSelectPeer(post.authorPeerId)}
-                      className="font-semibold text-white hover:text-[#00D9FF] cursor-pointer"
+                      className="font-semibold text-slate-950 hover:text-[#0284C7] dark:text-white dark:hover:text-[#00D9FF] cursor-pointer"
                     >
                       {post.authorName}
                     </button>
-                    <p className="text-[#94A3B8]">
+                    <p className="text-slate-600 dark:text-[#94A3B8]">
                       {post.category} · {post.kind} · {post.createdAt}
                     </p>
                   </div>
@@ -388,22 +388,22 @@ export function CommunityView({
                   type="button"
                   onClick={() => onReportPost(post)}
                   aria-label={`Report post ${post.title}`}
-                  className="inline-flex items-center gap-1 text-xs text-[#64748B] hover:text-rose-300 cursor-pointer"
+                  className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-rose-600 dark:text-[#64748B] dark:hover:text-rose-300 cursor-pointer"
                 >
                   <Flag className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Report</span>
                 </button>
               </div>
 
-              <h2 className="mt-4 font-display text-lg font-bold text-white">
+              <h2 className="mt-4 font-display text-lg font-bold text-slate-950 dark:text-white">
                 {post.title}
               </h2>
-              <p className="mt-2 text-sm leading-relaxed text-[#CBD5E1]">
+              <p className="mt-2 text-sm leading-relaxed text-slate-700 dark:text-[#CBD5E1]">
                 {post.body}
               </p>
 
               {(post.resourceLabel || post.attachmentUrl) && (
-                <div className="mt-3 flex flex-wrap items-center gap-3 text-xs font-medium text-[#7DD3FC]">
+                <div className="mt-3 flex flex-wrap items-center gap-3 text-xs font-medium text-[#0284C7] dark:text-[#7DD3FC]">
                   {post.resourceLabel && (
                     <span>Shared resource: {post.resourceLabel}</span>
                   )}
@@ -412,7 +412,7 @@ export function CommunityView({
                       href={post.attachmentUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#00D9FF]/35 bg-[#00D9FF]/10 px-2.5 py-1 text-[11px] text-[#7DD3FC] hover:text-white"
+                      className="inline-flex items-center gap-1 rounded-lg border border-sky-200 dark:border-[#00D9FF]/35 bg-sky-50 dark:bg-[#00D9FF]/10 px-2.5 py-1 text-[11px] text-[#0369A1] dark:text-[#7DD3FC] hover:text-slate-950 dark:hover:text-white"
                     >
                       <Paperclip className="h-3 w-3" aria-hidden="true" />
                       <span>Open attachment</span>
@@ -422,15 +422,15 @@ export function CommunityView({
               )}
 
               {/* Actions Row */}
-              <div className="mt-4 flex items-center gap-5 border-t border-white/8 pt-3.5 text-xs">
+              <div className="mt-4 flex items-center gap-5 border-t border-slate-200 dark:border-white/8 pt-3.5 text-xs">
                 <button
                   type="button"
                   onClick={() => onToggleLike(post.id)}
                   aria-pressed={post.likedByMe}
                   className={`inline-flex items-center gap-1.5 font-semibold cursor-pointer ${
                     post.likedByMe
-                      ? 'text-[#00D9FF]'
-                      : 'text-[#94A3B8] hover:text-white'
+                      ? 'text-[#0284C7] dark:text-[#00D9FF]'
+                      : 'text-slate-600 hover:text-slate-950 dark:text-[#94A3B8] dark:hover:text-white'
                   }`}
                 >
                   <Heart
@@ -440,7 +440,7 @@ export function CommunityView({
                   <span className="font-mono-num">{post.likesCount}</span>
                 </button>
 
-                <span className="inline-flex items-center gap-1.5 text-[#94A3B8]">
+                <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-[#94A3B8]">
                   <MessageSquare className="h-4 w-4" aria-hidden="true" />
                   <span className="font-mono-num">
                     {post.comments.length}{' '}
@@ -450,31 +450,31 @@ export function CommunityView({
               </div>
 
               {/* Comments & Replies */}
-              <div className="mt-4 space-y-3 border-t border-white/8 pt-4">
+              <div className="mt-4 space-y-3 border-t border-slate-200 dark:border-white/8 pt-4">
                 {post.comments.map((comment) => {
                   const rKey = `${post.id}:${comment.id}`;
                   return (
                     <div
                       key={comment.id}
-                      className="rounded-xl border border-white/8 bg-[#030712]/65 p-3.5 text-xs"
+                      className="rounded-xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#030712]/65 p-3.5 text-xs"
                     >
                       <div className="flex items-center justify-between">
-                        <span className="font-semibold text-white">
+                        <span className="font-semibold text-slate-950 dark:text-white">
                           {comment.authorName}
                         </span>
-                        <span className="text-[#64748B]">{comment.createdAt}</span>
+                        <span className="text-slate-500 dark:text-[#64748B]">{comment.createdAt}</span>
                       </div>
-                      <p className="mt-1 text-[#CBD5E1]">{comment.body}</p>
+                      <p className="mt-1 text-slate-700 dark:text-[#CBD5E1]">{comment.body}</p>
 
                       {comment.replies.length > 0 && (
-                        <div className="mt-2.5 space-y-2 border-t border-white/8 pt-2.5 pl-3">
+                        <div className="mt-2.5 space-y-2 border-t border-slate-200 dark:border-white/8 pt-2.5 pl-3">
                           {comment.replies.map((rep) => (
                             <div key={rep.id}>
-                              <span className="font-semibold text-[#7DD3FC]">
+                              <span className="font-semibold text-[#0284C7] dark:text-[#7DD3FC]">
                                 {rep.authorName}
                               </span>{' '}
-                              <span className="text-[#64748B]">· {rep.createdAt}</span>
-                              <p className="mt-0.5 text-[#CBD5E1]">{rep.body}</p>
+                              <span className="text-slate-400 dark:text-[#64748B]">· {rep.createdAt}</span>
+                              <p className="mt-0.5 text-slate-700 dark:text-[#CBD5E1]">{rep.body}</p>
                             </div>
                           ))}
                         </div>
@@ -487,7 +487,7 @@ export function CommunityView({
                             value={replyDraft}
                             onChange={(e) => setReplyDraft(e.target.value)}
                             placeholder={`Reply to ${comment.authorName}…`}
-                            className="min-h-[34px] flex-1 rounded-lg border border-white/15 bg-white/[0.04] px-3 text-xs text-white focus:border-[#00D9FF] focus:outline-none"
+                            className="min-h-[34px] flex-1 rounded-lg border border-slate-300 dark:border-white/15 bg-white dark:bg-white/[0.04] px-3 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
                           />
                           <button
                             type="button"
@@ -497,7 +497,7 @@ export function CommunityView({
                               setReplyDraft('');
                               setReplyOpenKey(null);
                             }}
-                            className="min-h-[34px] rounded-lg bg-[#00D9FF] px-3 text-xs font-semibold text-[#030712] cursor-pointer"
+                            className="min-h-[34px] rounded-lg bg-[#0284C7] dark:bg-[#00D9FF] px-3 text-xs font-semibold text-white dark:text-[#030712] cursor-pointer"
                           >
                             Reply
                           </button>
@@ -509,7 +509,7 @@ export function CommunityView({
                             setReplyOpenKey(rKey);
                             setReplyDraft('');
                           }}
-                          className="mt-2 text-[11px] font-medium text-[#7DD3FC] hover:text-[#00D9FF] cursor-pointer"
+                          className="mt-2 text-[11px] font-medium text-[#0284C7] hover:text-[#0369A1] dark:text-[#7DD3FC] dark:hover:text-[#00D9FF] cursor-pointer"
                         >
                           Reply
                         </button>
@@ -540,12 +540,12 @@ export function CommunityView({
                     }
                     aria-label={`Add a comment on ${post.title}`}
                     placeholder="Add a helpful comment…"
-                    className="min-h-[40px] flex-1 rounded-xl border border-white/15 bg-white/[0.04] px-3.5 text-xs text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none"
+                    className="min-h-[40px] flex-1 rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-3.5 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
                   />
                   <button
                     type="submit"
                     aria-label={`Submit comment on ${post.title}`}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#00D9FF]/40 bg-[#00D9FF]/12 px-3.5 text-xs font-semibold text-white hover:bg-[#00D9FF] hover:text-[#030712] cursor-pointer"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-sky-200 dark:border-[#00D9FF]/40 bg-sky-50 dark:bg-[#00D9FF]/12 px-3.5 text-xs font-semibold text-[#0369A1] dark:text-white hover:bg-[#0284C7] hover:text-white dark:hover:bg-[#00D9FF] dark:hover:text-[#030712] cursor-pointer"
                   >
                     <Send className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Comment</span>

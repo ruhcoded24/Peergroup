@@ -1255,7 +1255,7 @@ export function KnowledgeNetwork3D({
 
   if (reducedMotion || webglFailed) {
     return (
-      <div className="relative flex h-full w-full items-center justify-center rounded-3xl border border-white/10 bg-[#040B18]/85 p-4">
+      <div className="relative flex h-full w-full items-center justify-center rounded-3xl border border-slate-200 bg-[#0A1830] p-4 dark:border-white/10 dark:bg-[#040B18]/85">
         <KnowledgeNetworkSvg activeBeat={activeBeat} reducedMotion={reducedMotion} />
       </div>
     );
@@ -1263,7 +1263,7 @@ export function KnowledgeNetwork3D({
 
   return (
     <div
-      className="relative h-full w-full overflow-hidden rounded-3xl border border-white/10 bg-[#030A18] shadow-[0_24px_80px_rgba(0,0,0,0.55)]"
+      className="relative h-full w-full overflow-hidden rounded-3xl border border-slate-200 bg-[#061326] shadow-[0_24px_60px_rgba(15,23,42,0.18)] dark:border-white/10 dark:bg-[#030A18] dark:shadow-[0_24px_80px_rgba(0,0,0,0.55)]"
       data-testid="knowledge-network-3d"
     >
       <div
@@ -1280,7 +1280,7 @@ export function KnowledgeNetwork3D({
       />
 
       {/* Dynamic corner badge per story beat */}
-      <div className="pointer-events-none absolute left-4 top-4 flex items-center gap-2 rounded-lg border border-white/10 bg-[#040B18]/85 px-3 py-1.5 text-[11px] font-medium tracking-wide text-[#7DD3FC]">
+      <div className="pointer-events-none absolute left-4 top-4 flex items-center gap-2 rounded-lg border border-white/15 bg-[#040B18]/85 px-3 py-1.5 text-[11px] font-medium tracking-wide text-[#7DD3FC]">
         <span className="h-1.5 w-1.5 rounded-full bg-[#00D9FF]" />
         {BEAT_BADGE_LABELS[activeBeat]}
       </div>
@@ -1291,7 +1291,7 @@ export function KnowledgeNetwork3D({
           type="button"
           onClick={() => setControlsOpen((prev) => !prev)}
           aria-expanded={controlsOpen}
-          className="pointer-events-auto inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#040B18]/92 px-3 py-1 text-[11px] font-medium text-[#CBD5E1] transition-colors hover:border-[#00D9FF]/50 hover:text-white cursor-pointer"
+          className="pointer-events-auto inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-[#040B18]/92 px-3 py-1 text-[11px] font-medium text-[#CBD5E1] transition-colors hover:border-[#00D9FF]/50 hover:text-white cursor-pointer"
         >
           {controlsOpen ? (
             <>

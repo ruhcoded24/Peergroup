@@ -162,18 +162,18 @@ export function CertificatesSection({
   };
 
   const containerClass = embedded
-    ? 'rounded-2xl border border-white/10 bg-[#071022]/85 p-6'
-    : 'rounded-2xl border border-white/10 bg-[#071022]/85 p-6';
+    ? 'rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#071022]/85 p-6 shadow-sm dark:shadow-none'
+    : 'rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#071022]/85 p-6 shadow-sm dark:shadow-none';
 
   return (
     <section className={containerClass} aria-label="Certificates and credentials">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <Award className="h-4 w-4 text-[#00D9FF]" aria-hidden="true" />
-          <h2 className="font-display text-base font-semibold text-white">
+          <Award className="h-4 w-4 text-[#0284C7] dark:text-[#00D9FF]" aria-hidden="true" />
+          <h2 className="font-display text-base font-semibold text-slate-950 dark:text-white">
             Certificates & credentials
           </h2>
-          <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 font-mono-num text-[11px] text-[#7DD3FC]">
+          <span className="rounded-full border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-white/[0.04] px-2 py-0.5 font-mono-num text-[11px] text-[#0284C7] dark:text-[#7DD3FC]">
             {certificates.length}
           </span>
         </div>
@@ -189,7 +189,7 @@ export function CertificatesSection({
                 setFormOpen(true);
               }
             }}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#00D9FF]/45 bg-[#00D9FF]/12 px-3.5 text-xs font-semibold text-[#7DD3FC] hover:border-[#00D9FF] hover:text-white cursor-pointer"
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#0284C7]/45 dark:border-[#00D9FF]/45 bg-[#0284C7]/10 dark:bg-[#00D9FF]/12 px-3.5 text-xs font-semibold text-[#0284C7] dark:text-[#7DD3FC] hover:border-[#0284C7] dark:hover:border-[#00D9FF] hover:text-[#0369A1] dark:hover:text-white cursor-pointer"
           >
             {formOpen ? (
               <>
@@ -207,18 +207,18 @@ export function CertificatesSection({
       </div>
 
       {editable && formOpen && (
-        <div className="mt-4 rounded-xl border border-[#00D9FF]/30 bg-[#030712]/80 p-4 space-y-4">
+        <div className="mt-4 rounded-xl border border-[#0284C7]/30 dark:border-[#00D9FF]/30 bg-slate-50 dark:bg-[#030712]/80 p-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-xs font-semibold text-white">
+              <p className="text-xs font-semibold text-slate-950 dark:text-white">
                 Add a certificate or course credential
               </p>
-              <p className="mt-0.5 text-[11px] text-[#94A3B8]">
+              <p className="mt-0.5 text-[11px] text-slate-500 dark:text-[#94A3B8]">
                 Accepted formats: PDF, PNG, JPEG, WebP, GIF (max 5 MB).
               </p>
             </div>
-            <label className="inline-flex min-h-[38px] items-center gap-2 rounded-xl border border-white/15 bg-white/[0.05] px-3.5 text-xs font-semibold text-white hover:border-[#00D9FF]/60 cursor-pointer">
-              <Upload className="h-3.5 w-3.5 text-[#00D9FF]" aria-hidden="true" />
+            <label className="inline-flex min-h-[38px] items-center gap-2 rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-white/[0.05] px-3.5 text-xs font-semibold text-slate-800 dark:text-white hover:border-[#0284C7]/60 dark:hover:border-[#00D9FF]/60 cursor-pointer">
+              <Upload className="h-3.5 w-3.5 text-[#0284C7] dark:text-[#00D9FF]" aria-hidden="true" />
               <span>{selectedFile ? 'Change file' : 'Choose certificate file'}</span>
               <input
                 type="file"
@@ -230,12 +230,12 @@ export function CertificatesSection({
           </div>
 
           {selectedFile && (
-            <div className="flex items-center justify-between gap-2 rounded-lg border border-[#00D9FF]/25 bg-[#00D9FF]/8 px-3 py-2 text-xs">
-              <div className="flex items-center gap-2 truncate text-[#E2E8F0]">
-                <FileText className="h-4 w-4 shrink-0 text-[#00D9FF]" aria-hidden="true" />
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-[#0284C7]/25 dark:border-[#00D9FF]/25 bg-[#0284C7]/8 dark:bg-[#00D9FF]/8 px-3 py-2 text-xs">
+              <div className="flex items-center gap-2 truncate text-slate-800 dark:text-[#E2E8F0]">
+                <FileText className="h-4 w-4 shrink-0 text-[#0284C7] dark:text-[#00D9FF]" aria-hidden="true" />
                 <span className="truncate font-medium">{selectedFile.name}</span>
               </div>
-              <span className="shrink-0 font-mono-num text-[11px] text-[#7DD3FC]">
+              <span className="shrink-0 font-mono-num text-[11px] text-[#0284C7] dark:text-[#7DD3FC]">
                 {(selectedFile.size / 1024).toFixed(0)} KB
               </span>
             </div>
@@ -245,7 +245,7 @@ export function CertificatesSection({
             <div>
               <label
                 htmlFor="certificate-title-input"
-                className="block text-[11px] font-medium text-[#CBD5E1]"
+                className="block text-[11px] font-medium text-slate-700 dark:text-[#CBD5E1]"
               >
                 Certificate title *
               </label>
@@ -255,14 +255,14 @@ export function CertificatesSection({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="e.g. Meta Front-End Developer"
-                className="mt-1 block min-h-[40px] w-full rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none"
+                className="mt-1 block min-h-[40px] w-full rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-white/[0.04] px-3 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
               />
             </div>
 
             <div>
               <label
                 htmlFor="certificate-issuer-input"
-                className="block text-[11px] font-medium text-[#CBD5E1]"
+                className="block text-[11px] font-medium text-slate-700 dark:text-[#CBD5E1]"
               >
                 Issuing organization
               </label>
@@ -272,14 +272,14 @@ export function CertificatesSection({
                 value={issuer}
                 onChange={(e) => setIssuer(e.target.value)}
                 placeholder="e.g. Coursera · AWS · Google"
-                className="mt-1 block min-h-[40px] w-full rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none"
+                className="mt-1 block min-h-[40px] w-full rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-white/[0.04] px-3 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
               />
             </div>
 
             <div>
               <label
                 htmlFor="certificate-date-input"
-                className="block text-[11px] font-medium text-[#CBD5E1]"
+                className="block text-[11px] font-medium text-slate-700 dark:text-[#CBD5E1]"
               >
                 Issue date
               </label>
@@ -289,14 +289,14 @@ export function CertificatesSection({
                 value={issuedDate}
                 onChange={(e) => setIssuedDate(e.target.value)}
                 placeholder="e.g. Dec 2026"
-                className="mt-1 block min-h-[40px] w-full rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none"
+                className="mt-1 block min-h-[40px] w-full rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-white/[0.04] px-3 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
               />
             </div>
 
             <div>
               <label
                 htmlFor="certificate-url-input"
-                className="block text-[11px] font-medium text-[#CBD5E1]"
+                className="block text-[11px] font-medium text-slate-700 dark:text-[#CBD5E1]"
               >
                 Verification URL (optional)
               </label>
@@ -306,13 +306,13 @@ export function CertificatesSection({
                 value={credentialUrl}
                 onChange={(e) => setCredentialUrl(e.target.value)}
                 placeholder="https://verify.example.com/..."
-                className="mt-1 block min-h-[40px] w-full rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none"
+                className="mt-1 block min-h-[40px] w-full rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-white/[0.04] px-3 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
               />
             </div>
           </div>
 
           {error && (
-            <p role="alert" className="text-xs font-medium text-rose-300">
+            <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-300">
               {error}
             </p>
           )}
@@ -322,7 +322,7 @@ export function CertificatesSection({
               type="button"
               disabled={submitting}
               onClick={handleSaveCertificate}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-[#00D9FF] px-4 text-xs font-semibold text-[#030712] hover:bg-[#3CE3FF] disabled:opacity-60 cursor-pointer"
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-[#0284C7] dark:bg-[#00D9FF] px-4 text-xs font-semibold text-white dark:text-[#030712] hover:bg-[#0369A1] dark:hover:bg-[#3CE3FF] disabled:opacity-60 cursor-pointer"
             >
               <Upload className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{submitting ? 'Uploading…' : 'Save certificate'}</span>
@@ -332,13 +332,13 @@ export function CertificatesSection({
       )}
 
       {!formOpen && error && (
-        <p role="alert" className="mt-3 text-xs font-medium text-rose-300">
+        <p role="alert" className="mt-3 text-xs font-medium text-rose-600 dark:text-rose-300">
           {error}
         </p>
       )}
 
       {certificates.length === 0 ? (
-        <p className="mt-3 text-sm text-[#94A3B8]">
+        <p className="mt-3 text-sm text-slate-600 dark:text-[#94A3B8]">
           {editable
             ? 'No certificates uploaded yet. Add course completions, hackathon awards, or skill credentials to showcase on your profile.'
             : `${ownerName} has not uploaded any certificates yet.`}
@@ -350,20 +350,20 @@ export function CertificatesSection({
             return (
               <article
                 key={cert.id}
-                className="flex flex-col overflow-hidden rounded-xl border border-white/10 bg-[#030712]/70"
+                className="flex flex-col overflow-hidden rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#030712]/70"
               >
                 <button
                   type="button"
                   onClick={() => setPreviewCert(cert)}
                   aria-label={`Preview ${cert.title}`}
-                  className="group relative flex aspect-[16/9] w-full items-center justify-center overflow-hidden bg-[#020617] text-left cursor-pointer"
+                  className="group relative flex aspect-[16/9] w-full items-center justify-center overflow-hidden bg-slate-100 dark:bg-[#020617] text-left cursor-pointer"
                 >
                   {isPdf ? (
-                    <div className="flex flex-col items-center gap-2 text-[#7DD3FC]">
-                      <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-[#00D9FF]/30 bg-[#00D9FF]/10">
-                        <FileText className="h-6 w-6 text-[#00D9FF]" aria-hidden="true" />
+                    <div className="flex flex-col items-center gap-2 text-[#0284C7] dark:text-[#7DD3FC]">
+                      <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-[#0284C7]/30 dark:border-[#00D9FF]/30 bg-[#0284C7]/10 dark:bg-[#00D9FF]/10">
+                        <FileText className="h-6 w-6 text-[#0284C7] dark:text-[#00D9FF]" aria-hidden="true" />
                       </div>
-                      <span className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 font-mono-num text-[10px] uppercase tracking-[0.14em] text-[#E2E8F0]">
+                      <span className="rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.04] px-2 py-0.5 font-mono-num text-[10px] uppercase tracking-[0.14em] text-slate-700 dark:text-[#E2E8F0]">
                         PDF Document
                       </span>
                     </div>
@@ -374,31 +374,31 @@ export function CertificatesSection({
                       className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                     />
                   )}
-                  <span className="absolute right-2.5 bottom-2.5 inline-flex items-center gap-1 rounded-lg bg-[#020612]/85 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-sm">
-                    <Eye className="h-3 w-3 text-[#00D9FF]" aria-hidden="true" />
+                  <span className="absolute right-2.5 bottom-2.5 inline-flex items-center gap-1 rounded-lg bg-slate-900/85 dark:bg-[#020612]/85 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-sm">
+                    <Eye className="h-3 w-3 text-[#38BDF8] dark:text-[#00D9FF]" aria-hidden="true" />
                     <span>Preview</span>
                   </span>
                 </button>
 
                 <div className="flex flex-1 flex-col justify-between p-4">
                   <div>
-                    <h3 className="font-display text-sm font-semibold text-white">
+                    <h3 className="font-display text-sm font-semibold text-slate-950 dark:text-white">
                       {cert.title}
                     </h3>
                     {(cert.issuer || cert.issuedDate) && (
-                      <p className="mt-1 text-xs text-[#94A3B8]">
+                      <p className="mt-1 text-xs text-slate-500 dark:text-[#94A3B8]">
                         {[cert.issuer, cert.issuedDate].filter(Boolean).join(' · ')}
                       </p>
                     )}
                   </div>
 
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/8 pt-2.5 text-[11px]">
-                    <div className="flex flex-wrap items-center gap-3 font-medium text-[#7DD3FC]">
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 dark:border-white/8 pt-2.5 text-[11px]">
+                    <div className="flex flex-wrap items-center gap-3 font-medium text-[#0284C7] dark:text-[#7DD3FC]">
                       <a
                         href={cert.fileUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 hover:text-white"
+                        className="inline-flex items-center gap-1 hover:text-slate-950 dark:hover:text-white"
                       >
                         <span>Open file</span>
                         <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -408,7 +408,7 @@ export function CertificatesSection({
                           href={cert.credentialUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-[#00D9FF] hover:text-white"
+                          className="inline-flex items-center gap-1 text-[#0284C7] dark:text-[#00D9FF] hover:text-slate-950 dark:hover:text-white"
                         >
                           <span>Verify</span>
                           <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -422,7 +422,7 @@ export function CertificatesSection({
                         disabled={removingId === cert.id}
                         onClick={() => handleRemove(cert.id)}
                         aria-label={`Remove ${cert.title}`}
-                        className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-rose-300 hover:bg-rose-500/15 hover:text-rose-200 disabled:opacity-50 cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-rose-600 dark:text-rose-300 hover:bg-rose-500/15 hover:text-rose-700 dark:hover:text-rose-200 disabled:opacity-50 cursor-pointer"
                       >
                         <Trash2 className="h-3 w-3" aria-hidden="true" />
                         <span>{removingId === cert.id ? 'Removing…' : 'Remove'}</span>
@@ -444,21 +444,21 @@ export function CertificatesSection({
           aria-labelledby="cert-preview-title"
         >
           <div
-            className="fixed inset-0 bg-[#02050D]/85 backdrop-blur-sm"
+            className="fixed inset-0 bg-slate-900/60 dark:bg-[#02050D]/85 backdrop-blur-sm"
             onClick={() => setPreviewCert(null)}
             aria-hidden="true"
           />
-          <div className="relative z-10 flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#071022] shadow-2xl">
-            <div className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-3.5">
+          <div className="relative z-10 flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#071022] shadow-2xl">
+            <div className="flex items-center justify-between gap-3 border-b border-slate-200 dark:border-white/10 px-5 py-3.5">
               <div className="min-w-0">
                 <h3
                   id="cert-preview-title"
-                  className="truncate font-display text-sm font-semibold text-white"
+                  className="truncate font-display text-sm font-semibold text-slate-950 dark:text-white"
                 >
                   {previewCert.title}
                 </h3>
                 {(previewCert.issuer || previewCert.issuedDate) && (
-                  <p className="truncate text-[11px] text-[#94A3B8]">
+                  <p className="truncate text-[11px] text-slate-500 dark:text-[#94A3B8]">
                     {[previewCert.issuer, previewCert.issuedDate].filter(Boolean).join(' · ')}
                   </p>
                 )}
@@ -468,7 +468,7 @@ export function CertificatesSection({
                   href={previewCert.fileUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-white/15 bg-white/[0.04] px-3 text-xs font-medium text-[#7DD3FC] hover:text-white"
+                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-3 text-xs font-medium text-[#0284C7] dark:text-[#7DD3FC] hover:text-slate-950 dark:hover:text-white"
                 >
                   <span>Open tab</span>
                   <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -477,20 +477,20 @@ export function CertificatesSection({
                   type="button"
                   onClick={() => setPreviewCert(null)}
                   aria-label="Close certificate preview"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#94A3B8] hover:bg-white/10 hover:text-white cursor-pointer"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 dark:text-[#94A3B8] hover:bg-slate-100 dark:hover:bg-white/10 hover:text-slate-950 dark:hover:text-white cursor-pointer"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
             </div>
 
-            <div className="flex-1 overflow-auto bg-[#030712] p-4 flex items-center justify-center">
+            <div className="flex-1 overflow-auto bg-slate-100 dark:bg-[#030712] p-4 flex items-center justify-center">
               {previewCert.mimeType === 'application/pdf' ||
               previewCert.fileUrl.toLowerCase().endsWith('.pdf') ? (
                 <iframe
                   src={previewCert.fileUrl}
                   title={previewCert.title}
-                  className="h-[70vh] w-full rounded-xl border border-white/10 bg-white"
+                  className="h-[70vh] w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white"
                 />
               ) : (
                 <img

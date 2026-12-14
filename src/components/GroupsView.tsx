@@ -345,32 +345,32 @@ export function GroupsView({
         <button
           type="button"
           onClick={() => setSelectedGroupId(null)}
-          className="inline-flex min-h-[38px] items-center gap-2 text-xs font-semibold text-[#7DD3FC] hover:text-white cursor-pointer"
+          className="inline-flex min-h-[38px] items-center gap-2 text-xs font-semibold text-[#0284C7] hover:text-slate-950 dark:text-[#7DD3FC] dark:hover:text-white cursor-pointer"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           <span>Back to all community groups</span>
         </button>
 
         {/* Group Banner Header */}
-        <section className="rounded-2xl border border-white/10 bg-gradient-to-br from-[#08152D] via-[#071022] to-[#050C1B] p-6">
+        <section className="rounded-2xl border border-slate-200 dark:border-white/10 bg-gradient-to-br from-white via-sky-50/40 to-white dark:from-[#08152D] dark:via-[#071022] dark:to-[#050C1B] p-6 shadow-sm dark:shadow-none">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
             <div className="space-y-2">
-              <p className="font-mono-num text-[11px] uppercase tracking-[0.16em] text-[#7DD3FC]">
+              <p className="font-mono-num text-[11px] uppercase tracking-[0.16em] text-[#0284C7] dark:text-[#7DD3FC]">
                 {activeGroup.category} · {activeGroup.accessType} group ·{' '}
                 {activeGroup.locationOrCollege}
               </p>
-              <h1 className="font-display text-2xl font-bold text-white sm:text-3xl">
+              <h1 className="font-display text-2xl font-bold text-slate-950 dark:text-white sm:text-3xl">
                 {activeGroup.name}
               </h1>
-              <p className="max-w-2xl text-sm leading-relaxed text-[#CBD5E1]">
+              <p className="max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-[#CBD5E1]">
                 {activeGroup.description}
               </p>
-              <p className="font-mono-num text-xs text-[#94A3B8]">
+              <p className="font-mono-num text-xs text-slate-600 dark:text-[#94A3B8]">
                 <span
                   className={`mr-2 inline-block rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase ${
                     activeGroup.groupKind === 'institute'
-                      ? 'border-[#00D9FF]/45 bg-[#00D9FF]/15 text-[#7DD3FC]'
-                      : 'border-white/15 bg-white/5 text-[#CBD5E1]'
+                      ? 'border-sky-200 dark:border-[#00D9FF]/45 bg-sky-50 dark:bg-[#00D9FF]/15 text-[#0284C7] dark:text-[#7DD3FC]'
+                      : 'border-slate-200 dark:border-white/15 bg-slate-100 dark:bg-white/5 text-slate-700 dark:text-[#CBD5E1]'
                   }`}
                 >
                   {activeGroup.groupKind === 'institute'
@@ -380,17 +380,17 @@ export function GroupsView({
                 {activeGroup.members.length} members · hosted by {activeGroup.creatorName}
               </p>
               {isMember && activeGroup.groupKind === 'institute' && (
-                <div className="mt-2 inline-flex flex-wrap items-center gap-2 rounded-xl border border-[#00D9FF]/30 bg-[#00D9FF]/10 px-3 py-1.5 text-[11px] text-[#7DD3FC]">
+                <div className="mt-2 inline-flex flex-wrap items-center gap-2 rounded-xl border border-sky-200 dark:border-[#00D9FF]/30 bg-sky-50 dark:bg-[#00D9FF]/10 px-3 py-1.5 text-[11px] text-[#0284C7] dark:text-[#7DD3FC]">
                   {(() => {
                     const myCredit = currentUser.communityCredits?.find(
                       (c) => c.groupId === activeGroup.id
                     );
                     return (
                       <>
-                        <span className="font-semibold text-white">
+                        <span className="font-semibold text-slate-950 dark:text-white">
                           Your points here: {myCredit?.totalPoints ?? 0} pts
                         </span>
-                        <span className="font-mono-num text-[#94A3B8]">
+                        <span className="font-mono-num text-slate-600 dark:text-[#94A3B8]">
                           · Leadership {myCredit?.leadership ?? 0} · Technical{' '}
                           {myCredit?.technical ?? 0} · Teaching {myCredit?.teaching ?? 0}
                         </span>
@@ -407,20 +407,20 @@ export function GroupsView({
                   <button
                     type="button"
                     onClick={() => void onLeaveGroup(activeGroup.id)}
-                    className="min-h-[40px] rounded-xl border border-white/15 px-4 text-xs font-semibold text-[#CBD5E1] hover:border-rose-400/50 hover:text-rose-200 cursor-pointer"
+                    className="min-h-[40px] rounded-xl border border-slate-300 dark:border-white/15 px-4 text-xs font-semibold text-slate-700 dark:text-[#CBD5E1] hover:border-rose-400/50 hover:text-rose-700 dark:hover:text-rose-200 cursor-pointer"
                   >
                     Leave group
                   </button>
                 )
               ) : isPending ? (
-                <span className="inline-flex min-h-[40px] items-center rounded-xl border border-amber-400/35 bg-amber-500/10 px-4 text-xs font-semibold text-amber-200">
+                <span className="inline-flex min-h-[40px] items-center rounded-xl border border-amber-300 dark:border-amber-400/35 bg-amber-50 dark:bg-amber-500/10 px-4 text-xs font-semibold text-amber-800 dark:text-amber-200">
                   Join request pending
                 </span>
               ) : (
                 <button
                   type="button"
                   onClick={() => void onJoinGroup(activeGroup.id)}
-                  className="min-h-[40px] rounded-xl bg-[#00D9FF] px-5 text-xs font-semibold text-[#020617] hover:bg-[#3CE3FF] cursor-pointer"
+                  className="min-h-[40px] rounded-xl bg-[#0284C7] dark:bg-[#00D9FF] px-5 text-xs font-semibold text-white dark:text-[#020617] hover:bg-[#0369A1] dark:hover:bg-[#3CE3FF] cursor-pointer"
                 >
                   {activeGroup.accessType === 'Private' ? 'Request to join' : 'Join group'}
                 </button>
@@ -429,7 +429,7 @@ export function GroupsView({
               <button
                 type="button"
                 onClick={() => onReportGroup(activeGroup)}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/12 px-3 text-xs text-[#94A3B8] hover:border-rose-400/40 hover:text-rose-200 cursor-pointer"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 dark:border-white/12 px-3 text-xs text-slate-600 dark:text-[#94A3B8] hover:border-rose-400/40 hover:text-rose-700 dark:hover:text-rose-200 cursor-pointer"
               >
                 <Flag className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Report</span>
@@ -442,7 +442,7 @@ export function GroupsView({
         <div
           role="tablist"
           aria-label="Group sections"
-          className="flex flex-wrap items-center gap-1 rounded-xl border border-white/10 bg-[#071022]/85 p-1"
+          className="flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#071022]/85 p-1 shadow-xs dark:shadow-none"
         >
           {(
             [
@@ -485,8 +485,8 @@ export function GroupsView({
               onClick={() => setGroupSubTab(t.id)}
               className={`min-h-[36px] rounded-lg px-3.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                 groupSubTab === t.id
-                  ? 'bg-[#00D9FF] text-[#020617]'
-                  : 'text-[#94A3B8] hover:text-white'
+                  ? 'bg-[#0284C7] text-white dark:bg-[#00D9FF] dark:text-[#020617]'
+                  : 'text-slate-600 hover:text-slate-950 dark:text-[#94A3B8] dark:hover:text-white'
               }`}
             >
               {t.label}
@@ -500,9 +500,9 @@ export function GroupsView({
             {isMember && (
               <form
                 onSubmit={handlePostSubmit}
-                className="rounded-2xl border border-white/10 bg-[#071022]/85 p-5 space-y-3"
+                className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#071022]/85 p-5 space-y-3 shadow-sm dark:shadow-none"
               >
-                <label htmlFor="grp-post-body" className="block text-xs font-semibold text-white">
+                <label htmlFor="grp-post-body" className="block text-xs font-semibold text-slate-950 dark:text-white">
                   Share an update, question, or progress milestone with {activeGroup.name}
                 </label>
                 <textarea
@@ -511,28 +511,28 @@ export function GroupsView({
                   value={postDraft}
                   onChange={(e) => setPostDraft(e.target.value)}
                   placeholder="Drop a question, link, or study goal for the group…"
-                  className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2.5 text-sm text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none"
+                  className="w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-4 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
                 />
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   {canModerate ? (
-                    <label className="inline-flex items-center gap-2 text-xs text-[#CBD5E1] cursor-pointer">
+                    <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-[#CBD5E1] cursor-pointer">
                       <input
                         type="checkbox"
                         checked={pinPost}
                         onChange={(e) => setPinPost(e.target.checked)}
-                        className="accent-[#00D9FF]"
+                        className="accent-[#0284C7] dark:accent-[#00D9FF]"
                       />
                       <span>Pin announcement to top</span>
                     </label>
                   ) : (
-                    <span className="text-[11px] text-[#64748B]">
+                    <span className="text-[11px] text-slate-500 dark:text-[#64748B]">
                       Visible to group members
                     </span>
                   )}
                   <button
                     type="submit"
                     disabled={busyAction || postDraft.trim().length < 3}
-                    className="min-h-[38px] rounded-xl bg-[#00D9FF] px-4 text-xs font-semibold text-[#020617] hover:bg-[#3CE3FF] cursor-pointer disabled:opacity-50"
+                    className="min-h-[38px] rounded-xl bg-[#0284C7] dark:bg-[#00D9FF] px-4 text-xs font-semibold text-white dark:text-[#020617] hover:bg-[#0369A1] dark:hover:bg-[#3CE3FF] cursor-pointer disabled:opacity-50"
                   >
                     Post to feed
                   </button>
@@ -541,7 +541,7 @@ export function GroupsView({
             )}
 
             {activeGroup.posts.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-white/12 p-8 text-center text-xs text-[#94A3B8]">
+              <div className="rounded-2xl border border-dashed border-slate-300 dark:border-white/12 bg-white dark:bg-transparent p-8 text-center text-xs text-slate-600 dark:text-[#94A3B8]">
                 No posts in this group yet. Join and start the first conversation.
               </div>
             ) : (
@@ -549,7 +549,7 @@ export function GroupsView({
                 {activeGroup.posts.map((post) => (
                   <article
                     key={post.id}
-                    className="rounded-2xl border border-white/10 bg-[#071022]/85 p-5"
+                    className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#071022]/85 p-5 shadow-sm dark:shadow-none"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2.5">
@@ -559,20 +559,20 @@ export function GroupsView({
                           size="sm"
                         />
                         <div>
-                          <p className="text-xs font-semibold text-white">
+                          <p className="text-xs font-semibold text-slate-950 dark:text-white">
                             {post.authorName}
                           </p>
-                          <p className="font-mono-num text-[11px] text-[#64748B]">
+                          <p className="font-mono-num text-[11px] text-slate-500 dark:text-[#64748B]">
                             {post.createdAt}
                             {post.pinned ? ' · Pinned by host' : ''}
                           </p>
                         </div>
                       </div>
                       {post.pinned && (
-                        <Pin className="h-3.5 w-3.5 text-[#00D9FF]" aria-label="Pinned post" />
+                        <Pin className="h-3.5 w-3.5 text-[#0284C7] dark:text-[#00D9FF]" aria-label="Pinned post" />
                       )}
                     </div>
-                    <p className="mt-3 text-sm leading-relaxed text-[#E2E8F0]">
+                    <p className="mt-3 text-sm leading-relaxed text-slate-700 dark:text-[#E2E8F0]">
                       {post.body}
                     </p>
                   </article>
@@ -584,10 +584,10 @@ export function GroupsView({
 
         {/* SUB-TAB: GROUP CHAT */}
         {groupSubTab === 'chat' && (
-          <section className="flex flex-col rounded-2xl border border-white/10 bg-[#071022]/85 overflow-hidden">
-            <div className="max-h-[380px] min-h-[260px] space-y-3 overflow-y-auto p-5">
+          <section className="flex flex-col rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#071022]/85 overflow-hidden shadow-sm dark:shadow-none">
+            <div className="max-h-[380px] min-h-[260px] space-y-3 overflow-y-auto p-5 bg-slate-50/40 dark:bg-transparent">
               {activeGroup.chat.length === 0 ? (
-                <p className="text-center text-xs text-[#64748B] py-12">
+                <p className="text-center text-xs text-slate-500 dark:text-[#64748B] py-12">
                   Say hello in {activeGroup.name} group chat.
                 </p>
               ) : (
@@ -601,13 +601,13 @@ export function GroupsView({
                       <div
                         className={`max-w-[82%] rounded-2xl px-4 py-2.5 text-xs ${
                           isMine
-                            ? 'bg-[#00D9FF]/15 border border-[#00D9FF]/35 text-white'
-                            : 'bg-white/[0.04] border border-white/10 text-[#E2E8F0]'
+                            ? 'bg-sky-50 border border-sky-200 text-slate-900 dark:bg-[#00D9FF]/15 dark:border-[#00D9FF]/35 dark:text-white'
+                            : 'bg-white border border-slate-200 text-slate-800 dark:bg-white/[0.04] dark:border-white/10 dark:text-[#E2E8F0] shadow-xs dark:shadow-none'
                         }`}
                       >
-                        <p className="font-semibold text-[#7DD3FC]">
+                        <p className="font-semibold text-[#0284C7] dark:text-[#7DD3FC]">
                           {msg.senderName}{' '}
-                          <span className="font-mono-num font-normal text-[#64748B]">
+                          <span className="font-mono-num font-normal text-slate-400 dark:text-[#64748B]">
                             · {msg.timestamp}
                           </span>
                         </p>
@@ -621,7 +621,7 @@ export function GroupsView({
 
             <form
               onSubmit={handleChatSubmit}
-              className="flex items-center gap-2 border-t border-white/10 p-4"
+              className="flex items-center gap-2 border-t border-slate-200 dark:border-white/10 p-4"
             >
               <input
                 type="text"
@@ -634,12 +634,12 @@ export function GroupsView({
                     : 'Join this group to participate in group chat'
                 }
                 aria-label="Group chat message"
-                className="min-h-[42px] flex-1 rounded-xl border border-white/15 bg-white/[0.04] px-4 text-xs text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none disabled:opacity-50"
+                className="min-h-[42px] flex-1 rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-4 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none disabled:opacity-50"
               />
               <button
                 type="submit"
                 disabled={!isMember || busyAction || !chatDraft.trim()}
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#00D9FF] px-4 text-xs font-semibold text-[#020617] hover:bg-[#3CE3FF] cursor-pointer disabled:opacity-50"
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#0284C7] dark:bg-[#00D9FF] px-4 text-xs font-semibold text-white dark:text-[#020617] hover:bg-[#0369A1] dark:hover:bg-[#3CE3FF] cursor-pointer disabled:opacity-50"
               >
                 <Send className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Send</span>
@@ -654,11 +654,11 @@ export function GroupsView({
             {isMember && (
               <form
                 onSubmit={handleResourceSubmit}
-                className="rounded-2xl border border-white/10 bg-[#071022]/85 p-5 space-y-3"
+                className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#071022]/85 p-5 space-y-3 shadow-sm dark:shadow-none"
               >
-                <h3 className="text-xs font-semibold text-white">Pin a study resource</h3>
+                <h3 className="text-xs font-semibold text-slate-950 dark:text-white">Pin a study resource</h3>
                 {resError && (
-                  <p role="alert" className="text-xs text-[#FDA4AF]">
+                  <p role="alert" className="text-xs text-rose-600 dark:text-[#FDA4AF]">
                     {resError}
                   </p>
                 )}
@@ -668,19 +668,19 @@ export function GroupsView({
                     value={resTitle}
                     onChange={(e) => setResTitle(e.target.value)}
                     placeholder="Resource title (e.g. TypeScript Handbook)"
-                    className="min-h-[42px] rounded-xl border border-white/15 bg-white/[0.04] px-3.5 text-xs text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none sm:col-span-5"
+                    className="min-h-[42px] rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-3.5 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none sm:col-span-5"
                   />
                   <input
                     type="url"
                     value={resUrl}
                     onChange={(e) => setResUrl(e.target.value)}
                     placeholder="https://..."
-                    className="min-h-[42px] rounded-xl border border-white/15 bg-white/[0.04] px-3.5 text-xs text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none sm:col-span-5"
+                    className="min-h-[42px] rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-3.5 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none sm:col-span-5"
                   />
                   <button
                     type="submit"
                     disabled={busyAction}
-                    className="min-h-[42px] rounded-xl bg-[#00D9FF] px-4 text-xs font-semibold text-[#020617] hover:bg-[#3CE3FF] cursor-pointer sm:col-span-2"
+                    className="min-h-[42px] rounded-xl bg-[#0284C7] dark:bg-[#00D9FF] px-4 text-xs font-semibold text-white dark:text-[#020617] hover:bg-[#0369A1] dark:hover:bg-[#3CE3FF] cursor-pointer sm:col-span-2"
                   >
                     Pin link
                   </button>
@@ -688,9 +688,9 @@ export function GroupsView({
               </form>
             )}
 
-            <div className="divide-y divide-white/8 rounded-2xl border border-white/10 bg-[#071022]/85">
+            <div className="divide-y divide-slate-200 dark:divide-white/8 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#071022]/85 shadow-sm dark:shadow-none">
               {activeGroup.pinnedResources.length === 0 ? (
-                <p className="p-6 text-xs text-[#64748B]">
+                <p className="p-6 text-xs text-slate-500 dark:text-[#64748B]">
                   No resources pinned yet.
                 </p>
               ) : (
@@ -700,14 +700,14 @@ export function GroupsView({
                     className="flex flex-wrap items-center justify-between gap-3 p-4"
                   >
                     <div>
-                      <p className="text-sm font-semibold text-white">{res.title}</p>
-                      <p className="text-xs text-[#94A3B8]">Pinned by {res.addedBy}</p>
+                      <p className="text-sm font-semibold text-slate-950 dark:text-white">{res.title}</p>
+                      <p className="text-xs text-slate-600 dark:text-[#94A3B8]">Pinned by {res.addedBy}</p>
                     </div>
                     <a
                       href={res.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-white/15 px-3 text-xs font-semibold text-[#7DD3FC] hover:border-[#00D9FF]/50 hover:text-white"
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-300 dark:border-white/15 px-3 text-xs font-semibold text-[#0284C7] dark:text-[#7DD3FC] hover:border-[#0284C7] dark:hover:border-[#00D9FF]/50 hover:text-slate-950 dark:hover:text-white"
                     >
                       <span>Open link</span>
                       <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -730,7 +730,7 @@ export function GroupsView({
                     setSessError(null);
                     setHostSessionOpen((v) => !v);
                   }}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#00D9FF] px-4 text-xs font-semibold text-[#020617] hover:bg-[#3CE3FF] cursor-pointer"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#0284C7] dark:bg-[#00D9FF] px-4 text-xs font-semibold text-white dark:text-[#020617] hover:bg-[#0369A1] dark:hover:bg-[#3CE3FF] cursor-pointer"
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{hostSessionOpen ? 'Close form' : 'Host community session'}</span>
@@ -779,13 +779,13 @@ export function GroupsView({
                     setBusyAction(false);
                   }
                 }}
-                className="rounded-2xl border border-[#00D9FF]/30 bg-[#071022]/90 p-5 space-y-3"
+                className="rounded-2xl border border-sky-200 dark:border-[#00D9FF]/30 bg-white dark:bg-[#071022]/90 p-5 space-y-3 shadow-sm dark:shadow-none"
               >
-                <h3 className="text-xs font-semibold text-white">
+                <h3 className="text-xs font-semibold text-slate-950 dark:text-white">
                   Host a session in {activeGroup.name} (stays inside this group only)
                 </h3>
                 {sessError && (
-                  <p role="alert" className="text-xs text-rose-300">
+                  <p role="alert" className="text-xs text-rose-600 dark:text-rose-300">
                     {sessError}
                   </p>
                 )}
@@ -797,7 +797,7 @@ export function GroupsView({
                     value={sessTitle}
                     onChange={(e) => setSessTitle(e.target.value)}
                     placeholder="Session title (e.g. System Design Workshop)"
-                    className="min-h-[40px] rounded-xl border border-white/15 bg-white/[0.04] px-3 text-xs text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none"
+                    className="min-h-[40px] rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-3 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
                   />
                   <input
                     type="text"
@@ -806,14 +806,14 @@ export function GroupsView({
                     value={sessTopic}
                     onChange={(e) => setSessTopic(e.target.value)}
                     placeholder="Topic (e.g. Distributed Systems)"
-                    className="min-h-[40px] rounded-xl border border-white/15 bg-white/[0.04] px-3 text-xs text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none"
+                    className="min-h-[40px] rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-3 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
                   />
                   <input
                     type="date"
                     required
                     value={sessDate}
                     onChange={(e) => setSessDate(e.target.value)}
-                    className="min-h-[40px] rounded-xl border border-white/15 bg-white/[0.04] px-3 text-xs text-white focus:border-[#00D9FF] focus:outline-none"
+                    className="min-h-[40px] rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-3 text-xs text-slate-900 dark:text-white focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
                   />
                   <div className="flex gap-2">
                     <input
@@ -821,7 +821,7 @@ export function GroupsView({
                       required
                       value={sessTime}
                       onChange={(e) => setSessTime(e.target.value)}
-                      className="min-h-[40px] flex-1 rounded-xl border border-white/15 bg-white/[0.04] px-3 text-xs text-white focus:border-[#00D9FF] focus:outline-none"
+                      className="min-h-[40px] flex-1 rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-3 text-xs text-slate-900 dark:text-white focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
                     />
                     <input
                       type="number"
@@ -830,7 +830,7 @@ export function GroupsView({
                       value={sessMax}
                       onChange={(e) => setSessMax(Number(e.target.value) || 50)}
                       title="Max participants (50/100/200/500/1000+ milestones)"
-                      className="min-h-[40px] w-24 rounded-xl border border-white/15 bg-white/[0.04] px-3 text-xs text-white focus:border-[#00D9FF] focus:outline-none"
+                      className="min-h-[40px] w-24 rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-3 text-xs text-slate-900 dark:text-white focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
                     />
                   </div>
                 </div>
@@ -841,7 +841,7 @@ export function GroupsView({
                   value={sessDesc}
                   onChange={(e) => setSessDesc(e.target.value)}
                   placeholder="Describe what peers will learn or build in this session (min 15 chars)…"
-                  className="w-full rounded-xl border border-white/15 bg-white/[0.04] p-3 text-xs text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none"
+                  className="w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] p-3 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
                 />
                 <div className="flex items-center justify-between">
                   <select
@@ -849,7 +849,7 @@ export function GroupsView({
                     onChange={(e) =>
                       setSessAccess(e.target.value as 'Public' | 'Approval-based')
                     }
-                    className="min-h-[36px] rounded-xl border border-white/15 bg-[#040B1A] px-3 text-xs text-white"
+                    className="min-h-[36px] rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-[#040B1A] px-3 text-xs text-slate-900 dark:text-white"
                   >
                     <option value="Public">Open to group members</option>
                     <option value="Approval-based">Approval-based</option>
@@ -857,7 +857,7 @@ export function GroupsView({
                   <button
                     type="submit"
                     disabled={busyAction}
-                    className="min-h-[38px] rounded-xl bg-[#00D9FF] px-4 text-xs font-semibold text-[#020617] hover:bg-[#3CE3FF] cursor-pointer disabled:opacity-50"
+                    className="min-h-[38px] rounded-xl bg-[#0284C7] dark:bg-[#00D9FF] px-4 text-xs font-semibold text-white dark:text-[#020617] hover:bg-[#0369A1] dark:hover:bg-[#3CE3FF] cursor-pointer disabled:opacity-50"
                   >
                     {busyAction ? 'Publishing…' : 'Publish session'}
                   </button>
@@ -867,7 +867,7 @@ export function GroupsView({
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {relatedSessions.length === 0 ? (
-                <div className="col-span-full rounded-2xl border border-dashed border-white/12 p-8 text-center text-xs text-[#94A3B8]">
+                <div className="col-span-full rounded-2xl border border-dashed border-slate-300 dark:border-white/12 bg-white dark:bg-transparent p-8 text-center text-xs text-slate-600 dark:text-[#94A3B8]">
                   No upcoming sessions hosted in this group yet.
                 </div>
               ) : (
@@ -879,38 +879,38 @@ export function GroupsView({
                   return (
                     <article
                       key={session.id}
-                      className="flex flex-col justify-between rounded-2xl border border-white/10 bg-[#071022]/85 p-5"
+                      className="flex flex-col justify-between rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#071022]/85 p-5 shadow-sm dark:shadow-none"
                     >
                       <div>
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
                             {session.isLiveNow && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-[#00D9FF]/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#00D9FF]">
-                                <span className="h-1.5 w-1.5 rounded-full bg-[#00D9FF]" />
+                              <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 dark:bg-[#00D9FF]/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#0284C7] dark:text-[#00D9FF]">
+                                <span className="h-1.5 w-1.5 rounded-full bg-[#0284C7] dark:bg-[#00D9FF]" />
                                 Live
                               </span>
                             )}
-                            <span className="font-mono-num text-[11px] text-[#7DD3FC]">
+                            <span className="font-mono-num text-[11px] text-[#0284C7] dark:text-[#7DD3FC]">
                               {session.topic}
                             </span>
                           </div>
                           {(isHosting || isJoined) && (
-                            <span className="rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-200">
+                            <span className="rounded-full border border-emerald-300 dark:border-emerald-400/30 bg-emerald-50 dark:bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-200">
                               {isHosting ? 'Hosting' : 'Joined'}
                             </span>
                           )}
                         </div>
-                        <h3 className="mt-2 font-display text-base font-bold text-white">
+                        <h3 className="mt-2 font-display text-base font-bold text-slate-950 dark:text-white">
                           {session.title}
                         </h3>
-                        <p className="mt-1 line-clamp-2 text-xs text-[#CBD5E1]">
+                        <p className="mt-1 line-clamp-2 text-xs text-slate-600 dark:text-[#CBD5E1]">
                           {session.description}
                         </p>
-                        <p className="mt-2 font-mono-num text-[11px] text-[#94A3B8]">
+                        <p className="mt-2 font-mono-num text-[11px] text-slate-500 dark:text-[#94A3B8]">
                           {session.dateLabel} · {session.time} · {session.mode} ·{' '}
                           {session.participantsCount}/{session.maxParticipants} peers
                         </p>
-                        <p className="mt-0.5 text-xs text-[#94A3B8]">
+                        <p className="mt-0.5 text-xs text-slate-600 dark:text-[#94A3B8]">
                           hosted by {session.hostName}
                         </p>
                       </div>
@@ -919,7 +919,7 @@ export function GroupsView({
                           <button
                             type="button"
                             onClick={() => void onJoinGroup(activeGroup.id)}
-                            className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#00D9FF]/45 bg-[#00D9FF]/12 px-4 text-xs font-semibold text-white hover:bg-[#00D9FF] hover:text-[#020617] cursor-pointer"
+                            className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-sky-200 dark:border-[#00D9FF]/45 bg-sky-50 dark:bg-[#00D9FF]/12 px-4 text-xs font-semibold text-[#0369A1] dark:text-white hover:bg-[#0284C7] hover:text-white dark:hover:bg-[#00D9FF] dark:hover:text-[#020617] cursor-pointer"
                           >
                             <Users className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>Join group to enter</span>
@@ -928,7 +928,7 @@ export function GroupsView({
                           <button
                             type="button"
                             onClick={() => launchGroupSessionRoom(session)}
-                            className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#00D9FF] px-4 text-xs font-semibold text-[#020617] hover:bg-[#3CE3FF] cursor-pointer"
+                            className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0284C7] dark:bg-[#00D9FF] px-4 text-xs font-semibold text-white dark:text-[#020617] hover:bg-[#0369A1] dark:hover:bg-[#3CE3FF] cursor-pointer"
                           >
                             <Video className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>Enter live room</span>
@@ -937,7 +937,7 @@ export function GroupsView({
                           <button
                             type="button"
                             onClick={() => void onJoinSession(session)}
-                            className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-500/15 px-4 text-xs font-semibold text-amber-200 hover:bg-amber-500/20 cursor-pointer"
+                            className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-amber-300 dark:border-amber-400/40 bg-amber-50 dark:bg-amber-500/15 px-4 text-xs font-semibold text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-500/20 cursor-pointer"
                           >
                             <Check className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>Requested</span>
@@ -946,7 +946,7 @@ export function GroupsView({
                           <button
                             type="button"
                             onClick={() => void onJoinSession(session)}
-                            className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#00D9FF] px-4 text-xs font-semibold text-[#020617] hover:bg-[#3CE3FF] cursor-pointer"
+                            className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0284C7] dark:bg-[#00D9FF] px-4 text-xs font-semibold text-white dark:text-[#020617] hover:bg-[#0369A1] dark:hover:bg-[#3CE3FF] cursor-pointer"
                           >
                             <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>Request seat</span>
@@ -966,7 +966,7 @@ export function GroupsView({
                                 setJoiningSessionId(null);
                               }
                             }}
-                            className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#00D9FF] px-4 text-xs font-semibold text-[#020617] hover:bg-[#3CE3FF] cursor-pointer disabled:opacity-60"
+                            className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0284C7] dark:bg-[#00D9FF] px-4 text-xs font-semibold text-white dark:text-[#020617] hover:bg-[#0369A1] dark:hover:bg-[#3CE3FF] cursor-pointer disabled:opacity-60"
                           >
                             <Video className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>{isJoining ? 'Joining…' : 'Join & enter room'}</span>
@@ -977,10 +977,10 @@ export function GroupsView({
                           onClick={() => void handleShareGroupSession(session.id)}
                           aria-label={`Copy invite link for ${session.title}`}
                           title="Copy meeting invite link"
-                          className="inline-flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/[0.03] text-[#7DD3FC] transition-colors hover:border-[#00D9FF]/50 hover:text-white cursor-pointer"
+                          className="inline-flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.03] text-[#0284C7] dark:text-[#7DD3FC] transition-colors hover:border-[#0284C7] dark:hover:border-[#00D9FF]/50 hover:text-slate-950 dark:hover:text-white cursor-pointer"
                         >
                           {copiedSessionId === session.id ? (
-                            <Check className="h-4 w-4 text-emerald-300" aria-hidden="true" />
+                            <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-300" aria-hidden="true" />
                           ) : (
                             <Share2 className="h-4 w-4" aria-hidden="true" />
                           )}
@@ -1011,7 +1011,7 @@ export function GroupsView({
                 <button
                   type="button"
                   onClick={() => setUploadProjOpen((v) => !v)}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#00D9FF] px-4 text-xs font-semibold text-[#020617] hover:bg-[#3CE3FF] cursor-pointer"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#0284C7] dark:bg-[#00D9FF] px-4 text-xs font-semibold text-white dark:text-[#020617] hover:bg-[#0369A1] dark:hover:bg-[#3CE3FF] cursor-pointer"
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{uploadProjOpen ? 'Close form' : 'Upload & verify project'}</span>
@@ -1054,9 +1054,9 @@ export function GroupsView({
                     setBusyAction(false);
                   }
                 }}
-                className="rounded-2xl border border-[#00D9FF]/30 bg-[#071022]/90 p-5 space-y-3"
+                className="rounded-2xl border border-sky-200 dark:border-[#00D9FF]/30 bg-white dark:bg-[#071022]/90 p-5 space-y-3 shadow-sm dark:shadow-none"
               >
-                <h3 className="text-xs font-semibold text-white">
+                <h3 className="text-xs font-semibold text-slate-950 dark:text-white">
                   Upload technical project to {activeGroup.name} (AI score &ge; 40 earns Technical credits)
                 </h3>
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -1066,7 +1066,7 @@ export function GroupsView({
                     value={projTitle}
                     onChange={(e) => setProjTitle(e.target.value)}
                     placeholder="Project title"
-                    className="min-h-[40px] rounded-xl border border-white/15 bg-white/[0.04] px-3 text-xs text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none"
+                    className="min-h-[40px] rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-3 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
                   />
                   <input
                     type="text"
@@ -1074,7 +1074,7 @@ export function GroupsView({
                     value={projSkills}
                     onChange={(e) => setProjSkills(e.target.value)}
                     placeholder="Skills used (comma-separated, e.g. React, TypeScript)"
-                    className="min-h-[40px] rounded-xl border border-white/15 bg-white/[0.04] px-3 text-xs text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none"
+                    className="min-h-[40px] rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-3 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
                   />
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -1083,7 +1083,7 @@ export function GroupsView({
                     value={projGithub}
                     onChange={(e) => setProjGithub(e.target.value)}
                     placeholder="GitHub repository URL (https://github.com/owner/repo)"
-                    className="min-h-[40px] flex-1 rounded-xl border border-white/15 bg-white/[0.04] px-3 text-xs text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none"
+                    className="min-h-[40px] flex-1 rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-3 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
                   />
                   <button
                     type="button"
@@ -1110,7 +1110,7 @@ export function GroupsView({
                         setVerifyingProj(false);
                       }
                     }}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#00D9FF]/45 bg-[#00D9FF]/10 px-3 text-xs font-semibold text-[#7DD3FC] hover:bg-[#00D9FF]/20 cursor-pointer disabled:opacity-50"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-sky-200 dark:border-[#00D9FF]/45 bg-sky-50 dark:bg-[#00D9FF]/10 px-3 text-xs font-semibold text-[#0284C7] dark:text-[#7DD3FC] hover:bg-sky-100 dark:hover:bg-[#00D9FF]/20 cursor-pointer disabled:opacity-50"
                   >
                     {verifyingProj ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -1126,7 +1126,7 @@ export function GroupsView({
                   value={projDesc}
                   onChange={(e) => setProjDesc(e.target.value)}
                   placeholder="Project description (min 16 chars)…"
-                  className="w-full rounded-xl border border-white/15 bg-white/[0.04] p-3 text-xs text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none"
+                  className="w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] p-3 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
                 />
                 <textarea
                   rows={2}
@@ -1134,19 +1134,19 @@ export function GroupsView({
                   value={projJourney}
                   onChange={(e) => setProjJourney(e.target.value)}
                   placeholder="Learning journey & key takeaways (min 12 chars)…"
-                  className="w-full rounded-xl border border-white/15 bg-white/[0.04] p-3 text-xs text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none"
+                  className="w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] p-3 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
                 />
                 {projReport && (
-                  <div className="rounded-xl border border-emerald-400/35 bg-emerald-500/10 p-3 text-xs text-emerald-100">
+                  <div className="rounded-xl border border-emerald-300 dark:border-emerald-400/35 bg-emerald-50 dark:bg-emerald-500/10 p-3 text-xs text-emerald-900 dark:text-emerald-100">
                     <p className="font-semibold">
                       AI Score: {projReport.overallScore}/100 ({projReport.verificationStatus}) ·{' '}
                       {projReport.filesAnalyzed.length} files analyzed
                     </p>
-                    <p className="mt-1 text-[11px] text-emerald-200/90">{projReport.summary}</p>
+                    <p className="mt-1 text-[11px] text-emerald-800 dark:text-emerald-200/90">{projReport.summary}</p>
                   </div>
                 )}
                 {projError && (
-                  <p role="alert" className="text-xs text-[#FDA4AF]">
+                  <p role="alert" className="text-xs text-rose-600 dark:text-[#FDA4AF]">
                     {projError}
                   </p>
                 )}
@@ -1154,7 +1154,7 @@ export function GroupsView({
                   <button
                     type="submit"
                     disabled={busyAction}
-                    className="min-h-[38px] rounded-xl bg-[#00D9FF] px-4 text-xs font-semibold text-[#020617] hover:bg-[#3CE3FF] cursor-pointer disabled:opacity-50"
+                    className="min-h-[38px] rounded-xl bg-[#0284C7] dark:bg-[#00D9FF] px-4 text-xs font-semibold text-white dark:text-[#020617] hover:bg-[#0369A1] dark:hover:bg-[#3CE3FF] cursor-pointer disabled:opacity-50"
                   >
                     {busyAction ? 'Publishing…' : 'Publish to community'}
                   </button>
@@ -1164,7 +1164,7 @@ export function GroupsView({
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {projects.filter((p) => p.groupId === activeGroup.id).length === 0 ? (
-                <div className="col-span-full rounded-2xl border border-dashed border-white/12 p-8 text-center text-xs text-[#94A3B8]">
+                <div className="col-span-full rounded-2xl border border-dashed border-slate-300 dark:border-white/12 bg-white dark:bg-transparent p-8 text-center text-xs text-slate-600 dark:text-[#94A3B8]">
                   No community projects uploaded yet. Upload a project with a GitHub repo to earn Technical credits!
                 </div>
               ) : (
@@ -1173,24 +1173,24 @@ export function GroupsView({
                   .map((p) => (
                     <article
                       key={p.id}
-                      className="rounded-2xl border border-white/10 bg-[#071022]/85 p-5 space-y-2.5"
+                      className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#071022]/85 p-5 space-y-2.5 shadow-sm dark:shadow-none"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <h3 className="font-display text-sm font-bold text-white">
+                          <h3 className="font-display text-sm font-bold text-slate-950 dark:text-white">
                             {p.title}
                           </h3>
-                          <p className="text-[11px] text-[#94A3B8]">
+                          <p className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
                             by {p.creatorName} · {p.createdAt}
                           </p>
                         </div>
                         {p.aiVerificationReport && (
-                          <span className="rounded-lg border border-[#00D9FF]/40 bg-[#00D9FF]/10 px-2.5 py-0.5 font-mono-num text-[11px] font-bold text-[#00D9FF]">
+                          <span className="rounded-lg border border-sky-200 dark:border-[#00D9FF]/40 bg-sky-50 dark:bg-[#00D9FF]/10 px-2.5 py-0.5 font-mono-num text-[11px] font-bold text-[#0284C7] dark:text-[#00D9FF]">
                             AI {p.aiVerificationReport.overallScore}/100
                           </span>
                         )}
                       </div>
-                      <p className="text-xs leading-relaxed text-[#CBD5E1] line-clamp-3">
+                      <p className="text-xs leading-relaxed text-slate-600 dark:text-[#CBD5E1] line-clamp-3">
                         {p.description}
                       </p>
                       {p.githubUrl && (
@@ -1198,7 +1198,7 @@ export function GroupsView({
                           href={p.githubUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-[11px] font-medium text-[#7DD3FC] hover:underline"
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-[#0284C7] dark:text-[#7DD3FC] hover:underline"
                         >
                           <ExternalLink className="h-3 w-3" aria-hidden="true" />
                           <span>View GitHub repository</span>
@@ -1215,14 +1215,14 @@ export function GroupsView({
         {groupSubTab === 'members' && (
           <div className="space-y-5">
             {canModerate && activeGroup.pendingRequests.length > 0 && (
-              <section className="rounded-2xl border border-amber-400/30 bg-amber-500/8 p-5 space-y-3">
-                <h3 className="flex items-center gap-2 text-xs font-semibold text-amber-200">
+              <section className="rounded-2xl border border-amber-300 dark:border-amber-400/30 bg-amber-50 dark:bg-amber-500/8 p-5 space-y-3">
+                <h3 className="flex items-center gap-2 text-xs font-semibold text-amber-800 dark:text-amber-200">
                   <Shield className="h-4 w-4" aria-hidden="true" />
                   <span>
                     Pending join requests ({activeGroup.pendingRequests.length})
                   </span>
                 </h3>
-                <div className="divide-y divide-white/8">
+                <div className="divide-y divide-amber-200/70 dark:divide-white/8">
                   {activeGroup.pendingRequests.map((reqPeer) => (
                     <div
                       key={reqPeer.userId}
@@ -1234,7 +1234,7 @@ export function GroupsView({
                           name={reqPeer.name}
                           size="sm"
                         />
-                        <span className="text-xs font-semibold text-white">
+                        <span className="text-xs font-semibold text-slate-950 dark:text-white">
                           {reqPeer.name}
                         </span>
                       </div>
@@ -1248,7 +1248,7 @@ export function GroupsView({
                               'approve'
                             )
                           }
-                          className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#00D9FF] px-3 text-xs font-semibold text-[#020617] cursor-pointer"
+                          className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#0284C7] dark:bg-[#00D9FF] px-3 text-xs font-semibold text-white dark:text-[#020617] cursor-pointer"
                         >
                           <Check className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Approve</span>
@@ -1262,7 +1262,7 @@ export function GroupsView({
                               'decline'
                             )
                           }
-                          className="min-h-[34px] rounded-lg border border-white/15 px-3 text-xs font-semibold text-[#CBD5E1] cursor-pointer"
+                          className="min-h-[34px] rounded-lg border border-slate-300 dark:border-white/15 px-3 text-xs font-semibold text-slate-700 dark:text-[#CBD5E1] cursor-pointer"
                         >
                           Decline
                         </button>
@@ -1273,7 +1273,7 @@ export function GroupsView({
               </section>
             )}
 
-            <section className="divide-y divide-white/8 rounded-2xl border border-white/10 bg-[#071022]/85">
+            <section className="divide-y divide-slate-200 dark:divide-white/8 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#071022]/85 shadow-sm dark:shadow-none">
               {activeGroup.members.map((member) => (
                 <div
                   key={member.userId}
@@ -1290,10 +1290,10 @@ export function GroupsView({
                       size="sm"
                     />
                     <div>
-                      <p className="text-xs font-semibold text-white hover:text-[#00D9FF]">
+                      <p className="text-xs font-semibold text-slate-950 hover:text-[#0284C7] dark:text-white dark:hover:text-[#00D9FF]">
                         {member.name}
                       </p>
-                      <p className="text-[11px] capitalize text-[#7DD3FC]">
+                      <p className="text-[11px] capitalize text-[#0284C7] dark:text-[#7DD3FC]">
                         {member.role}
                       </p>
                     </div>
@@ -1311,7 +1311,7 @@ export function GroupsView({
                               member.role === 'admin' ? 'member' : 'admin'
                             )
                           }
-                          className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[#00D9FF]/35 bg-[#00D9FF]/10 px-2.5 text-xs font-medium text-[#7DD3FC] hover:bg-[#00D9FF]/20 cursor-pointer"
+                          className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-sky-200 dark:border-[#00D9FF]/35 bg-sky-50 dark:bg-[#00D9FF]/10 px-2.5 text-xs font-medium text-[#0284C7] dark:text-[#7DD3FC] hover:bg-sky-100 dark:hover:bg-[#00D9FF]/20 cursor-pointer"
                         >
                           <Shield className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>
@@ -1324,7 +1324,7 @@ export function GroupsView({
                         onClick={() =>
                           void onRemoveMember(activeGroup.id, member.userId)
                         }
-                        className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-white/12 px-2.5 text-xs text-[#94A3B8] hover:border-rose-400/40 hover:text-rose-200 cursor-pointer"
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-200 dark:border-white/12 px-2.5 text-xs text-slate-600 dark:text-[#94A3B8] hover:border-rose-400/40 hover:text-rose-700 dark:hover:text-rose-200 cursor-pointer"
                       >
                         <UserMinus className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Remove</span>
@@ -1341,13 +1341,13 @@ export function GroupsView({
         {groupSubTab === 'admin-insights' && canModerate && activeGroup.adminInsights && (
           <div className="space-y-6">
             {/* Student Leaderboards (Admin-only) */}
-            <section className="rounded-2xl border border-[#00D9FF]/25 bg-[#071022]/85 p-5 space-y-5">
+            <section className="rounded-2xl border border-sky-200 dark:border-[#00D9FF]/25 bg-white dark:bg-[#071022]/85 p-5 space-y-5 shadow-sm dark:shadow-none">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h3 className="font-display text-sm font-bold text-white">
+                  <h3 className="font-display text-sm font-bold text-slate-950 dark:text-white">
                     Institute Leaderboards (Admin Only)
                   </h3>
-                  <p className="text-xs text-[#94A3B8]">
+                  <p className="text-xs text-slate-600 dark:text-[#94A3B8]">
                     Overall and per-category contribution rankings across all students in this institute.
                   </p>
                 </div>
@@ -1367,8 +1367,8 @@ export function GroupsView({
                       onClick={() => setRankingSort(opt.id)}
                       className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
                         rankingSort === opt.id
-                          ? 'bg-[#00D9FF] text-[#020617]'
-                          : 'border border-white/12 text-[#94A3B8] hover:text-white'
+                          ? 'bg-[#0284C7] text-white dark:bg-[#00D9FF] dark:text-[#020617]'
+                          : 'border border-slate-200 text-slate-600 hover:text-slate-950 dark:border-white/12 dark:text-[#94A3B8] dark:hover:text-white'
                       }`}
                     >
                       {opt.label}
@@ -1382,10 +1382,10 @@ export function GroupsView({
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   {(
                     [
-                      { key: 'totalPoints', title: 'Overall #1', accent: 'border-[#00D9FF]/40 bg-[#00D9FF]/10 text-[#7DD3FC]' },
-                      { key: 'leadership', title: 'Leadership #1', accent: 'border-amber-400/35 bg-amber-500/10 text-amber-200' },
-                      { key: 'technical', title: 'Technical #1', accent: 'border-emerald-400/35 bg-emerald-500/10 text-emerald-200' },
-                      { key: 'teaching', title: 'Teaching #1', accent: 'border-violet-400/35 bg-violet-500/10 text-violet-200' },
+                      { key: 'totalPoints', title: 'Overall #1', accent: 'border-sky-200 dark:border-[#00D9FF]/40 bg-sky-50 dark:bg-[#00D9FF]/10 text-[#0284C7] dark:text-[#7DD3FC]' },
+                      { key: 'leadership', title: 'Leadership #1', accent: 'border-amber-200 dark:border-amber-400/35 bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-200' },
+                      { key: 'technical', title: 'Technical #1', accent: 'border-emerald-200 dark:border-emerald-400/35 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-200' },
+                      { key: 'teaching', title: 'Teaching #1', accent: 'border-violet-200 dark:border-violet-400/35 bg-violet-50 dark:bg-violet-500/10 text-violet-700 dark:text-violet-200' },
                     ] as const
                   ).map((cat) => {
                     const top = [...activeGroup.adminInsights!.rankings].sort(
@@ -1399,7 +1399,7 @@ export function GroupsView({
                         <p className="text-[10px] font-semibold uppercase tracking-wider opacity-85">
                           {cat.title}
                         </p>
-                        <p className="mt-1 truncate text-xs font-bold text-white">
+                        <p className="mt-1 truncate text-xs font-bold text-slate-950 dark:text-white">
                           {top ? top.name : '—'}
                         </p>
                         <p className="mt-0.5 font-mono-num text-sm font-bold">
@@ -1445,13 +1445,13 @@ export function GroupsView({
                     return (
                       <div
                         key={board.key}
-                        className="rounded-xl border border-white/10 bg-[#030712]/70 p-4 space-y-3"
+                        className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#030712]/70 p-4 space-y-3"
                       >
                         <div>
-                          <h4 className="font-display text-xs font-bold text-white">
+                          <h4 className="font-display text-xs font-bold text-slate-950 dark:text-white">
                             {board.title}
                           </h4>
-                          <p className="text-[11px] text-[#64748B]">{board.subtitle}</p>
+                          <p className="text-[11px] text-slate-500 dark:text-[#64748B]">{board.subtitle}</p>
                         </div>
                         <div className="space-y-2">
                           {sorted.slice(0, 8).map((row, idx) => (
@@ -1460,21 +1460,21 @@ export function GroupsView({
                                 <button
                                   type="button"
                                   onClick={() => onSelectPeer(row.userId)}
-                                  className="flex items-center gap-2 font-medium text-white hover:text-[#00D9FF] cursor-pointer"
+                                  className="flex items-center gap-2 font-medium text-slate-900 hover:text-[#0284C7] dark:text-white dark:hover:text-[#00D9FF] cursor-pointer"
                                 >
-                                  <span className="w-5 font-mono-num text-[11px] font-bold text-[#00D9FF]">
+                                  <span className="w-5 font-mono-num text-[11px] font-bold text-[#0284C7] dark:text-[#00D9FF]">
                                     #{idx + 1}
                                   </span>
                                   <PeerAvatar src={row.photoUrl} name={row.name} size="sm" />
                                   <span className="truncate">{row.name}</span>
                                 </button>
-                                <span className="font-mono-num font-bold text-white">
+                                <span className="font-mono-num font-bold text-slate-950 dark:text-white">
                                   {row[board.key]} pts
                                 </span>
                               </div>
-                              <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/8">
+                              <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-white/8">
                                 <div
-                                  className="h-full rounded-full bg-[#00D9FF]"
+                                  className="h-full rounded-full bg-[#0284C7] dark:bg-[#00D9FF]"
                                   style={{
                                     width: `${Math.round((row[board.key] / maxVal) * 100)}%`,
                                   }}
@@ -1491,7 +1491,7 @@ export function GroupsView({
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead>
-                      <tr className="border-b border-white/10 text-[11px] text-[#94A3B8]">
+                      <tr className="border-b border-slate-200 dark:border-white/10 text-[11px] text-slate-500 dark:text-[#94A3B8]">
                         <th className="py-2 pr-3">#</th>
                         <th className="py-2 pr-3">Member</th>
                         <th className="py-2 pr-3">Total</th>
@@ -1501,31 +1501,31 @@ export function GroupsView({
                         <th className="py-2">Projects / Sessions</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-white/8">
+                    <tbody className="divide-y divide-slate-200 dark:divide-white/8">
                       {[...activeGroup.adminInsights.rankings]
                         .sort((a, b) => b[rankingSort] - a[rankingSort])
                         .map((row, idx) => (
-                          <tr key={row.userId} className="text-[#E2E8F0]">
-                            <td className="py-2.5 pr-3 font-mono-num font-bold text-[#00D9FF]">
+                          <tr key={row.userId} className="text-slate-700 dark:text-[#E2E8F0]">
+                            <td className="py-2.5 pr-3 font-mono-num font-bold text-[#0284C7] dark:text-[#00D9FF]">
                               #{idx + 1}
                             </td>
                             <td className="py-2.5 pr-3">
                               <button
                                 type="button"
                                 onClick={() => onSelectPeer(row.userId)}
-                                className="flex items-center gap-2 font-semibold text-white hover:text-[#00D9FF] cursor-pointer"
+                                className="flex items-center gap-2 font-semibold text-slate-950 hover:text-[#0284C7] dark:text-white dark:hover:text-[#00D9FF] cursor-pointer"
                               >
                                 <PeerAvatar src={row.photoUrl} name={row.name} size="sm" />
                                 <span>{row.name}</span>
                               </button>
                             </td>
-                            <td className="py-2.5 pr-3 font-mono-num font-bold text-white">
+                            <td className="py-2.5 pr-3 font-mono-num font-bold text-slate-950 dark:text-white">
                               {row.totalPoints} pts
                             </td>
                             <td className="py-2.5 pr-3 font-mono-num">{row.leadership}</td>
                             <td className="py-2.5 pr-3 font-mono-num">{row.technical}</td>
                             <td className="py-2.5 pr-3 font-mono-num">{row.teaching}</td>
-                            <td className="py-2.5 font-mono-num text-[#94A3B8]">
+                            <td className="py-2.5 font-mono-num text-slate-500 dark:text-[#94A3B8]">
                               {row.projectsCount} proj · {row.sessionsHostedCount} sess
                             </td>
                           </tr>
@@ -1537,21 +1537,21 @@ export function GroupsView({
 
               {/* Recent Credit Activity Log */}
               {activeGroup.adminInsights.recentCreditEvents.length > 0 && (
-                <div className="border-t border-white/10 pt-4 space-y-2">
-                  <h4 className="text-xs font-semibold text-[#CBD5E1]">
+                <div className="border-t border-slate-200 dark:border-white/10 pt-4 space-y-2">
+                  <h4 className="text-xs font-semibold text-slate-700 dark:text-[#CBD5E1]">
                     Recent Credit Awards
                   </h4>
-                  <div className="divide-y divide-white/8 rounded-xl border border-white/8 bg-[#030712]/60">
+                  <div className="divide-y divide-slate-200 dark:divide-white/8 rounded-xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#030712]/60">
                     {activeGroup.adminInsights.recentCreditEvents.slice(0, 8).map((ev) => (
                       <div
                         key={ev.id}
                         className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 text-xs"
                       >
                         <div className="min-w-0">
-                          <span className="font-semibold text-white">{ev.userName}</span>{' '}
-                          <span className="text-[#94A3B8]">— {ev.reason}</span>
+                          <span className="font-semibold text-slate-950 dark:text-white">{ev.userName}</span>{' '}
+                          <span className="text-slate-600 dark:text-[#94A3B8]">— {ev.reason}</span>
                         </div>
-                        <span className="shrink-0 font-mono-num font-semibold text-[#00D9FF]">
+                        <span className="shrink-0 font-mono-num font-semibold text-[#0284C7] dark:text-[#00D9FF]">
                           +{ev.points} pts ({ev.category})
                         </span>
                       </div>
@@ -1562,17 +1562,17 @@ export function GroupsView({
             </section>
 
             {/* Session Recordings Audit */}
-            <section className="rounded-2xl border border-white/10 bg-[#071022]/85 p-5 space-y-4">
+            <section className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#071022]/85 p-5 space-y-4 shadow-sm dark:shadow-none">
               <div>
-                <h3 className="font-display text-sm font-bold text-white">
+                <h3 className="font-display text-sm font-bold text-slate-950 dark:text-white">
                   Session Recordings Audit ({activeGroup.adminInsights.recordings.length})
                 </h3>
-                <p className="text-xs text-[#94A3B8]">
+                <p className="text-xs text-slate-600 dark:text-[#94A3B8]">
                   Review recorded community video sessions to verify active learning and conduct.
                 </p>
               </div>
               {activeGroup.adminInsights.recordings.length === 0 ? (
-                <p className="text-xs text-[#64748B]">
+                <p className="text-xs text-slate-500 dark:text-[#64748B]">
                   No recorded sessions yet in this community.
                 </p>
               ) : (
@@ -1580,22 +1580,22 @@ export function GroupsView({
                   {activeGroup.adminInsights.recordings.map((rec) => (
                     <div
                       key={rec.id}
-                      className="rounded-xl border border-white/10 bg-white/[0.03] p-4 space-y-3"
+                      className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.03] p-4 space-y-3"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                          <p className="text-xs font-semibold text-white">{rec.title}</p>
-                          <p className="text-[11px] text-[#94A3B8]">
+                          <p className="text-xs font-semibold text-slate-950 dark:text-white">{rec.title}</p>
+                          <p className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
                             Hosted by {rec.hostName} · {rec.createdAt}
                           </p>
                         </div>
                         <span
                           className={`rounded-full border px-2.5 py-0.5 text-[10px] font-semibold uppercase ${
                             rec.reviewStatus === 'approved'
-                              ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200'
+                              ? 'border-emerald-300 dark:border-emerald-400/35 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-200'
                               : rec.reviewStatus === 'flagged'
-                                ? 'border-rose-400/35 bg-rose-500/15 text-rose-200'
-                                : 'border-amber-400/35 bg-amber-500/15 text-amber-200'
+                                ? 'border-rose-300 dark:border-rose-400/35 bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-200'
+                                : 'border-amber-300 dark:border-amber-400/35 bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-200'
                           }`}
                         >
                           {rec.reviewStatus}
@@ -1605,7 +1605,7 @@ export function GroupsView({
                         controls
                         preload="metadata"
                         src={rec.recordingUrl}
-                        className="max-h-56 w-full rounded-lg bg-black"
+                        className="pg-no-theme-transition max-h-56 w-full rounded-lg bg-black"
                       />
                       {onReviewRecording && (
                         <div className="flex items-center gap-2">
@@ -1614,7 +1614,7 @@ export function GroupsView({
                             onClick={() =>
                               void onReviewRecording(activeGroup.id, rec.id, 'approved')
                             }
-                            className="rounded-lg border border-emerald-400/35 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25 cursor-pointer"
+                            className="rounded-lg border border-emerald-300 dark:border-emerald-400/35 bg-emerald-50 dark:bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 cursor-pointer"
                           >
                             Approve session
                           </button>
@@ -1628,7 +1628,7 @@ export function GroupsView({
                                 'Flagged by community admin for conduct review'
                               )
                             }
-                            className="rounded-lg border border-rose-400/35 bg-rose-500/15 px-3 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-500/25 cursor-pointer"
+                            className="rounded-lg border border-rose-300 dark:border-rose-400/35 bg-rose-50 dark:bg-rose-500/15 px-3 py-1.5 text-xs font-semibold text-rose-700 dark:text-rose-200 hover:bg-rose-100 dark:hover:bg-rose-500/25 cursor-pointer"
                           >
                             Flag misconduct
                           </button>
@@ -1650,13 +1650,13 @@ export function GroupsView({
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-mono-num text-[11px] uppercase tracking-[0.18em] text-[#7DD3FC]">
+          <p className="font-mono-num text-[11px] uppercase tracking-[0.18em] text-[#0284C7] dark:text-[#7DD3FC]">
             Peer circles & cohorts
           </p>
-          <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
+          <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-slate-950 dark:text-white sm:text-3xl">
             Community groups
           </h1>
-          <p className="mt-1.5 max-w-2xl text-sm text-[#94A3B8]">
+          <p className="mt-1.5 max-w-2xl text-sm text-slate-600 dark:text-[#94A3B8]">
             Join ongoing circles organized by skills, college cohorts, location, career goals, exam prep, and collaborative projects.
           </p>
         </div>
@@ -1664,7 +1664,7 @@ export function GroupsView({
         <button
           type="button"
           onClick={() => setCreateOpen(true)}
-          className="inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-xl bg-[#00D9FF] px-4 text-xs font-semibold text-[#020617] hover:bg-[#3CE3FF] cursor-pointer whitespace-nowrap"
+          className="inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-xl bg-[#0284C7] dark:bg-[#00D9FF] px-4 text-xs font-semibold text-white dark:text-[#020617] hover:bg-[#0369A1] dark:hover:bg-[#3CE3FF] cursor-pointer whitespace-nowrap"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
           <span>Create a group</span>
@@ -1672,11 +1672,11 @@ export function GroupsView({
       </div>
 
       {/* Category & Access Filters */}
-      <section className="space-y-3 rounded-2xl border border-white/10 bg-[#071022]/85 p-4">
+      <section className="space-y-3 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#071022]/85 p-4 shadow-sm dark:shadow-none">
         <div className="flex flex-col gap-3 sm:flex-row">
           <div className="relative flex-1">
             <Search
-              className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#64748B]"
+              className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-[#64748B]"
               aria-hidden="true"
             />
             <input
@@ -1685,7 +1685,7 @@ export function GroupsView({
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search groups by skill, college, topic, or city…"
               aria-label="Search community groups"
-              className="min-h-[42px] w-full rounded-xl border border-white/12 bg-white/[0.03] pl-10 pr-4 text-sm text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none"
+              className="min-h-[42px] w-full rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-white/[0.03] pl-10 pr-4 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
             />
           </div>
 
@@ -1695,7 +1695,7 @@ export function GroupsView({
               setAccessFilter(e.target.value as 'all' | 'Public' | 'Private')
             }
             aria-label="Group access type"
-            className="min-h-[42px] rounded-xl border border-white/12 bg-[#030712] px-3.5 text-xs font-medium text-white focus:border-[#00D9FF] focus:outline-none"
+            className="min-h-[42px] rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#030712] px-3.5 text-xs font-medium text-slate-900 dark:text-white focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
           >
             <option value="all">Public & Private</option>
             <option value="Public">Public groups</option>
@@ -1711,8 +1711,8 @@ export function GroupsView({
               onClick={() => setCategoryFilter(cat)}
               className={`min-h-[34px] rounded-lg px-3 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                 categoryFilter === cat
-                  ? 'bg-[#00D9FF] text-[#020617] font-semibold'
-                  : 'bg-white/[0.04] text-[#94A3B8] hover:text-white'
+                  ? 'bg-[#0284C7] text-white dark:bg-[#00D9FF] dark:text-[#020617] font-semibold'
+                  : 'bg-slate-100 text-slate-600 hover:text-slate-950 dark:bg-white/[0.04] dark:text-[#94A3B8] dark:hover:text-white'
               }`}
             >
               {cat === 'all' ? 'All categories' : cat}
@@ -1723,11 +1723,11 @@ export function GroupsView({
 
       {/* Group Cards Grid */}
       {visibleGroups.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-white/15 p-10 text-center">
-          <p className="font-display text-base font-semibold text-white">
+        <div className="rounded-2xl border border-dashed border-slate-300 dark:border-white/15 bg-white dark:bg-transparent p-10 text-center">
+          <p className="font-display text-base font-semibold text-slate-950 dark:text-white">
             No groups match your current filter
           </p>
-          <p className="mt-1 text-xs text-[#94A3B8]">
+          <p className="mt-1 text-xs text-slate-600 dark:text-[#94A3B8]">
             Create a new peer group for this topic or clear your filters.
           </p>
         </div>
@@ -1742,18 +1742,18 @@ export function GroupsView({
             return (
               <article
                 key={group.id}
-                className="flex flex-col justify-between rounded-2xl border border-white/10 bg-[#071022]/85 p-5 transition-colors hover:border-[#00D9FF]/35"
+                className="flex flex-col justify-between rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#071022]/85 p-5 transition-colors hover:border-[#0284C7]/50 dark:hover:border-[#00D9FF]/35 shadow-sm dark:shadow-none"
               >
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#7DD3FC]">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#0284C7] dark:text-[#7DD3FC]">
                     <span>
                       {group.category} · {group.locationOrCollege}
                     </span>
-                    <span className="inline-flex items-center gap-1 text-[#94A3B8]">
+                    <span className="inline-flex items-center gap-1 text-slate-500 dark:text-[#94A3B8]">
                       {group.accessType === 'Private' ? (
-                        <Lock className="h-3 w-3 text-amber-300" aria-hidden="true" />
+                        <Lock className="h-3 w-3 text-amber-500 dark:text-amber-300" aria-hidden="true" />
                       ) : (
-                        <Globe className="h-3 w-3 text-[#00D9FF]" aria-hidden="true" />
+                        <Globe className="h-3 w-3 text-[#0284C7] dark:text-[#00D9FF]" aria-hidden="true" />
                       )}
                       {group.accessType}
                     </span>
@@ -1766,53 +1766,53 @@ export function GroupsView({
                         setSelectedGroupId(group.id);
                         setGroupSubTab('feed');
                       }}
-                      className="text-left font-display text-lg font-bold text-white hover:text-[#00D9FF] cursor-pointer"
+                      className="text-left font-display text-lg font-bold text-slate-950 hover:text-[#0284C7] dark:text-white dark:hover:text-[#00D9FF] cursor-pointer"
                     >
                       {group.name}
                     </button>
-                    <p className="mt-1.5 text-xs leading-relaxed text-[#94A3B8]">
+                    <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-[#94A3B8]">
                       {group.description}
                     </p>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono-num text-[11px] text-[#CBD5E1]">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono-num text-[11px] text-slate-600 dark:text-[#CBD5E1]">
                     <span className="inline-flex items-center gap-1">
-                      <Users className="h-3.5 w-3.5 text-[#7DD3FC]" aria-hidden="true" />
+                      <Users className="h-3.5 w-3.5 text-[#0284C7] dark:text-[#7DD3FC]" aria-hidden="true" />
                       {group.members.length} members
                     </span>
                     <span className="inline-flex items-center gap-1">
-                      <MessageSquare className="h-3.5 w-3.5 text-[#7DD3FC]" aria-hidden="true" />
+                      <MessageSquare className="h-3.5 w-3.5 text-[#0284C7] dark:text-[#7DD3FC]" aria-hidden="true" />
                       {group.posts.length} posts · {group.chat.length} chat msgs
                     </span>
                     <span>{group.pinnedResources.length} pinned resources</span>
                   </div>
                 </div>
 
-                <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-white/8 pt-4">
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 dark:border-white/8 pt-4">
                   <button
                     type="button"
                     onClick={() => {
                       setSelectedGroupId(group.id);
                       setGroupSubTab('feed');
                     }}
-                    className="min-h-[38px] rounded-xl border border-white/15 px-3.5 text-xs font-semibold text-white hover:border-[#00D9FF]/50 cursor-pointer"
+                    className="min-h-[38px] rounded-xl border border-slate-300 dark:border-white/15 px-3.5 text-xs font-semibold text-slate-900 dark:text-white hover:border-[#0284C7] dark:hover:border-[#00D9FF]/50 cursor-pointer"
                   >
                     Open group
                   </button>
 
                   {isMember ? (
-                    <span className="text-xs font-semibold text-emerald-300">
+                    <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-300">
                       Member
                     </span>
                   ) : isPending ? (
-                    <span className="text-xs font-semibold text-amber-300">
+                    <span className="text-xs font-semibold text-amber-600 dark:text-amber-300">
                       Request pending
                     </span>
                   ) : (
                     <button
                       type="button"
                       onClick={() => void onJoinGroup(group.id)}
-                      className="min-h-[38px] rounded-xl bg-[#00D9FF] px-4 text-xs font-semibold text-[#020617] hover:bg-[#3CE3FF] cursor-pointer"
+                      className="min-h-[38px] rounded-xl bg-[#0284C7] dark:bg-[#00D9FF] px-4 text-xs font-semibold text-white dark:text-[#020617] hover:bg-[#0369A1] dark:hover:bg-[#3CE3FF] cursor-pointer"
                     >
                       {group.accessType === 'Private' ? 'Request to join' : 'Join group'}
                     </button>
@@ -1833,31 +1833,31 @@ export function GroupsView({
           aria-labelledby="create-group-title"
         >
           <div
-            className="fixed inset-0 bg-[#02050D]/80 backdrop-blur-sm"
+            className="fixed inset-0 bg-slate-900/50 dark:bg-[#02050D]/80 backdrop-blur-sm"
             onClick={() => !creating && setCreateOpen(false)}
             aria-hidden="true"
           />
           <form
             onSubmit={handleCreateSubmit}
             noValidate
-            className="relative z-10 w-full max-w-lg rounded-2xl border border-white/15 bg-[#071022] p-6 shadow-2xl space-y-4"
+            className="relative z-10 w-full max-w-lg rounded-2xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#071022] p-6 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto"
           >
             <button
               type="button"
               onClick={() => setCreateOpen(false)}
               aria-label="Close create group modal"
-              className="absolute top-4 right-4 text-[#94A3B8] hover:text-white cursor-pointer"
+              className="absolute top-4 right-4 text-slate-500 hover:text-slate-950 dark:text-[#94A3B8] dark:hover:text-white cursor-pointer"
             >
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
 
             <div>
-              <p className="font-mono-num text-[11px] uppercase tracking-[0.16em] text-[#7DD3FC]">
+              <p className="font-mono-num text-[11px] uppercase tracking-[0.16em] text-[#0284C7] dark:text-[#7DD3FC]">
                 Start a peer community
               </p>
               <h2
                 id="create-group-title"
-                className="mt-1 font-display text-xl font-bold text-white"
+                className="mt-1 font-display text-xl font-bold text-slate-950 dark:text-white"
               >
                 Create a community group
               </h2>
@@ -1865,7 +1865,7 @@ export function GroupsView({
 
             <div className="space-y-3.5">
               <div>
-                <label htmlFor="grp-name" className="block text-xs font-medium text-[#CBD5E1]">
+                <label htmlFor="grp-name" className="block text-xs font-medium text-slate-700 dark:text-[#CBD5E1]">
                   Group name
                 </label>
                 <input
@@ -1874,10 +1874,10 @@ export function GroupsView({
                   value={form.name}
                   onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
                   placeholder="e.g. React & TypeScript Builders Cohort"
-                  className="mt-1.5 min-h-[42px] w-full rounded-xl border border-white/15 bg-white/[0.04] px-3.5 text-sm text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none"
+                  className="mt-1.5 min-h-[42px] w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-3.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
                 />
                 {formErrors.name && (
-                  <p role="alert" className="mt-1 text-xs text-[#FDA4AF]">
+                  <p role="alert" className="mt-1 text-xs text-rose-600 dark:text-[#FDA4AF]">
                     {formErrors.name}
                   </p>
                 )}
@@ -1885,7 +1885,7 @@ export function GroupsView({
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label htmlFor="grp-kind" className="block text-xs font-medium text-[#CBD5E1]">
+                  <label htmlFor="grp-kind" className="block text-xs font-medium text-slate-700 dark:text-[#CBD5E1]">
                     Group type
                   </label>
                   <select
@@ -1899,7 +1899,7 @@ export function GroupsView({
                         accessType: nextKind === 'institute' ? 'Private' : p.accessType,
                       }));
                     }}
-                    className="mt-1.5 min-h-[42px] w-full rounded-xl border border-white/15 bg-[#030712] px-3 text-sm text-white focus:border-[#00D9FF] focus:outline-none"
+                    className="mt-1.5 min-h-[42px] w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-[#030712] px-3 text-sm text-slate-900 dark:text-white focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
                   >
                     <option value="normal">Normal Group — open social community</option>
                     <option value="institute">Institute / College — 1 per student · credits</option>
@@ -1907,7 +1907,7 @@ export function GroupsView({
                 </div>
 
                 <div>
-                  <label htmlFor="grp-cat" className="block text-xs font-medium text-[#CBD5E1]">
+                  <label htmlFor="grp-cat" className="block text-xs font-medium text-slate-700 dark:text-[#CBD5E1]">
                     Category
                   </label>
                   <select
@@ -1916,7 +1916,7 @@ export function GroupsView({
                     onChange={(e) =>
                       setForm((p) => ({ ...p, category: e.target.value as GroupCategory }))
                     }
-                    className="mt-1.5 min-h-[42px] w-full rounded-xl border border-white/15 bg-[#030712] px-3 text-sm text-white focus:border-[#00D9FF] focus:outline-none"
+                    className="mt-1.5 min-h-[42px] w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-[#030712] px-3 text-sm text-slate-900 dark:text-white focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
                   >
                     {GROUP_CATEGORIES.map((cat) => (
                       <option key={cat} value={cat}>
@@ -1928,7 +1928,7 @@ export function GroupsView({
               </div>
 
               <div>
-                <label htmlFor="grp-access" className="block text-xs font-medium text-[#CBD5E1]">
+                <label htmlFor="grp-access" className="block text-xs font-medium text-slate-700 dark:text-[#CBD5E1]">
                   Access level
                 </label>
                 <select
@@ -1941,7 +1941,7 @@ export function GroupsView({
                       accessType: e.target.value as 'Public' | 'Private',
                     }))
                   }
-                  className="mt-1.5 min-h-[42px] w-full rounded-xl border border-white/15 bg-[#030712] px-3 text-sm text-white focus:border-[#00D9FF] focus:outline-none disabled:opacity-60"
+                  className="mt-1.5 min-h-[42px] w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-[#030712] px-3 text-sm text-slate-900 dark:text-white focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none disabled:opacity-60"
                 >
                   <option value="Public">Public — open to join</option>
                   <option value="Private">Private — admin authorization required</option>
@@ -1949,7 +1949,7 @@ export function GroupsView({
               </div>
 
               <div>
-                <label htmlFor="grp-loc" className="block text-xs font-medium text-[#CBD5E1]">
+                <label htmlFor="grp-loc" className="block text-xs font-medium text-slate-700 dark:text-[#CBD5E1]">
                   College, location, or timezone (optional)
                 </label>
                 <input
@@ -1960,12 +1960,12 @@ export function GroupsView({
                     setForm((p) => ({ ...p, locationOrCollege: e.target.value }))
                   }
                   placeholder="e.g. Online · PST/IST overlap or State University CS"
-                  className="mt-1.5 min-h-[42px] w-full rounded-xl border border-white/15 bg-white/[0.04] px-3.5 text-sm text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none"
+                  className="mt-1.5 min-h-[42px] w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-3.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
                 />
               </div>
 
               <div>
-                <label htmlFor="grp-desc" className="block text-xs font-medium text-[#CBD5E1]">
+                <label htmlFor="grp-desc" className="block text-xs font-medium text-slate-700 dark:text-[#CBD5E1]">
                   Group description
                 </label>
                 <textarea
@@ -1976,10 +1976,10 @@ export function GroupsView({
                     setForm((p) => ({ ...p, description: e.target.value }))
                   }
                   placeholder="What will members build, study, or discuss together?"
-                  className="mt-1.5 w-full rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2.5 text-sm text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none"
+                  className="mt-1.5 w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
                 />
                 {formErrors.description && (
-                  <p role="alert" className="mt-1 text-xs text-[#FDA4AF]">
+                  <p role="alert" className="mt-1 text-xs text-rose-600 dark:text-[#FDA4AF]">
                     {formErrors.description}
                   </p>
                 )}
@@ -1991,14 +1991,14 @@ export function GroupsView({
                 type="button"
                 disabled={creating}
                 onClick={() => setCreateOpen(false)}
-                className="min-h-[40px] rounded-xl border border-white/15 px-4 text-xs font-semibold text-[#CBD5E1] cursor-pointer"
+                className="min-h-[40px] rounded-xl border border-slate-300 dark:border-white/15 px-4 text-xs font-semibold text-slate-700 dark:text-[#CBD5E1] cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={creating}
-                className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-[#00D9FF] px-5 text-xs font-semibold text-[#020617] hover:bg-[#3CE3FF] cursor-pointer disabled:opacity-60"
+                className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-[#0284C7] dark:bg-[#00D9FF] px-5 text-xs font-semibold text-white dark:text-[#020617] hover:bg-[#0369A1] dark:hover:bg-[#3CE3FF] cursor-pointer disabled:opacity-60"
               >
                 {creating && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 <span>{creating ? 'Creating…' : 'Create group'}</span>

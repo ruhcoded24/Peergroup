@@ -101,13 +101,13 @@ export function StudyRoomsView({
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-mono-num text-[11px] uppercase tracking-[0.18em] text-[#7DD3FC]">
+          <p className="font-mono-num text-[11px] uppercase tracking-[0.18em] text-[#0284C7] dark:text-[#7DD3FC]">
             Peer accountability & co-working
           </p>
-          <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
+          <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-slate-950 dark:text-white sm:text-3xl">
             Group study rooms
           </h1>
-          <p className="mt-1 text-sm text-[#94A3B8]">
+          <p className="mt-1 text-sm text-slate-600 dark:text-[#94A3B8]">
             Drop into focused peer study rooms, share sprint goals in room chat, or launch live video together.
           </p>
         </div>
@@ -115,7 +115,7 @@ export function StudyRoomsView({
         <button
           type="button"
           onClick={() => setShowCreate((v) => !v)}
-          className="inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-xl bg-[#00D9FF] px-4 text-xs font-semibold text-[#030712] hover:bg-[#3CE3FF] cursor-pointer"
+          className="inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-xl bg-[#0284C7] dark:bg-[#00D9FF] px-4 text-xs font-semibold text-white dark:text-[#030712] hover:bg-[#0369A1] dark:hover:bg-[#3CE3FF] cursor-pointer"
         >
           <PlusCircle className="h-4 w-4" aria-hidden="true" />
           <span>{showCreate ? 'Close form' : 'Create study room'}</span>
@@ -126,19 +126,19 @@ export function StudyRoomsView({
       {showCreate && (
         <form
           onSubmit={handleCreateSubmit}
-          className="rounded-2xl border border-[#00D9FF]/35 bg-[#071022]/90 p-6 space-y-4"
+          className="rounded-2xl border border-sky-200 dark:border-[#00D9FF]/35 bg-white dark:bg-[#071022]/90 p-6 space-y-4 shadow-sm dark:shadow-none"
         >
-          <h2 className="font-display text-base font-semibold text-white">
+          <h2 className="font-display text-base font-semibold text-slate-950 dark:text-white">
             Open a new group study room
           </h2>
           {formError && (
-            <p role="alert" className="text-xs text-[#FDA4AF]">
+            <p role="alert" className="text-xs text-rose-600 dark:text-[#FDA4AF]">
               {formError}
             </p>
           )}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="sr-title" className="block text-xs text-[#CBD5E1]">
+              <label htmlFor="sr-title" className="block text-xs text-slate-700 dark:text-[#CBD5E1]">
                 Room title
               </label>
               <input
@@ -147,11 +147,11 @@ export function StudyRoomsView({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="e.g. Weekend React & Tailwind Build Sprint"
-                className="mt-1 block min-h-[42px] w-full rounded-xl border border-white/15 bg-white/[0.04] px-3.5 text-sm text-white focus:border-[#00D9FF] focus:outline-none"
+                className="mt-1 block min-h-[42px] w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-3.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
               />
             </div>
             <div>
-              <label htmlFor="sr-topic" className="block text-xs text-[#CBD5E1]">
+              <label htmlFor="sr-topic" className="block text-xs text-slate-700 dark:text-[#CBD5E1]">
                 Topic
               </label>
               <input
@@ -160,11 +160,11 @@ export function StudyRoomsView({
                 value={topic}
                 onChange={(e) => setTopic(e.target.value)}
                 placeholder="e.g. React, Spanish, Interview Prep"
-                className="mt-1 block min-h-[42px] w-full rounded-xl border border-white/15 bg-white/[0.04] px-3.5 text-sm text-white focus:border-[#00D9FF] focus:outline-none"
+                className="mt-1 block min-h-[42px] w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-3.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
               />
             </div>
             <div className="sm:col-span-2">
-              <label htmlFor="sr-desc" className="block text-xs text-[#CBD5E1]">
+              <label htmlFor="sr-desc" className="block text-xs text-slate-700 dark:text-[#CBD5E1]">
                 Description
               </label>
               <textarea
@@ -173,11 +173,11 @@ export function StudyRoomsView({
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Describe sprint cadence and what peers should bring."
-                className="mt-1 block w-full rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2 text-sm text-white focus:border-[#00D9FF] focus:outline-none"
+                className="mt-1 block w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-3.5 py-2 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none"
               />
             </div>
             <div>
-              <label htmlFor="sr-limit" className="block text-xs text-[#CBD5E1]">
+              <label htmlFor="sr-limit" className="block text-xs text-slate-700 dark:text-[#CBD5E1]">
                 Participant limit
               </label>
               <input
@@ -187,11 +187,11 @@ export function StudyRoomsView({
                 max={50}
                 value={maxParticipants}
                 onChange={(e) => setMaxParticipants(Number(e.target.value))}
-                className="mt-1 block min-h-[42px] w-full rounded-xl border border-white/15 bg-white/[0.04] px-3.5 font-mono-num text-sm text-white"
+                className="mt-1 block min-h-[42px] w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-3.5 font-mono-num text-sm text-slate-900 dark:text-white"
               />
             </div>
             <div>
-              <span className="block text-xs text-[#CBD5E1]">Access</span>
+              <span className="block text-xs text-slate-700 dark:text-[#CBD5E1]">Access</span>
               <div className="mt-1 grid grid-cols-2 gap-2">
                 {(['Public', 'Approval-based'] as const).map((opt) => (
                   <button
@@ -200,8 +200,8 @@ export function StudyRoomsView({
                     onClick={() => setAccessType(opt)}
                     className={`min-h-[42px] rounded-xl border text-xs font-semibold cursor-pointer ${
                       accessType === opt
-                        ? 'border-[#00D9FF] bg-[#00D9FF]/16 text-white'
-                        : 'border-white/12 bg-white/[0.03] text-[#CBD5E1]'
+                        ? 'border-[#0284C7] bg-sky-50 text-[#0369A1] dark:border-[#00D9FF] dark:bg-[#00D9FF]/16 dark:text-white'
+                        : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-white/12 dark:bg-white/[0.03] dark:text-[#CBD5E1]'
                     }`}
                   >
                     {opt}
@@ -213,7 +213,7 @@ export function StudyRoomsView({
           <div className="flex justify-end">
             <button
               type="submit"
-              className="min-h-[42px] rounded-xl bg-[#00D9FF] px-5 text-xs font-semibold text-[#030712] hover:bg-[#3CE3FF] cursor-pointer"
+              className="min-h-[42px] rounded-xl bg-[#0284C7] dark:bg-[#00D9FF] px-5 text-xs font-semibold text-white dark:text-[#030712] hover:bg-[#0369A1] dark:hover:bg-[#3CE3FF] cursor-pointer"
             >
               Open study room
             </button>
@@ -236,25 +236,25 @@ export function StudyRoomsView({
                 onClick={() => setSelectedRoomId(room.id)}
                 className={`w-full rounded-2xl border p-4 text-left transition-colors cursor-pointer ${
                   selected
-                    ? 'border-[#00D9FF]/60 bg-[#081733]'
-                    : 'border-white/10 bg-[#071022]/85 hover:border-white/25'
+                    ? 'border-[#0284C7] bg-sky-50/90 dark:border-[#00D9FF]/60 dark:bg-[#081733]'
+                    : 'border-slate-200 bg-white hover:border-slate-300 dark:border-white/10 dark:bg-[#071022]/85 dark:hover:border-white/25 shadow-xs dark:shadow-none'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-medium text-[#7DD3FC]">
+                  <span className="font-medium text-[#0284C7] dark:text-[#7DD3FC]">
                     {room.topic} · {room.accessType}
                   </span>
-                  <span className="font-mono-num text-[#94A3B8]">
+                  <span className="font-mono-num text-slate-500 dark:text-[#94A3B8]">
                     {room.participants.length}/{room.maxParticipants} peers
                   </span>
                 </div>
-                <h2 className="mt-1.5 font-display text-sm font-bold text-white">
+                <h2 className="mt-1.5 font-display text-sm font-bold text-slate-950 dark:text-white">
                   {room.title}
                 </h2>
-                <p className="mt-1 line-clamp-2 text-xs text-[#94A3B8]">
+                <p className="mt-1 line-clamp-2 text-xs text-slate-600 dark:text-[#94A3B8]">
                   {room.description}
                 </p>
-                <p className="mt-2.5 text-[11px] text-[#CBD5E1]">
+                <p className="mt-2.5 text-[11px] text-slate-700 dark:text-[#CBD5E1]">
                   hosted by {room.hostName}
                   {joined ? ' · Joined' : requested ? ' · Request pending' : ''}
                 </p>
@@ -265,17 +265,17 @@ export function StudyRoomsView({
 
         {/* Active Study Room Details, Participants & Shared Chat */}
         {activeRoom && (
-          <section className="flex flex-col rounded-2xl border border-white/10 bg-[#071022]/85 p-6 lg:col-span-7">
-            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/10 pb-4">
+          <section className="flex flex-col rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#071022]/85 p-6 lg:col-span-7 shadow-sm dark:shadow-none">
+            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 dark:border-white/10 pb-4">
               <div>
-                <p className="text-xs font-medium text-[#7DD3FC]">
+                <p className="text-xs font-medium text-[#0284C7] dark:text-[#7DD3FC]">
                   {activeRoom.topic} · {activeRoom.accessType} · hosted by{' '}
                   {activeRoom.hostName}
                 </p>
-                <h2 className="mt-1 font-display text-xl font-bold text-white">
+                <h2 className="mt-1 font-display text-xl font-bold text-slate-950 dark:text-white">
                   {activeRoom.title}
                 </h2>
-                <p className="mt-1.5 text-xs leading-relaxed text-[#94A3B8]">
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-[#94A3B8]">
                   {activeRoom.description}
                 </p>
               </div>
@@ -299,7 +299,7 @@ export function StudyRoomsView({
                           isCurrentUserHost: activeRoom.hostPeerId === user.id,
                         })
                       }
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#00D9FF] px-4 text-xs font-semibold text-[#030712] hover:bg-[#3CE3FF] cursor-pointer"
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#0284C7] dark:bg-[#00D9FF] px-4 text-xs font-semibold text-white dark:text-[#030712] hover:bg-[#0369A1] dark:hover:bg-[#3CE3FF] cursor-pointer"
                     >
                       <Video className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Enter live video</span>
@@ -307,21 +307,21 @@ export function StudyRoomsView({
                     <button
                       type="button"
                       onClick={() => onLeaveRoom(activeRoom.id)}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-white/15 px-3 text-xs font-semibold text-[#CBD5E1] hover:text-rose-200 cursor-pointer"
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 dark:border-white/15 px-3 text-xs font-semibold text-slate-700 dark:text-[#CBD5E1] hover:text-rose-700 dark:hover:text-rose-200 cursor-pointer"
                     >
                       <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Leave room</span>
                     </button>
                   </>
                 ) : hasRequested(activeRoom) ? (
-                  <span className="inline-flex min-h-[38px] items-center rounded-xl border border-amber-400/40 bg-amber-500/12 px-4 text-xs font-semibold text-amber-200">
+                  <span className="inline-flex min-h-[38px] items-center rounded-xl border border-amber-300 dark:border-amber-400/40 bg-amber-50 dark:bg-amber-500/12 px-4 text-xs font-semibold text-amber-800 dark:text-amber-200">
                     Join request sent
                   </span>
                 ) : (
                   <button
                     type="button"
                     onClick={() => onJoinOrRequestRoom(activeRoom.id)}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#00D9FF] px-4 text-xs font-semibold text-[#030712] hover:bg-[#3CE3FF] cursor-pointer"
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#0284C7] dark:bg-[#00D9FF] px-4 text-xs font-semibold text-white dark:text-[#030712] hover:bg-[#0369A1] dark:hover:bg-[#3CE3FF] cursor-pointer"
                   >
                     <DoorOpen className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>
@@ -335,13 +335,13 @@ export function StudyRoomsView({
             </div>
 
             {/* Participant List */}
-            <div className="border-b border-white/10 py-4">
+            <div className="border-b border-slate-200 dark:border-white/10 py-4">
               <div className="flex items-center justify-between text-xs">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-white">
-                  <Users className="h-3.5 w-3.5 text-[#00D9FF]" aria-hidden="true" />
+                <span className="inline-flex items-center gap-1.5 font-semibold text-slate-950 dark:text-white">
+                  <Users className="h-3.5 w-3.5 text-[#0284C7] dark:text-[#00D9FF]" aria-hidden="true" />
                   Participants
                 </span>
-                <span className="font-mono-num text-[#7DD3FC]">
+                <span className="font-mono-num text-[#0284C7] dark:text-[#7DD3FC]">
                   {activeRoom.participants.length} / {activeRoom.maxParticipants}
                 </span>
               </div>
@@ -349,7 +349,7 @@ export function StudyRoomsView({
                 {activeRoom.participants.map((p) => (
                   <div
                     key={p.id}
-                    className="flex items-center gap-2 text-xs text-[#E2E8F0]"
+                    className="flex items-center gap-2 text-xs text-slate-700 dark:text-[#E2E8F0]"
                   >
                     <PeerAvatar src={p.photoUrl} name={p.name} size="xs" />
                     <span>{p.name}</span>
@@ -360,22 +360,22 @@ export function StudyRoomsView({
 
             {/* Shared Room Chat */}
             <div className="mt-4 flex flex-1 flex-col">
-              <h3 className="text-xs font-semibold text-white">Shared room chat</h3>
+              <h3 className="text-xs font-semibold text-slate-950 dark:text-white">Shared room chat</h3>
               <div className="mt-3 max-h-64 flex-1 space-y-2.5 overflow-y-auto pr-1">
                 {activeRoom.chat.map((msg) => (
                   <div
                     key={msg.id}
-                    className="rounded-xl border border-white/8 bg-[#030712]/70 p-3 text-xs"
+                    className="rounded-xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#030712]/70 p-3 text-xs"
                   >
                     <div className="flex items-center justify-between">
-                      <span className="font-semibold text-[#7DD3FC]">
+                      <span className="font-semibold text-[#0284C7] dark:text-[#7DD3FC]">
                         {msg.authorName}
                       </span>
-                      <span className="font-mono-num text-[11px] text-[#64748B]">
+                      <span className="font-mono-num text-[11px] text-slate-400 dark:text-[#64748B]">
                         {msg.timestamp}
                       </span>
                     </div>
-                    <p className="mt-1 text-[#E2E8F0]">{msg.body}</p>
+                    <p className="mt-1 text-slate-700 dark:text-[#E2E8F0]">{msg.body}</p>
                   </div>
                 ))}
               </div>
@@ -392,13 +392,13 @@ export function StudyRoomsView({
                       ? 'Share your sprint goal or ask a peer…'
                       : 'Join this study room to participate in shared chat'
                   }
-                  className="min-h-[42px] flex-1 rounded-xl border border-white/15 bg-white/[0.04] px-3.5 text-xs text-white placeholder:text-[#64748B] focus:border-[#00D9FF] focus:outline-none disabled:opacity-50"
+                  className="min-h-[42px] flex-1 rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] px-3.5 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:border-[#0284C7] dark:focus:border-[#00D9FF] focus:outline-none disabled:opacity-50"
                 />
                 <button
                   type="submit"
                   disabled={!isMember(activeRoom)}
                   aria-label="Send study room chat"
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#00D9FF] px-4 text-xs font-semibold text-[#030712] hover:bg-[#3CE3FF] cursor-pointer disabled:opacity-40"
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#0284C7] dark:bg-[#00D9FF] px-4 text-xs font-semibold text-white dark:text-[#030712] hover:bg-[#0369A1] dark:hover:bg-[#3CE3FF] cursor-pointer disabled:opacity-40"
                 >
                   <Send className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Send</span>

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useTheme } from '../contexts/ThemeContext';
 import {
   STORY_BEATS,
   computeBeatTargetScrollY,
@@ -11,6 +12,8 @@ interface StorytellingSectionProps {
 }
 
 export function StorytellingSection({ reducedMotion }: StorytellingSectionProps) {
+  const { resolvedTheme } = useTheme();
+  const isDark = resolvedTheme === 'dark';
   const sectionRef = useRef<HTMLElement | null>(null);
   const [activeBeat, setActiveBeat] = useState<0 | 1 | 2>(0);
   const [progress, setProgress] = useState(0);
@@ -78,13 +81,15 @@ export function StorytellingSection({ reducedMotion }: StorytellingSectionProps)
       aria-label="About PeerGroup"
       data-testid="storytelling-section"
       data-active-beat={activeBeat}
-      className="relative min-h-[300vh] w-full bg-[#030712]"
+      className="relative min-h-[300vh] w-full bg-[#F4F7FB] dark:bg-[#030712]"
     >
       {/* Sticky Full-Viewport Stage */}
       <div
         className="sticky top-0 flex h-screen w-full items-center overflow-hidden transition-colors duration-700"
         style={{
-          background: `radial-gradient(ellipse 75% 65% at 72% 48%, ${currentStory.gradientTo} 0%, ${currentStory.gradientFrom} 72%)`,
+          background: isDark
+            ? `radial-gradient(ellipse 75% 65% at 72% 48%, ${currentStory.gradientTo} 0%, ${currentStory.gradientFrom} 72%)`
+            : 'radial-gradient(ellipse 75% 65% at 72% 48%, rgba(224, 242, 254, 0.9) 0%, #F4F7FB 72%)',
         }}
       >
         {/* Ambient radial highlight layer */}
@@ -92,7 +97,9 @@ export function StorytellingSection({ reducedMotion }: StorytellingSectionProps)
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 transition-opacity duration-700"
           style={{
-            background: `radial-gradient(circle 480px at 72% 50%, ${currentStory.accentGlow}, transparent 75%)`,
+            background: isDark
+              ? `radial-gradient(circle 480px at 72% 50%, ${currentStory.accentGlow}, transparent 75%)`
+              : 'radial-gradient(circle 480px at 72% 50%, rgba(2, 132, 199, 0.12), transparent 75%)',
           }}
         />
 
@@ -106,9 +113,9 @@ export function StorytellingSection({ reducedMotion }: StorytellingSectionProps)
                 role="tablist"
                 aria-label="Story chapters"
               >
-                <div className="relative h-24 w-[2px] overflow-hidden rounded-full bg-white/15">
+                <div className="relative h-24 w-[2px] overflow-hidden rounded-full bg-slate-300 dark:bg-white/15">
                   <div
-                    className="w-full rounded-full bg-[#00D9FF] transition-transform duration-150 origin-top"
+                    className="w-full rounded-full bg-[#0284C7] dark:bg-[#00D9FF] transition-transform duration-150 origin-top"
                     style={{
                       height: '100%',
                       transform: `scaleY(${Math.max(0.12, progress)})`,
@@ -127,13 +134,13 @@ export function StorytellingSection({ reducedMotion }: StorytellingSectionProps)
                         aria-selected={isActive}
                         aria-label={`Jump to chapter ${beat.indexLabel}: ${beat.headline}`}
                         onClick={() => jumpToBeat(beat.id as 0 | 1 | 2)}
-                        className="group flex h-8 w-8 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D9FF] cursor-pointer"
+                        className="group flex h-8 w-8 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7] dark:focus-visible:ring-[#00D9FF] cursor-pointer"
                       >
                         <span
                           className={`block rounded-full transition-all duration-300 ${
                             isActive
-                              ? 'h-3 w-3 bg-[#00D9FF] shadow-[0_0_12px_rgba(0,217,255,0.8)]'
-                              : 'h-2 w-2 bg-white/30 group-hover:bg-[#7DD3FC]'
+                              ? 'h-3 w-3 bg-[#0284C7] shadow-[0_0_10px_rgba(2,132,199,0.5)] dark:bg-[#00D9FF] dark:shadow-[0_0_12px_rgba(0,217,255,0.8)]'
+                              : 'h-2 w-2 bg-slate-400 group-hover:bg-[#0284C7] dark:bg-white/30 dark:group-hover:bg-[#7DD3FC]'
                           }`}
                         />
                       </button>
@@ -146,13 +153,13 @@ export function StorytellingSection({ reducedMotion }: StorytellingSectionProps)
               <div className="flex-1">
                 <div className="mb-5 flex items-center gap-3">
                   <span
-                    className="font-mono-num text-sm font-semibold tracking-[0.14em] text-[#00D9FF]"
+                    className="font-mono-num text-sm font-semibold tracking-[0.14em] text-[#0284C7] dark:text-[#00D9FF]"
                     data-testid="story-progress-label"
                   >
                     {currentStory.indexLabel}
                   </span>
-                  <span className="h-px w-10 bg-white/20" aria-hidden="true" />
-                  <span className="text-xs font-medium text-[#94A3B8]">
+                  <span className="h-px w-10 bg-slate-300 dark:bg-white/20" aria-hidden="true" />
+                  <span className="text-xs font-medium text-slate-600 dark:text-[#94A3B8]">
                     The PeerGroup Philosophy
                   </span>
                 </div>
@@ -181,12 +188,12 @@ export function StorytellingSection({ reducedMotion }: StorytellingSectionProps)
                         }`}
                       >
                         <h2
-                          className="font-display text-3xl font-bold leading-[1.12] tracking-tight text-[#F8FAFC] sm:text-4xl lg:text-5xl"
+                          className="font-display text-3xl font-bold leading-[1.12] tracking-tight text-slate-950 dark:text-[#F8FAFC] sm:text-4xl lg:text-5xl"
                           style={{ textWrap: 'balance' }}
                         >
                           {beat.headline}
                         </h2>
-                        <p className="mt-5 max-w-lg text-base leading-relaxed text-[#CBD5E1] sm:text-lg">
+                        <p className="mt-5 max-w-lg text-base leading-relaxed text-slate-700 dark:text-[#CBD5E1] sm:text-lg">
                           {beat.body}
                         </p>
                       </article>
@@ -194,7 +201,7 @@ export function StorytellingSection({ reducedMotion }: StorytellingSectionProps)
                   })}
                 </div>
 
-                <p className="mt-8 text-xs font-medium text-[#7DD3FC]/90">
+                <p className="mt-8 text-xs font-medium text-[#0369A1] dark:text-[#7DD3FC]/90">
                   {currentStory.networkCaption}
                 </p>
               </div>
