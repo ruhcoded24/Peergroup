@@ -643,7 +643,7 @@ export async function generateStructuredLectureNotes(
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userPrompt },
         ],
-        max_tokens: 1800,
+        max_tokens: 4000,
         temperature: 0.2,
       }),
       signal: AbortSignal.timeout(timeoutMs),
@@ -655,11 +655,31 @@ export async function generateStructuredLectureNotes(
       );
     }
     const payload = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
+      choices?: Array<{
+        text?: string;
+        message?: {
+          content?: string | Array<{ text?: string }>;
+          reasoning_content?: string;
+          reasoning?: string;
+        };
+      }>;
       output_text?: string;
     };
+    const msgContent = payload.choices?.[0]?.message?.content;
+    const contentStr = Array.isArray(msgContent)
+      ? msgContent.map((part) => part?.text || '').join('')
+      : typeof msgContent === 'string'
+        ? msgContent
+        : '';
+    const reasoningFallback =
+      payload.choices?.[0]?.message?.reasoning_content ||
+      payload.choices?.[0]?.message?.reasoning ||
+      '';
     const rawText =
-      payload.output_text || payload.choices?.[0]?.message?.content || '';
+      payload.output_text ||
+      contentStr ||
+      payload.choices?.[0]?.text ||
+      (reasoningFallback.includes('{') ? reasoningFallback : '');
     if (!rawText.trim()) {
       throw new Error('AI notes endpoint returned an empty response.');
     }

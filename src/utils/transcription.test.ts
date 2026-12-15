@@ -360,5 +360,38 @@ describe('Real-time Meeting Transcription & AI Lecture Notes', () => {
     );
     assert.equal(model, 'gpt-4o-mini');
     assert.equal(notes.shortSummary, 'Fallback notes succeeded.');
+
+    // Also verify reasoning_content / array content extraction when message.content is empty
+    const reasoningRes = await generateStructuredLectureNotes(
+      {
+        title: 'Reasoning Model Notes',
+        hostName: 'Ruhani',
+        fullTranscript: '[00:05] Ruhani: Discussed indexing.',
+        segments: [],
+      },
+      {
+        env: {
+          ADAPTION_API_KEY: 'test-key',
+          ADAPTION_API_BASE_URL: 'https://reasoning.test/v1',
+          ADAPTION_MODEL_ID: 'glm-5.3-flash',
+        } as unknown as NodeJS.ProcessEnv,
+        fetchFn: async () =>
+          new Response(
+            JSON.stringify({
+              choices: [
+                {
+                  message: {
+                    content: '',
+                    reasoning_content:
+                      'Thinking...\n{"meetingTitle":"Reasoning Model Notes","shortSummary":"Extracted from reasoning.","mainTopics":["Indexing"],"keyPoints":[],"importantTerms":[],"questionsDiscussed":[],"actionItems":[],"followUpTopics":[]}',
+                  },
+                },
+              ],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          ),
+      }
+    );
+    assert.equal(reasoningRes.notes.shortSummary, 'Extracted from reasoning.');
   });
 });
