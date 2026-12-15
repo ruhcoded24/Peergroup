@@ -7,6 +7,7 @@ import { attachRealtimeServer } from '../server/realtime.ts';
 import {
   RoomTranscriptMemoryStore,
   SttConfigurationError,
+  extractGeminiRateLimitInfo,
   generateStructuredLectureNotes,
   transcribeAudioChunkInMemory,
 } from '../server/transcription.ts';
@@ -299,5 +300,65 @@ describe('Real-time Meeting Transcription & AI Lecture Notes', () => {
       hostWs.close();
       guestWs.close();
     });
+  });
+
+  it('extracts friendly rate-limit cooldown from Gemini 429 errors and falls back when Adaption fails', async () => {
+    const info = extractGeminiRateLimitInfo(
+      new Error(
+        '{"error":{"code":429,"status":"RESOURCE_EXHAUSTED","details":[{"retryDelay":"8.206s"}]}}'
+      )
+    );
+    assert.equal(info.isRateLimit, true);
+    assert.equal(info.retryAfterMs, 8206);
+    assert.match(info.friendlyMessage, /pausing transcription for 9s/i);
+
+    const { notes, model } = await generateStructuredLectureNotes(
+      {
+        title: 'Fallback Notes Test',
+        hostName: 'Ruhani',
+        fullTranscript: '[00:05] Ruhani: Discussed WebSockets and rate limits.',
+        segments: [],
+      },
+      {
+        env: {
+          ADAPTION_API_KEY: 'bad-adaption',
+          ADAPTION_API_BASE_URL: 'https://primary.invalid/v1',
+          ADAPTION_FALLBACK_BASE_URL: 'https://fallback.invalid/v1',
+          ADAPTION_MODEL_ID: 'primary-model',
+          ADAPTION_FALLBACK_MODEL_ID: 'fallback-model',
+          OPENAI_API_KEY: 'test-openai-key',
+          OPENAI_NOTES_MODEL: 'gpt-4o-mini',
+        } as unknown as NodeJS.ProcessEnv,
+        fetchFn: async (input) => {
+          const url = String(input);
+          if (url.includes('invalid')) {
+            return new Response('Tunnel down', { status: 502 });
+          }
+          return new Response(
+            JSON.stringify({
+              choices: [
+                {
+                  message: {
+                    content: JSON.stringify({
+                      meetingTitle: 'Fallback Notes Test',
+                      shortSummary: 'Fallback notes succeeded.',
+                      mainTopics: ['WebSockets'],
+                      keyPoints: ['Rate-limit cooldown works'],
+                      importantTerms: [],
+                      questionsDiscussed: [],
+                      actionItems: [],
+                      followUpTopics: [],
+                    }),
+                  },
+                },
+              ],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        },
+      }
+    );
+    assert.equal(model, 'gpt-4o-mini');
+    assert.equal(notes.shortSummary, 'Fallback notes succeeded.');
   });
 });

@@ -1457,6 +1457,8 @@ export function LiveVideoRoom({
         const seg = event.segment as TranscriptSegmentItem | undefined;
         if (seg && seg.id && seg.text) {
           hadTranscriptionActivityRef.current = true;
+          setTranscriptError(null);
+          setTranscriptStatus((prev) => (prev === 'failed' ? 'active' : prev));
           setTranscriptSegments((prev) =>
             prev.some((p) => p.id === seg.id) ? prev : [...prev, seg]
           );

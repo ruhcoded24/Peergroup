@@ -65,6 +65,49 @@ export class SttConfigurationError extends Error {
   }
 }
 
+export class SttRateLimitError extends Error {
+  readonly retryAfterMs: number;
+  constructor(message: string, retryAfterMs = 10_000) {
+    super(message);
+    this.name = 'SttRateLimitError';
+    this.retryAfterMs = retryAfterMs;
+  }
+}
+
+export function extractGeminiRateLimitInfo(err: unknown): {
+  isRateLimit: boolean;
+  retryAfterMs: number;
+  friendlyMessage: string;
+} {
+  const raw = err instanceof Error ? err.message : String(err ?? '');
+  const lower = raw.toLowerCase();
+  const isRateLimit =
+    raw.includes('429') ||
+    lower.includes('resource_exhausted') ||
+    lower.includes('quota') ||
+    lower.includes('rate limit') ||
+    lower.includes('rate-limit');
+
+  if (!isRateLimit) {
+    return { isRateLimit: false, retryAfterMs: 0, friendlyMessage: raw };
+  }
+
+  let retryAfterMs = 10_000;
+  const retryMatch = raw.match(/"retryDelay"\s*:\s*"([0-9.]+)s"/i);
+  if (retryMatch) {
+    const secs = Number(retryMatch[1]);
+    if (Number.isFinite(secs) && secs > 0) {
+      retryAfterMs = Math.min(30_000, Math.max(4_000, Math.ceil(secs * 1000)));
+    }
+  }
+  const waitSecs = Math.max(1, Math.ceil(retryAfterMs / 1000));
+  return {
+    isRateLimit: true,
+    retryAfterMs,
+    friendlyMessage: `Gemini API rate limit reached — pausing transcription for ${waitSecs}s before resuming.`,
+  };
+}
+
 export function getSttProviderStatus(
   env: NodeJS.ProcessEnv = process.env
 ): { configured: boolean; provider: SttProviderName | null } {
@@ -262,29 +305,43 @@ export async function transcribeAudioChunkInMemory(
     }
 
     const ai = new GoogleGenAI({ apiKey: geminiKey });
-    const response = await ai.models.generateContent({
-      model: (env.GEMINI_STT_MODEL || 'gemini-3.5-flash-lite').trim(),
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            {
-              text: 'Transcribe the spoken dialogue in this short audio clip verbatim in English. Return ONLY the plain spoken words with normal punctuation. If there is only silence or background noise, return an empty string.',
-            },
-            {
-              inlineData: {
-                mimeType: cleanMime,
-                data: base64Audio,
+    const sttModel = (env.GEMINI_STT_MODEL || 'gemini-3.5-flash-lite').trim();
+    try {
+      const response = await ai.models.generateContent({
+        model: sttModel,
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text:
+                  'Listen carefully to this short meeting audio clip and transcribe the exact spoken words verbatim. ' +
+                  'If the speaker speaks English or mixed Hindi/English (Hinglish), write clearly in standard English/Roman script with proper punctuation; ' +
+                  'if purely another language, transcribe accurately in that language. ' +
+                  'Do NOT guess or invent words if the audio is silent, muffled, or only background noise — return an empty string instead. ' +
+                  'Return ONLY the plain spoken transcript text.',
               },
-            },
-          ],
-        },
-      ],
-    });
-    return {
-      text: cleanTranscribedText(response.text || ''),
-      provider: 'gemini',
-    };
+              {
+                inlineData: {
+                  mimeType: cleanMime,
+                  data: base64Audio,
+                },
+              },
+            ],
+          },
+        ],
+      });
+      return {
+        text: cleanTranscribedText(response.text || ''),
+        provider: 'gemini',
+      };
+    } catch (geminiErr) {
+      const info = extractGeminiRateLimitInfo(geminiErr);
+      if (info.isRateLimit) {
+        throw new SttRateLimitError(info.friendlyMessage, info.retryAfterMs);
+      }
+      throw geminiErr;
+    }
   } finally {
     // Discard/wipe raw audio buffer immediately from memory
     if (Buffer.isBuffer(buffer)) {
@@ -630,19 +687,29 @@ export async function generateStructuredLectureNotes(
         fallbackBase !== adaptionBase ||
         fallbackModel !== adaptionModel
       ) {
-        const { rawText, usedModel } = await callChatEndpoint(
-          fallbackBase,
-          adaptionKey,
-          fallbackModel,
-          45_000
-        );
-        return {
-          notes: normalizeLectureNotes(parseNotesJson(rawText), params.title),
-          model: usedModel,
-        };
-      }
-      // If Gemini or OpenAI key is also available, try them before failing
-      if (!(env.OPENAI_API_KEY || '').trim() && !(env.GEMINI_API_KEY || '').trim()) {
+        try {
+          const { rawText, usedModel } = await callChatEndpoint(
+            fallbackBase,
+            adaptionKey,
+            fallbackModel,
+            45_000
+          );
+          return {
+            notes: normalizeLectureNotes(parseNotesJson(rawText), params.title),
+            model: usedModel,
+          };
+        } catch (fallbackErr) {
+          if (
+            !(env.OPENAI_API_KEY || '').trim() &&
+            !(env.GEMINI_API_KEY || '').trim()
+          ) {
+            throw fallbackErr;
+          }
+        }
+      } else if (
+        !(env.OPENAI_API_KEY || '').trim() &&
+        !(env.GEMINI_API_KEY || '').trim()
+      ) {
         throw primaryErr;
       }
     }
@@ -650,35 +717,69 @@ export async function generateStructuredLectureNotes(
 
   const openaiKey = (env.OPENAI_API_KEY || '').trim();
   if (openaiKey) {
-    const { rawText, usedModel } = await callChatEndpoint(
-      'https://api.openai.com/v1',
-      openaiKey,
-      (env.OPENAI_NOTES_MODEL || 'gpt-4o-mini').trim(),
-      45_000
-    );
-    return {
-      notes: normalizeLectureNotes(parseNotesJson(rawText), params.title),
-      model: usedModel,
-    };
+    try {
+      const { rawText, usedModel } = await callChatEndpoint(
+        'https://api.openai.com/v1',
+        openaiKey,
+        (env.OPENAI_NOTES_MODEL || 'gpt-4o-mini').trim(),
+        45_000
+      );
+      return {
+        notes: normalizeLectureNotes(parseNotesJson(rawText), params.title),
+        model: usedModel,
+      };
+    } catch (openaiErr) {
+      if (!(env.GEMINI_API_KEY || '').trim()) {
+        throw openaiErr;
+      }
+    }
   }
 
   const geminiKey = (env.GEMINI_API_KEY || '').trim();
   if (geminiKey) {
     const ai = new GoogleGenAI({ apiKey: geminiKey });
-    const model = (env.GEMINI_NOTES_MODEL || 'gemini-3.5-flash-lite').trim();
-    const response = await ai.models.generateContent({
-      model,
-      contents: `${systemPrompt}\n\n${userPrompt}`,
-      config: { responseMimeType: 'application/json' },
-    });
-    const rawText = response.text || '';
-    if (!rawText.trim()) {
-      throw new Error('Gemini returned empty lecture notes.');
+    const preferredModel = (env.GEMINI_NOTES_MODEL || 'gemini-3.5-flash-lite').trim();
+    const candidateModels = Array.from(
+      new Set([preferredModel, 'gemini-3.5-flash-lite', 'gemini-flash-latest'])
+    );
+    let lastErr: unknown = null;
+
+    for (let i = 0; i < candidateModels.length; i++) {
+      const model = candidateModels[i];
+      try {
+        const response = await ai.models.generateContent({
+          model,
+          contents: `${systemPrompt}\n\n${userPrompt}`,
+          config: { responseMimeType: 'application/json' },
+        });
+        const rawText = response.text || '';
+        if (!rawText.trim()) {
+          throw new Error('Gemini returned empty lecture notes.');
+        }
+        return {
+          notes: normalizeLectureNotes(parseNotesJson(rawText), params.title),
+          model,
+        };
+      } catch (err) {
+        lastErr = err;
+        const info = extractGeminiRateLimitInfo(err);
+        if (info.isRateLimit && i < candidateModels.length - 1) {
+          const waitMs = Math.min(info.retryAfterMs, 5_000);
+          await new Promise((r) => setTimeout(r, waitMs));
+          continue;
+        }
+      }
     }
-    return {
-      notes: normalizeLectureNotes(parseNotesJson(rawText), params.title),
-      model,
-    };
+
+    const info = extractGeminiRateLimitInfo(lastErr);
+    if (info.isRateLimit) {
+      throw new Error(
+        'AI lecture notes hit the Gemini rate limit. Wait a few seconds and click "Retry AI notes".'
+      );
+    }
+    throw lastErr instanceof Error
+      ? lastErr
+      : new Error('Unable to generate AI lecture notes.');
   }
 
   throw new Error(

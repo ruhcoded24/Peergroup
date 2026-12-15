@@ -6,6 +6,7 @@ import { bookings, masterclasses, sessions, studyRooms } from '../db/schema.ts';
 import { sanitizeText, verifyRealtimeAuthToken } from './security.ts';
 import {
   SttConfigurationError,
+  SttRateLimitError,
   formatTranscriptTimestamp,
   roomTranscriptMemory,
   transcribeAudioChunkInMemory,
@@ -89,6 +90,7 @@ export function attachRealtimeServer(
   const userSockets = new Map<string, Set<PeerSocket>>();
   const roomSockets = new Map<string, Set<PeerSocket>>();
   const endedRooms = new Set<string>();
+  const sttCooldownUntil = new Map<string, number>();
 
   function markRoomEnded(roomId: string) {
     if (!roomId) return;
@@ -577,6 +579,11 @@ export function attachRealtimeServer(
           typeof msg.language === 'string' ? msg.language.slice(0, 16) : 'en';
 
         try {
+          const cooldownUntil = sttCooldownUntil.get(roomId) ?? 0;
+          if (cooldownUntil > Date.now()) {
+            return;
+          }
+
           const transcribeFn =
             options.transcribeAudioChunk ?? transcribeAudioChunkInMemory;
           const result = await transcribeFn({
@@ -585,6 +592,7 @@ export function attachRealtimeServer(
             speakerName,
             language,
           });
+          sttCooldownUntil.delete(roomId);
           // Re-check enabled state in case host disabled transcription mid-flight
           if (!roomTranscriptMemory.getRoomState(roomId)?.enabled) {
             return;
@@ -612,6 +620,9 @@ export function attachRealtimeServer(
               ? err.message
               : 'Real-time transcription processing failed.';
           const isConfigErr = err instanceof SttConfigurationError;
+          if (err instanceof SttRateLimitError) {
+            sttCooldownUntil.set(roomId, Date.now() + err.retryAfterMs);
+          }
           if (isConfigErr) {
             roomTranscriptMemory.setEnabled(roomId, false);
             roomTranscriptMemory.setStatus(roomId, 'failed', message);

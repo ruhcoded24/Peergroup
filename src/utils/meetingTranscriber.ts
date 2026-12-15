@@ -17,8 +17,10 @@ export interface TranscriberChunkPayload {
 }
 
 const TARGET_SAMPLE_RATE = 16_000;
-const CHUNK_DURATION_MS = 2_400;
-const MIN_RMS_SPEECH_THRESHOLD = 0.004;
+const CHUNK_DURATION_MS = 6_000;
+const MIN_PAUSE_FLUSH_MS = 3_500;
+const TRAILING_SILENCE_MS = 450;
+const MIN_RMS_SPEECH_THRESHOLD = 0.008;
 
 function downsampleTo16kHz(
   input: Float32Array,
@@ -150,6 +152,7 @@ export class MeetingAudioTranscriber {
 
   private sampleChunks: Float32Array[] = [];
   private accumulatedSamples = 0;
+  private trailingSilenceSamples = 0;
   private startedAt = 0;
   private seq = 0;
   private active = false;
@@ -211,6 +214,7 @@ export class MeetingAudioTranscriber {
       this.silentGain = silentGain;
       this.sampleChunks = [];
       this.accumulatedSamples = 0;
+      this.trailingSilenceSamples = 0;
       this.speakerEnergy.clear();
       this.startedAt = Date.now();
       this.active = true;
@@ -228,12 +232,34 @@ export class MeetingAudioTranscriber {
         this.sampleChunks.push(copy);
         this.accumulatedSamples += copy.length;
 
+        let frameSumSq = 0;
+        for (let i = 0; i < copy.length; i++) {
+          frameSumSq += copy[i] * copy[i];
+        }
+        const frameRms = Math.sqrt(frameSumSq / copy.length);
+        if (frameRms < MIN_RMS_SPEECH_THRESHOLD) {
+          this.trailingSilenceSamples += copy.length;
+        } else {
+          this.trailingSilenceSamples = 0;
+        }
+
         this.sampleSpeakerEnergies();
 
-        const targetSamples = Math.floor(
-          (this.audioCtx.sampleRate * CHUNK_DURATION_MS) / 1000
+        const sampleRate = this.audioCtx.sampleRate;
+        const maxSamples = Math.floor((sampleRate * CHUNK_DURATION_MS) / 1000);
+        const minPauseSamples = Math.floor(
+          (sampleRate * MIN_PAUSE_FLUSH_MS) / 1000
         );
-        if (this.accumulatedSamples >= targetSamples) {
+        const silenceSamplesNeeded = Math.floor(
+          (sampleRate * TRAILING_SILENCE_MS) / 1000
+        );
+
+        if (
+          this.accumulatedSamples >= maxSamples ||
+          (this.accumulatedSamples >= minPauseSamples &&
+            this.trailingSilenceSamples >= silenceSamplesNeeded)
+        ) {
+          this.trailingSilenceSamples = 0;
           this.flushBufferedSamples();
         }
       };
