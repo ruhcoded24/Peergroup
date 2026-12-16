@@ -1770,6 +1770,19 @@ async function startServer() {
         };
         meetingSummaryCache.set(roomId, persistedRow);
       }
+    } else if (!persistedRow) {
+      const [fallbackRow] = await db
+        .select()
+        .from(analyticsEvents)
+        .where(eq(analyticsEvents.id, `msum:${roomId}`))
+        .limit(1);
+      if (fallbackRow?.metadata && typeof fallbackRow.metadata === 'object') {
+        const meta = fallbackRow.metadata as unknown as MeetingSummaryRecord;
+        if (meta.roomId) {
+          persistedRow = meta;
+          meetingSummaryCache.set(roomId, persistedRow);
+        }
+      }
     }
 
     if (persistedRow) {
@@ -1841,7 +1854,25 @@ async function startServer() {
   async function saveMeetingSummaryRecord(record: MeetingSummaryRecord): Promise<void> {
     meetingSummaryCache.set(record.roomId, record);
     const caps = await getSchemaCapabilities();
-    if (!caps.hasMeetingSummariesTable) return;
+    if (!caps.hasMeetingSummariesTable) {
+      await db
+        .insert(analyticsEvents)
+        .values({
+          id: `msum:${record.roomId}`,
+          eventName: 'meeting_summary_record',
+          category: 'meeting_summary',
+          metadata: record as unknown as Record<string, string | number>,
+          createdAt: new Date(record.updatedAt),
+        })
+        .onConflictDoUpdate({
+          target: analyticsEvents.id,
+          set: {
+            metadata: record as unknown as Record<string, string | number>,
+            createdAt: new Date(record.updatedAt),
+          },
+        });
+      return;
+    }
     await db
       .insert(meetingSummaries)
       .values({
@@ -1975,6 +2006,20 @@ async function startServer() {
           updatedAt: r.updatedAt.toISOString(),
           createdAt: r.createdAt.toISOString(),
         });
+      }
+    } else {
+      const fallbackRows = await db
+        .select()
+        .from(analyticsEvents)
+        .where(eq(analyticsEvents.eventName, 'meeting_summary_record'))
+        .orderBy(desc(analyticsEvents.createdAt));
+      for (const r of fallbackRows) {
+        if (r.metadata && typeof r.metadata === 'object') {
+          const meta = r.metadata as unknown as MeetingSummaryRecord;
+          if (meta.roomId) {
+            byRoomId.set(meta.roomId, meta);
+          }
+        }
       }
     }
 

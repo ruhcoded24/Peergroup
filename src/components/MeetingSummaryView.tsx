@@ -173,15 +173,15 @@ export function MeetingSummaryView({
         '/api/meetings/summaries'
       );
       setSummaries(res.summaries);
-      if (!selectedRoomId && res.summaries[0]) {
-        setSelectedRoomId(res.summaries[0].roomId);
-      }
-    } catch {
-      // Keep empty state cleanly
+      setSelectedRoomId((prev) => prev || res.summaries[0]?.roomId || null);
+    } catch (err) {
+      setAccessError((prev) =>
+        prev ?? (err instanceof Error ? err.message : 'Unable to load meeting summaries.')
+      );
     } finally {
       setLoadingList(false);
     }
-  }, [selectedRoomId]);
+  }, []);
 
   const loadSummaryDetail = useCallback(async (roomId: string) => {
     setLoadingDetail(true);
@@ -460,7 +460,32 @@ export function MeetingSummaryView({
         </div>
       )}
 
-      {!loadingList && !loadingDetail && !activeSummary && !liveProcessingState && !accessError && (
+      {(loadingList || loadingDetail) &&
+        !activeSummary &&
+        !(
+          liveProcessingState &&
+          liveProcessingState.roomId === selectedRoomId &&
+          (liveProcessingState.status === 'finalizing' ||
+            liveProcessingState.status === 'generating_notes')
+        ) && (
+          <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#071022]/85 p-8 text-center shadow-sm dark:shadow-none">
+            <Loader2 className="mx-auto h-6 w-6 animate-spin text-[#0284C7] dark:text-[#00D9FF]" />
+            <p className="mt-3 text-xs font-medium text-slate-600 dark:text-[#94A3B8]">
+              Loading saved meeting transcripts and lecture notes…
+            </p>
+          </div>
+        )}
+
+      {!loadingList &&
+        !loadingDetail &&
+        !activeSummary &&
+        !accessError &&
+        !(
+          liveProcessingState &&
+          liveProcessingState.roomId === selectedRoomId &&
+          (liveProcessingState.status === 'finalizing' ||
+            liveProcessingState.status === 'generating_notes')
+        ) && (
         <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#071022]/85 p-8 text-center shadow-sm dark:shadow-none">
           <Sparkles className="mx-auto h-7 w-7 text-[#0284C7] dark:text-[#00D9FF]" aria-hidden="true" />
           <h2 className="mt-3 font-display text-base font-semibold text-slate-950 dark:text-white">
